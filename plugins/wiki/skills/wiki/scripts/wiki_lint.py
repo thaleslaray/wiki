@@ -31,7 +31,7 @@ LABEL = {
     "outbound": "poucos links", "orphan": "página solta", "index": "índice", "raw-frontmatter": "fonte sem cabeçalho",
     "drift": "fonte alterada", "stale": "desatualizada", "uncited-source": "fonte sem uso", "relations": "relação",
     "merge-candidate": "possível duplicata", "log": "registro", "raw-format": "formato da fonte",
-    "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura",
+    "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura", "citation-lines": "citação sem linha",
 }
 
 SEVERITY = [
@@ -166,7 +166,13 @@ def main() -> int:
                 add("error", "sources", rp, f"fonte inexistente (não está em raw/): {s_clean}")
 
         # citation markers ^[raw/x.md] or ^[raw/x.md:10-20, raw/y.md:3]
-        for cit in W.extract_citations(body):
+        cits = W.extract_citations(body)
+        no_lines = sum(1 for c in cits for e in re.split(r",\s*(?=[^\d\s])", c["marker"])
+                       if (pc := W.parse_citation_entry(e)) and pc[1] is None)
+        if len(srcs) >= 3 and no_lines:
+            add("info", "citation-lines", rp, f"{no_lines} citação(ões) sem as linhas da fonte: não dá para conferir sem reler a fonte inteira",
+                "acrescente :INÍCIO-FIM com raw_hash.py numbered")
+        for cit in cits:
             if len(cit["claim"]) < 15:
                 add("error", "citation", rp, f"citação solta na linha {cit['line']}: ^[{cit['marker']}] não está no fim de nenhuma frase",
                     "ponha a marca no fim da frase que ela comprova")

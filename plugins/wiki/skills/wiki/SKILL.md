@@ -72,7 +72,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_index.py` | reconstrói o `index.md` a partir do `summary:` das páginas (`--check` só confere) |
 | `wiki_lint.py [--json]` | todas as checagens de forma do lint; não altera nada |
 | `wiki_graph.py edges\|paths A B\|neighbors A\|aliases` | modo grafo: tabela de arestas e caminhos de até 2 saltos |
-| `wiki_commit.py "mensagem"` | salva um ponto no histórico do git local (cria o repositório se faltar); nunca envia nada para fora |
+| `wiki_commit.py "mensagem" [--so ARQ ...]` | salva um ponto no histórico do git local (cria o repositório se faltar); com `--so`, só os arquivos dados; nunca envia nada para fora |
 
 Nunca calcule hash, contagem de linhas ou lista de links "de cabeça": rode o script.
 
@@ -195,6 +195,8 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      carimba o hash. Leia o JSON que ele imprime: `ok`, `path`, `method`.
    - **Texto colado** pela pessoa (sem link) vai para `raw/articles/` como fonte, com `raw_hash.py stamp`.
      Se o texto colado é uma lista de links, siga a **Ingestão em lote**.
+   - **Aprofunde também numa fonte só:** siga o material que o post aponta, abra os itens de uma lista,
+     leia o repositório inteiro e trate as imagens, como está no passo 4 da **Ingestão em lote**.
    - **Post de rede social** (X, Instagram, TikTok, YouTube): com `SCRAPECREATORS_API_KEY` no ambiente, o
      script busca pela API do ScrapeCreators o autor, a data, os números e o texto inteiro, e a transcrição
      dos vídeos (vai para `raw/transcripts/`). Custa de 1 a 2 créditos da pessoa por post. Sem a chave,
@@ -271,7 +273,10 @@ Quando o usuário perguntar algo do domínio do wiki:
 ② Com 100 páginas ou mais, faça também Grep pelos termos-chave em todos os `.md`.
 ③ Leia as páginas relevantes (Read).
 ④ **Responda a partir do conhecimento compilado**, citando as páginas: "Segundo [[pagina-a]] e
-   [[pagina-b]]...". Em pergunta de fato (licença, preço, versão, data), diga **primeiro o que o wiki
+   [[pagina-b]]...". **A primeira frase diz o quanto o wiki sabe sobre o que foi perguntado**, do jeito que
+   foi perguntado: se a pergunta é sobre uma pessoa e as fontes só falam do trabalho dela, comece por isso
+   ("Sobre o Karpathy como pessoa, o wiki quase não tem nada: a única fonte é um texto técnico dele").
+   Quando o wiki tem pouco, termine oferecendo buscar e guardar uma fonte que complete. Em pergunta de fato (licença, preço, versão, data), diga **primeiro o que o wiki
    registra**, mesmo que seja "não registra" ou "está contestado", e só depois o que veio de fora. Se a
    página tem contradição marcada, mostre as duas versões. **Se o wiki não cobre, diga isso.** Conhecimento
    geral só entra rotulado como "fora do wiki".
@@ -286,7 +291,9 @@ Quando o usuário perguntar algo do domínio do wiki:
 ⑥ **Arquive as respostas valiosas:** comparação substancial, análise aprofundada ou síntese nova vira
    página em `queries/` ou `comparisons/` (com frontmatter, links e `wiki_index.py`). Não arquive consulta
    trivial, nem quando o usuário pedir só a resposta.
-⑦ Acrescente ao `log.md` a pergunta e o que foi gravado; se algum arquivo mudou, `wiki_commit.py "query: <assunto>"`.
+⑦ Acrescente ao `log.md` a pergunta e o que foi gravado e salve **só o que esta consulta mudou**:
+   `wiki_commit.py "query: <assunto>" --so log.md [páginas e fontes que você mudou]`. Sem o `--so`, o
+   histórico levaria junto o que outra conversa estiver gravando no wiki ao mesmo tempo.
 
 ### 3. Lint
 
@@ -350,14 +357,34 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    vez. Se a pessoa já disse que o custo não importa, não pergunte.
 3. **Nunca descarte um link por conta própria.** Só fica de fora o que a pessoa disse para tirar. Link
    que parece fora do assunto do wiki é processado e, se for o caso, comentado no resumo final.
-4. **Leia.** Para muitas fontes, delegue a leitura a subagentes, um grupo de fontes para cada, e peça a
+4. **Aprofunde: guarde o que a fonte aponta, não só o post.** Para cada fonte baixada:
+   - **Post que existe para apontar para um material** (guia, artigo, repositório, drive, página de
+     produto): baixe também esse destino, com o `fetch_source.py`. Os links do post aparecem na seção
+     "Links no post" da fonte. Um nível só: não siga os links de dentro do destino.
+   - **Post que é uma lista** (13 repositórios, 8 skills, 5 ferramentas): baixe cada item.
+   - **Repositório do GitHub:** o script faz uma cópia rasa numa pasta temporária, guarda o README, a
+     documentação, os SKILL/AGENTS/CLAUDE.md, o changelog e os manifestos num texto só, com o commit, e
+     apaga a cópia. Leia esse texto inteiro, não só o começo.
+   - **Imagem** (seção "Imagens" da fonte, ou link de imagem): baixe; o script guarda em `raw/assets/`.
+     Abra com o Read. Gráfico, diagrama ou foto de produto fica como imagem e entra na página com
+     `![[nome.png]]`. **Imagem de texto** (print de prompt, de tela, de slide): escreva o texto que está nela
+     em `raw/articles/<nome>-texto-da-imagem.md`, começando por "Texto extraído da imagem raw/assets/<nome>
+     pelo modelo; pode ter erro de leitura.", e carimbe com `raw_hash.py stamp`.
+   - **Vídeo:** a transcrição vem junto quando o ScrapeCreators está ligado.
+   - **Material fechado** (login, drive privado, curso pago): não insista; diga no resumo final o que ficou
+     de fora e por quê.
+   Faça tudo isso sem perguntar: aprofundar é o padrão.
+5. **Leia.** Para muitas fontes, delegue a leitura a subagentes, um grupo de fontes para cada, e peça a
    cada um só a lista de entidades e conceitos com as linhas de cada afirmação (`raw_hash.py numbered`).
    **Subagente não escreve no wiki:** nem página, nem índice, nem registro. Assim dois agentes nunca
    escrevem a mesma página ao mesmo tempo.
-5. Junte as entidades e conceitos de todas as fontes e verifique o que já existe numa passada só.
-6. Crie e atualize as páginas numa passada, você mesmo (evita atualizar a mesma página várias vezes).
-7. `wiki_index.py` uma vez no fim, uma entrada de log para o lote inteiro e um `wiki_commit.py` só.
-8. No resumo final: quantos links entraram, quais falharam e por quê (post apagado, página com login,
+6. Junte as entidades e conceitos de todas as fontes e verifique o que já existe numa passada só. Espere
+   todos os subagentes voltarem antes de escrever.
+7. Crie e atualize as páginas numa passada, você mesmo (evita atualizar a mesma página várias vezes).
+   **Toda citação leva as linhas**: `^[raw/articles/fonte.md:12-18]`. A verificação lista as que ficaram
+   sem linha.
+8. `wiki_index.py` uma vez no fim, uma entrada de log para o lote inteiro e um `wiki_commit.py` só.
+9. No resumo final: quantos links entraram, quais falharam e por quê (post apagado, página com login,
    link quebrado), as páginas criadas e alteradas e as tags novas.
 
 ### Arquivamento

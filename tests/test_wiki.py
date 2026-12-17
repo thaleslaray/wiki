@@ -949,5 +949,107 @@ class TestBatchFetch(unittest.TestCase):
             self.assertNotEqual(forced["path"], first["path"])
 
 
+
+PNG_1PX = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                        "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082")
+
+
+class TestDepth(unittest.TestCase):
+    """1.0.7: repositories, images and links inside posts; commits of a query; citations without lines."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.t = Path(self.tmp.name)
+        self.root = self.t / "wiki"
+        run("wiki_init.py", "--wiki", str(self.root), "--domain", "Estudos", "--tags", TAGS, "--today", TODAY, check=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_120_repo_links(self):
+        self.assertEqual(F.repo_url("https://github.com/ana/projeto"), "https://github.com/ana/projeto.git")
+        self.assertEqual(F.repo_url("https://github.com/ana/projeto/tree/main/docs"), "https://github.com/ana/projeto.git")
+        for u in ("https://github.com/ana", "https://github.com/ana/projeto/blob/main/a.md",
+                  "https://github.com/ana/projeto/issues/1", "https://example.com/ana/projeto"):
+            self.assertIsNone(F.repo_url(u), u)
+
+    def test_121_repo_is_studied_and_the_clone_deleted(self):
+        repo = self.t / "projeto"
+        (repo / "docs").mkdir(parents=True)
+        (repo / "README.md").write_text("# Projeto\nfaz uma coisa útil\n")
+        (repo / "docs" / "guia.md").write_text("# Guia\npasso a passo\n")
+        (repo / "SKILL.md").write_text("---\nname: x\n---\nregras\n")
+        (repo / "app.py").write_text("print('código não entra')\n")
+        for cmd in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "a"]):
+            subprocess.run(["git", "-C", str(repo), *cmd], check=True, capture_output=True)
+        before = set(Path(tempfile.gettempdir()).iterdir())
+        text, name = F.via_repo(str(repo), "https://github.com/ana/projeto")
+        self.assertIn("## Arquivo: README.md", text)
+        self.assertIn("## Arquivo: SKILL.md", text)
+        self.assertIn("## Arquivo: docs/guia.md", text)
+        self.assertNotIn("código não entra", text)
+        self.assertIn("app.py", text)  # listed in the structure, not read
+        self.assertLess(text.index("README.md\n\n# Projeto"), text.index("## Arquivo: SKILL.md"))
+        self.assertRegex(text, r"- Commit: [0-9a-f]{40}")
+        self.assertEqual(set(Path(tempfile.gettempdir()).iterdir()) - before, set())
+
+    def test_122_image_goes_to_assets(self):
+        img = self.t / "grafico.png"
+        img.write_bytes(PNG_1PX)
+        d = json.loads(run("fetch_source.py", f"file://{img}", "--wiki", str(self.root), check=True).stdout)
+        self.assertEqual((d["method"], d["tipo"]), ("imagem", "imagem"))
+        self.assertTrue(d["path"].endswith(".png") and "/raw/assets/" in d["path"])
+        self.assertEqual(Path(d["path"]).read_bytes(), PNG_1PX)
+
+    def test_123_post_lists_its_links_and_images(self):
+        saved = (F.sc_get, os.environ.get("SCRAPECREATORS_API_KEY"))
+        os.environ["SCRAPECREATORS_API_KEY"] = "chave-de-teste"
+        F.sc_get = lambda path, **kw: {
+            "rest_id": "7", "core": {"user_results": {"result": {"core": {"screen_name": "ana", "name": "Ana"}}}},
+            "legacy": {"full_text": "o guia está aqui https://t.co/g e a foto https://t.co/m",
+                       "created_at": "Tue Jan 24 20:14:18 +0000 2023",
+                       "entities": {"urls": [{"url": "https://t.co/g", "expanded_url": "https://example.com/guia"}]},
+                       "extended_entities": {"media": [{"type": "photo", "url": "https://t.co/m",
+                                                        "media_url_https": "https://pbs.example.com/foto.jpg"}]}}}
+        try:
+            md, _, _ = F.via_scrapecreators("https://x.com/ana/status/7")
+        finally:
+            F.sc_get = saved[0]
+            if saved[1] is None:
+                os.environ.pop("SCRAPECREATORS_API_KEY", None)
+            else:
+                os.environ["SCRAPECREATORS_API_KEY"] = saved[1]
+        self.assertIn("## Links no post\n\n- https://example.com/guia", md)
+        self.assertIn("## Imagens\n\n- https://pbs.example.com/foto.jpg", md)
+        self.assertNotIn("t.co/m", md)
+
+    def test_124_query_commit_takes_only_its_files(self):
+        (self.root / "raw" / "articles" / "outra-conversa.md").write_text("baixado por outra conversa\n")
+        with (self.root / "log.md").open("a") as f:
+            f.write("\n## [2026-12-17] query | teste\n")
+        r = run("wiki_commit.py", "query: teste", "--wiki", str(self.root), "--so", "log.md", check=True)
+        self.assertIn("salvo no histórico", r.stdout)
+        shown = subprocess.run(["git", "-C", str(self.root), "show", "--name-only", "--format=", "HEAD"],
+                               capture_output=True, text=True).stdout.split()
+        self.assertEqual(shown, ["log.md"])
+        status = subprocess.run(["git", "-C", str(self.root), "status", "--short"], capture_output=True, text=True).stdout
+        self.assertIn("outra-conversa.md", status)
+        self.assertEqual(run("wiki_commit.py", "x", "--wiki", str(self.root), "--so", "../fora").returncode, 1)
+
+    def test_125_lint_counts_citations_without_lines(self):
+        for n in ("a", "b", "c"):
+            (self.root / "raw" / "articles" / f"{n}.md").write_text(f"fonte {n}\nlinha dois\n")
+        page = self.root / "concepts" / "tema.md"
+        page.write_text("---\ntitle: Tema\ncreated: 2026-12-17\nupdated: 2026-12-17\ntype: concept\ntags: [ia]\n"
+                        "sources: [raw/articles/a.md, raw/articles/b.md, raw/articles/c.md]\nsummary: Tema.\n---\n"
+                        "Primeira afirmação longa o bastante. ^[raw/articles/a.md:1-2]\n\n"
+                        "Segunda afirmação longa o bastante. ^[raw/articles/b.md]\n\n"
+                        "Terceira afirmação longa o bastante. ^[raw/articles/c.md]\n")
+        d = json.loads(run("wiki_lint.py", "--wiki", str(self.root), "--json").stdout)
+        hits = [f for f in d["findings"] if f["check"] == "citation-lines"]
+        self.assertEqual(len(hits), 1)
+        self.assertIn("2 citação(ões) sem as linhas", hits[0]["message"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

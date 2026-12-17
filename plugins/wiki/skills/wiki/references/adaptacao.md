@@ -256,3 +256,17 @@ O Hermes também não cria `AGENTS.md` para o wiki:
 - A sessão do lote de 50 links foi interrompida depois de baixar 46 fontes e antes de escrever as páginas.
   Pedir de novo baixaria tudo outra vez (o script nunca sobrescreve, então criaria `nome-2.md`) e gastaria
   os créditos de novo. Agora o script procura o mesmo `source_url` em `raw/` antes de baixar.
+
+## 1.0.7: aprofundar é o padrão (2026-12-17)
+
+- No lote de 47 links, a sessão guardou os posts, mas não o que eles apontavam: guias, artigos, drives,
+  listas de repositórios. Repositórios grandes foram lidos só pelo começo do README (o ECC, com 2.263
+  linhas, virou uma frase). Com o dono pedindo "baixar e completar", entraram mais 56 destinos.
+- Agora o aprofundamento é a regra, sem perguntar: seguir o destino do post (um nível), abrir os itens de
+  listas, clonar e estudar repositórios, tratar imagens. Repositório é clonado raso numa pasta temporária
+  e apagado; ficam só os textos que explicam o projeto, com o commit.
+- Uma consulta feita em outra conversa salvou no histórico, com `git add -A`, as 47 fontes que o lote
+  ainda estava baixando. `wiki_commit.py --so` resolve: a consulta salva só o que ela mudou.
+- Das 98 citações do lote, 72 não tinham as linhas; a verificação passou a listá-las.
+- Uma consulta "o que tem sobre o Karpathy" respondeu com o conteúdo do gist, sem dizer logo que o wiki
+  não tinha nada sobre ele como pessoa. A primeira frase da resposta agora diz isso.

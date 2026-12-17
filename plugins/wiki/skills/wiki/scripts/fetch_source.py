@@ -10,6 +10,10 @@ A link already captured (same source_url in raw/) is not downloaded again: the r
 the existing file with "ja_existia": true. --de-novo downloads it again.
 
 Picks the most faithful route for each kind of URL, in this order:
+  0a. A GitHub repository (root or /tree/...) -> shallow clone in a temporary folder; the README,
+                                        docs, SKILL/AGENTS/CLAUDE.md, changelog and manifests are joined
+                                        into one text with the commit id; the clone is deleted
+  0b. An image (image/*)               -> saved as it is in raw/assets/
   0. A post on X, Instagram, TikTok or YouTube, when SCRAPECREATORS_API_KEY is set
                                      -> the ScrapeCreators API: author, date, numbers, the full
                                         text and, for videos, the transcript (1 to 2 credits).
@@ -267,12 +271,17 @@ def _when(ts) -> str:
 
 
 def _post_md(title: str, url: str, author: str, when: str, numbers: dict, text: str,
-             transcript: str = "") -> str:
+             transcript: str = "", images: list | None = None) -> str:
     lines = [f"# {title}", "", f"- Autor: {author}", f"- Data: {when}", f"- Link: {url}"]
     shown = ", ".join(f"{k}: {v}" for k, v in numbers.items() if v)
     if shown:
         lines.append(f"- Números na captura: {shown}")
     lines += ["", "## Texto", "", (text or "(sem texto)").strip()]
+    links = [u for u in URL_RE.findall(text or "") if "t.co/" not in u]
+    if links:
+        lines += ["", "## Links no post", ""] + [f"- {u.rstrip('.,;:)')}" for u in dict.fromkeys(links)]
+    if images:
+        lines += ["", "## Imagens", ""] + [f"- {u}" for u in dict.fromkeys(images)]
     if transcript.strip():
         lines += ["", "## Transcrição", "", transcript.strip()]
     return "\n".join(lines) + "\n"
@@ -299,7 +308,12 @@ def _sc_x(url: str):
         pass
     nums = {"curtidas": _num(leg.get("favorite_count")), "reposts": _num(leg.get("retweet_count")),
             "respostas": _num(leg.get("reply_count")), "visualizações": _num((d.get("views") or {}).get("count"))}
-    md = _post_md(f"Post de @{handle} no X", url, f"{name} (@{handle})", when, nums, text)
+    media = (leg.get("extended_entities") or leg.get("entities") or {}).get("media") or []
+    images = [m.get("media_url_https") for m in media if m.get("type") == "photo" and m.get("media_url_https")]
+    for m in media:  # the media's own t.co link is not part of the text
+        if m.get("url"):
+            text = text.replace(m["url"], "").strip()
+    md = _post_md(f"Post de @{handle} no X", url, f"{name} (@{handle})", when, nums, text, images=images)
     return md, f"x-{handle}-{d.get('rest_id', '')}", "articles"
 
 
@@ -318,8 +332,11 @@ def _sc_instagram(url: str):
     nums = {"curtidas": _num((m.get("edge_media_preview_like") or {}).get("count")),
             "comentários": _num(m.get("comment_count")), "visualizações": _num(m.get("video_play_count"))}
     user = owner.get("username", "")
+    kids = [(e.get("node") or {}) for e in (m.get("edge_sidecar_to_children") or {}).get("edges") or []]
+    images = [k.get("display_url") for k in kids if k.get("display_url") and not k.get("is_video")] or \
+        ([m.get("display_url")] if m.get("display_url") and not m.get("is_video") else [])
     md = _post_md(f"Post de @{user} no Instagram", url, f"{owner.get('full_name') or user} (@{user})",
-                  _when(m.get("taken_at_timestamp")), nums, text, transcript)
+                  _when(m.get("taken_at_timestamp")), nums, text, transcript, images=images)
     return md, f"instagram-{user}-{m.get('shortcode', '')}", "transcripts" if transcript else "articles"
 
 
@@ -366,6 +383,79 @@ def via_scrapecreators(url: str):
         return {"x": _sc_x, "instagram": _sc_instagram, "tiktok": _sc_tiktok, "youtube": _sc_youtube}[kind](url)
     except Exception:
         return None
+
+
+REPO_TEXT_LIMIT = 60_000      # characters kept from one file
+REPO_TOTAL_LIMIT = 600_000    # characters kept from one repository
+REPO_TREE_LIMIT = 300         # paths listed in the structure section
+
+
+def repo_url(url: str) -> str | None:
+    """The clone URL for a link to a GitHub repository (its root or /tree/...), else None."""
+    u = urllib.parse.urlparse(url)
+    if u.netloc.lower() not in ("github.com", "www.github.com"):
+        return None
+    parts = [p for p in u.path.split("/") if p]
+    if len(parts) == 2 or (len(parts) >= 3 and parts[2] == "tree"):
+        return f"https://github.com/{parts[0]}/{parts[1].removesuffix('.git')}.git"
+    return None
+
+
+def _repo_pick(root: Path) -> list[Path]:
+    """README first, then the files that explain the project: docs, SKILL/AGENTS/CLAUDE, changelog, manifests."""
+    files = [f for f in root.rglob("*") if f.is_file() and ".git" not in f.relative_to(root).parts]
+    def rank(f: Path):
+        rel = f.relative_to(root)
+        name = f.name.lower()
+        if len(rel.parts) == 1 and name.startswith("readme"):
+            return 0
+        if name in ("skill.md", "agents.md", "claude.md"):
+            return 1
+        if rel.parts[0].lower() in ("docs", "doc", "documentation") and f.suffix.lower() in (".md", ".mdx", ".txt", ".rst"):
+            return 2
+        if len(rel.parts) == 1 and (name.startswith(("changelog", "install", "usage")) or f.suffix.lower() in (".md", ".rst")):
+            return 3
+        if len(rel.parts) == 1 and name in ("package.json", "pyproject.toml", "cargo.toml", "plugin.json"):
+            return 4
+        if name.startswith("readme") and f.suffix.lower() in (".md", ".rst", ""):
+            return 5
+        return None
+    picked = [(rank(f), str(f.relative_to(root)), f) for f in files]
+    return [f for r, _, f in sorted(x for x in picked if x[0] is not None)]
+
+
+def via_repo(clone: str, url: str):
+    """(text, name) for a GitHub repository: a shallow clone in a temporary folder, the files that
+    explain it joined into one text with the commit id, then the clone is deleted. None on failure."""
+    if not shutil.which("git"):
+        return None
+    with tempfile.TemporaryDirectory() as td:
+        dest = Path(td) / "repo"
+        r = subprocess.run(["git", "clone", "--depth", "1", "--filter=blob:limit=2m", "--quiet", clone, str(dest)],
+                           capture_output=True, text=True, timeout=240,
+                           env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+        if r.returncode != 0:
+            return None
+        sha = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        all_files = sorted(str(f.relative_to(dest)) for f in dest.rglob("*")
+                           if f.is_file() and ".git" not in f.relative_to(dest).parts)
+        parts, total, read = [], 0, []
+        for f in _repo_pick(dest):
+            body = f.read_text(encoding="utf-8", errors="replace")
+            if "\x00" in body[:2000]:
+                continue
+            cut = body[:REPO_TEXT_LIMIT]
+            if total + len(cut) > REPO_TOTAL_LIMIT:
+                break
+            rel = str(f.relative_to(dest))
+            read.append(rel + ("" if len(body) <= REPO_TEXT_LIMIT else " (cortado)"))
+            parts.append(f"## Arquivo: {rel}\n\n{cut.strip()}\n")
+            total += len(cut)
+    owner_repo = clone.removeprefix("https://github.com/").removesuffix(".git")
+    tree = "\n".join(all_files[:REPO_TREE_LIMIT]) + ("\n…" if len(all_files) > REPO_TREE_LIMIT else "")
+    head = (f"# Repositório {owner_repo}\n\n- Link: {url}\n- Commit: {sha}\n- Arquivos no repositório: {len(all_files)}\n"
+            f"- Arquivos lidos: {', '.join(read) or 'nenhum'}\n\n## Estrutura\n\n```text\n{tree}\n```\n\n")
+    return head + "\n".join(parts), "repo-" + W.slugify(owner_repo.replace("/", "-"))
 
 
 def raw_endpoint(url: str) -> str | None:
@@ -517,6 +607,23 @@ def already_in(root: Path, url: str) -> Path | None:
     return None
 
 
+def _save_image(root: Path, url: str, body: bytes, ctype: str, name_arg, dry_run: bool) -> tuple[int, dict]:
+    """An image goes to raw/assets/ as it is. The skill then looks at it: a chart stays as an image,
+    an image of text also gets its text written out as a source."""
+    sub = ctype.split("/", 1)[1].split(";")[0].strip().lower() if "/" in ctype else "img"
+    ext = "." + {"jpeg": "jpg", "svg+xml": "svg"}.get(sub, sub or "img")
+    with _WRITE_LOCK:
+        stem = W.slugify(name_arg) if name_arg else re.sub(r"-(png|jpe?g|gif|webp|svg)$", "", default_name(url))
+        target = unique(root / "raw" / "assets" / f"{stem}{ext}")
+        summary = {"ok": True, "method": "imagem", "path": str(target), "url": url, "bytes": len(body), "tipo": "imagem"}
+        if dry_run:
+            summary["dry_run"] = True
+            return 0, summary
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(body)
+    return 0, summary
+
+
 def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool = False,
               again: bool = False) -> tuple[int, dict]:
     """Capture one URL. Returns (exit code, JSON summary); never prints."""
@@ -534,15 +641,23 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
 
     social = via_scrapecreators(url)
     sub_override = None
+    if not social and repo_url(url):
+        got = via_repo(repo_url(url), url)
+        if got:
+            social = (got[0], got[1], "articles")
     try:
         if social:
             text, title, sub_override = social
-            method = "scrapecreators"
+            method = "scrapecreators" if social_kind(url) else "git-clone"
         raw = None if social else raw_endpoint(url)
         if social:
             pass
         elif raw:
             body, ctype, _ = http_get(raw)
+            if ctype.lower().startswith("image/") or re.search(r"\.(png|jpe?g|gif|webp|svg)$", raw, re.I):
+                return _save_image(root, url, body, ctype or "image/" + raw.rsplit(".", 1)[-1], name_arg, dry_run)
+            if b"\x00" in body[:4096]:
+                return 3, {"ok": False, "error": "arquivo binário, não é texto nem imagem; nada foi guardado", "url": url}
             text, method = body.decode("utf-8", errors="replace"), "raw-endpoint"
         else:
             direct_error = None
@@ -561,6 +676,8 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
                     text, method = via_exa_keyless(url), "exa (grátis)"
                 if not text:
                     raise direct_error
+            elif ctype.lower().startswith("image/"):
+                return _save_image(root, url, body, ctype, name_arg, dry_run)
             elif body[:5] == b"%PDF-" or "pdf" in ctype.lower():
                 pdf_bytes = body
                 if shutil.which("pdftotext"):
@@ -600,7 +717,7 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
                 "vem completo. Outra saída: colar o texto do post.")
     if not text or len(text.strip()) < 50:
         return 3, {"ok": False, "error": "conteúdo vazio ou curto demais." + hint, "method": method}
-    if method != "scrapecreators" and looks_like_login_wall(text):
+    if method not in ("scrapecreators", "git-clone") and looks_like_login_wall(text):
         return 3, {"ok": False, "error": "parece uma página de login, não o conteúdo." + hint, "method": method}
 
     text = wrap_long_lines(strip_base64_images(text.replace("\r\n", "\n")))

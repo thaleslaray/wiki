@@ -2,6 +2,14 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.0.7 (17/12/2026)
+- **Aprofundar é o padrão:** a skill segue o material que o post aponta (um nível), abre cada item de um post que é lista e lê os repositórios inteiros. A fonte de rede social traz as seções "Links no post" e "Imagens".
+- **Repositório do GitHub:** cópia rasa numa pasta temporária; README, documentação, SKILL/AGENTS/CLAUDE.md, changelog e manifestos viram um texto só, com o commit; a cópia é apagada.
+- **Imagens:** vão para `raw/assets/`; gráfico fica como imagem na página, e imagem de texto ganha o texto extraído, marcado como leitura do modelo.
+- **Consulta não leva o trabalho de outra conversa:** `wiki_commit.py --so` salva só os arquivos dados; a consulta salva só o que ela mudou.
+- **Citações com linha:** a verificação lista as citações sem as linhas da fonte em páginas de 3 fontes ou mais.
+- **Respostas mais claras:** a primeira frase diz o quanto o wiki sabe sobre o que foi perguntado e, quando é pouco, a resposta oferece buscar uma fonte.
+
 ## 1.0.6 (17/12/2026)
 - **Sem fonte repetida:** um link que já está em `raw/` (mesmo `source_url`) não é baixado de novo nem gasta crédito; o resultado aponta para o arquivo que já existe. `--de-novo` baixa outra vez, para comparar versões.
 
