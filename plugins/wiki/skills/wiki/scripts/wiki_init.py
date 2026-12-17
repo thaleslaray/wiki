@@ -9,6 +9,8 @@ usage: wiki_init.py [--wiki PATH] [--domain "assunto" --tags "Grupo: a, b; Outro
 - With both, everything is written in one go. Tags are checked first (10 to 20,
   lowercase, no accents, no repeats); nothing is created if they break a rule.
 - Refuses a folder that is already a wiki or that has other things in it.
+- Also writes .obsidian/app.json and .obsidian/graph.json from the same templates, so the
+  vault opens in Obsidian already set up (attachments in raw/assets, a coloured graph of the pages).
 - Checks that every expected folder and file exists, then saves a local git snapshot.
 Exit codes: 0 created, 1 refused (nothing changed), 2 bad tags, 3 structure incomplete.
 """
@@ -74,7 +76,7 @@ def main() -> int:
     if W.is_wiki(root):
         print(f"já existe um wiki em {root}; nada foi alterado", file=sys.stderr)
         return 1
-    if root.exists() and any(p.name not in (".DS_Store",) for p in root.iterdir()):
+    if root.exists() and any(p.name not in W.IGNORABLE for p in root.iterdir()):
         print(f"a pasta {root} já tem outras coisas e não é um wiki; nada foi alterado. "
               "Use outra pasta ou esvazie esta.", file=sys.stderr)
         return 1
@@ -85,6 +87,10 @@ def main() -> int:
     for name in ("SCHEMA.md", "log.md", "CLAUDE.md"):
         (root / name).write_text(render(name, domain, groups, today), encoding="utf-8")
     (root / ".gitignore").write_text((TPL / "gitignore").read_text(encoding="utf-8"), encoding="utf-8")
+    (root / ".obsidian").mkdir(exist_ok=True)
+    for name in W.OBSIDIAN_FILES:  # never overwrite settings Obsidian already wrote
+        if not (root / ".obsidian" / name).exists():
+            (root / ".obsidian" / name).write_text((TPL / "obsidian" / name).read_text(encoding="utf-8"), encoding="utf-8")
     run("wiki_index.py", "--wiki", str(root), "--today", today)
     miss = missing_structure(root)
     if miss:

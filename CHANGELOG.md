@@ -2,6 +2,11 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.0.3 (17/12/2026)
+- **Obsidian pronto na criação:** todo wiki novo já vem com `.obsidian/app.json` (anexos em `raw/assets`, links que se atualizam) e `.obsidian/graph.json` (grafo só com as páginas, uma cor por tipo, com setas), a partir de modelos fixos.
+- **Abrir no Obsidian:** `wiki_obsidian.py abrir` abre o cofre quando o Obsidian já o conhece, ou diz qual botão apertar na primeira vez. `conferir` e `aplicar` completam a configuração de um wiki antigo sem mudar o que já existe.
+- **Atualização automática na instalação:** o "Instalar com um prompt" liga `autoUpdate` no catálogo, nas configurações do usuário.
+
 ## 1.0.2 (17/12/2026)
 - **Tag nova pelo script:** `wiki_tags.py add` é o único jeito de criar tag; recusa tag repetida ou parecida com uma da lista e registra no `log.md`. A tag nova aparece no resumo de cada fonte guardada.
 - **Lista de tags grande:** a verificação pede para juntar tags quando a lista passa de 30.

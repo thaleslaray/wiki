@@ -574,7 +574,8 @@ def snapshot(root: Path) -> dict[str, bytes]:
 class TestDeterministicCreation(unittest.TestCase):
     """The structure comes from fixed files: same answers, same wiki, byte for byte."""
 
-    EXPECTED = sorted([*(d + "/.gitkeep" for d in W.STRUCTURE_DIRS), *W.STRUCTURE_FILES])
+    EXPECTED = sorted([*(d + "/.gitkeep" for d in W.STRUCTURE_DIRS), *W.STRUCTURE_FILES,
+                       *(".obsidian/" + f for f in W.OBSIDIAN_FILES)])
 
     def test_60_tags_parser_rules(self):
         g = W.parse_tags_arg(TAGS)
@@ -766,6 +767,58 @@ class TestNewTags(unittest.TestCase):
             self.assertEqual(self.add("Extra", f"assunto-numero-{chr(97 + n)}{chr(97 + n)}x").returncode, 0)
         d = json.loads(run("wiki_lint.py", "--wiki", self.root, "--json").stdout)
         self.assertTrue(any(f["check"] == "tags" and "mais de 30" in f["message"] for f in d["findings"]))
+
+
+
+class TestObsidian(unittest.TestCase):
+    """The vault comes set up from fixed templates; existing settings are never overwritten."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def tpl(self, name):
+        return json.loads((SKILL / "references" / "templates" / "obsidian" / name).read_text())
+
+    def test_90_new_wiki_has_obsidian_settings(self):
+        run("wiki_init.py", "--wiki", str(self.root), "--today", TODAY, check=True)
+        for name in W.OBSIDIAN_FILES:
+            self.assertEqual(json.loads((self.root / ".obsidian" / name).read_text()), self.tpl(name))
+        g = self.tpl("graph.json")
+        self.assertIn("-path:raw", g["search"])
+        self.assertEqual({c["query"] for c in g["colorGroups"]}, {"path:" + d for d in W.WIKI_DIRS})
+        self.assertEqual(self.tpl("app.json")["attachmentFolderPath"], "raw/assets")
+        self.assertNotIn("falta", run("wiki_obsidian.py", "conferir", "--wiki", str(self.root), check=True).stdout)
+
+    def test_91_folder_opened_by_obsidian_first_still_counts_as_empty(self):
+        (self.root / ".obsidian").mkdir()
+        (self.root / ".obsidian" / "app.json").write_text('{"theme": "mine"}')
+        self.assertTrue(W.wiki_state(self.root).startswith("criar"))
+        run("wiki_init.py", "--wiki", str(self.root), "--today", TODAY, check=True)
+        self.assertEqual(json.loads((self.root / ".obsidian" / "app.json").read_text()), {"theme": "mine"})
+
+    def test_92_aplicar_adds_only_missing_settings(self):
+        run("wiki_init.py", "--wiki", str(self.root), "--today", TODAY, check=True)
+        app = self.root / ".obsidian" / "app.json"
+        app.write_text('{"attachmentFolderPath": "anexos", "theme": "mine"}')
+        (self.root / ".obsidian" / "graph.json").unlink()
+        run("wiki_obsidian.py", "aplicar", "--wiki", str(self.root), check=True)
+        a = json.loads(app.read_text())
+        self.assertEqual((a["attachmentFolderPath"], a["theme"], a["alwaysUpdateLinks"]), ("anexos", "mine", True))
+        self.assertEqual(json.loads((self.root / ".obsidian" / "graph.json").read_text()), self.tpl("graph.json"))
+
+    def test_93_grafo_padrao_keeps_old_graph(self):
+        run("wiki_init.py", "--wiki", str(self.root), "--today", TODAY, check=True)
+        g = self.root / ".obsidian" / "graph.json"
+        g.write_text('{"search": "", "colorGroups": []}')
+        run("wiki_obsidian.py", "aplicar", "--wiki", str(self.root), check=True)
+        self.assertEqual(json.loads(g.read_text())["colorGroups"], [])
+        run("wiki_obsidian.py", "aplicar", "--grafo-padrao", "--wiki", str(self.root), check=True)
+        self.assertEqual(json.loads(g.read_text()), self.tpl("graph.json"))
+        self.assertEqual(json.loads((self.root / ".obsidian" / "graph.json.antes").read_text())["colorGroups"], [])
 
 
 if __name__ == "__main__":

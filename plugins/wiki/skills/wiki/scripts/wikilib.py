@@ -27,6 +27,11 @@ SPECIAL = {"SCHEMA.md", "index.md", "log.md"}
 RAW_DIRS = ("raw/articles", "raw/papers", "raw/transcripts", "raw/assets")
 STRUCTURE_DIRS = RAW_DIRS + WIKI_DIRS
 STRUCTURE_FILES = ("SCHEMA.md", "index.md", "log.md", "CLAUDE.md", ".gitignore")
+# Obsidian settings that every new wiki gets (attachments in raw/assets, a graph of the pages
+# with one colour per folder). Kept apart from STRUCTURE_FILES: a wiki used without Obsidian is fine.
+OBSIDIAN_FILES = ("app.json", "graph.json")
+# Things a folder may already hold and still count as empty (Obsidian opened it first).
+IGNORABLE = (".DS_Store", ".obsidian")
 LOG_ACTIONS = ("create", "ingest", "update", "query", "lint", "merge", "archive", "delete")
 
 PENDING_DOMAIN = "(ainda não definido: o /wiki pergunta o assunto e as tags no primeiro uso)"
@@ -114,7 +119,7 @@ def wiki_state(root: Path) -> str:
     """criar (no folder, or empty) | configurar (wiki without subject/tags) | pronto | ocupada (other things)."""
     if is_wiki(root):
         return "pronto" if is_configured((root / "SCHEMA.md").read_text(encoding="utf-8")) else "configurar"
-    if not root.exists() or not any(p.name != ".DS_Store" for p in root.iterdir()):
+    if not root.exists() or not any(p.name not in IGNORABLE for p in root.iterdir()):
         return "criar"
     return "ocupada"
 

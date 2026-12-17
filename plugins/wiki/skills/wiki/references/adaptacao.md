@@ -218,3 +218,15 @@ O Hermes também não cria `AGENTS.md` para o wiki:
   grupo Meta e registra `update | Tag nova` no `log.md`. A tag nova aparece no resumo do ingest.
 - `wiki_tags.py list` mostra quantas páginas usam cada tag. A verificação pede para juntar tags quando a
   lista passa de 30. Tirar, renomear ou juntar tags continua sendo decisão da pessoa.
+
+## 1.0.3: Obsidian configurado e atualização automática (2026-12-17)
+
+- No teste real, a sessão abriu o Obsidian sem carregar o cofre, mandou procurar um menu com nome errado
+  e gravou a configuração à mão com o Obsidian aberto.
+- Agora `wiki_init.py` grava `.obsidian/app.json` e `.obsidian/graph.json` a partir de modelos fixos, sem
+  sobrescrever o que o Obsidian já tenha escrito. Uma pasta com só `.obsidian/` ainda conta como vazia.
+- `wiki_obsidian.py abrir` usa `obsidian://open?path=` quando o cofre já está registrado e, na primeira
+  vez, abre o Obsidian e diz o botão ("Abrir pasta como cofre"). O link `obsidian://` não registra cofre
+  novo, segundo a documentação do Obsidian.
+- O INSTALL.md liga `"autoUpdate": true` na entrada do catálogo em `~/.claude/settings.json`; o campo
+  vale em qualquer arquivo de configuração, segundo a referência de configurações do Claude Code.

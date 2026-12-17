@@ -61,6 +61,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wikilib.py --status` | diz o estado do wiki: `criar`, `configurar`, `pronto` ou `ocupada`, e a pasta |
 | `wiki_init.py` | cria o wiki a partir dos modelos fixos, sempre igual; confere a estrutura e salva no histórico; recusa pasta que já tem wiki ou outras coisas |
 | `wiki_tags.py list \| add "Grupo" tag` | mostra a lista de tags e o uso de cada uma; `add` é o único jeito de criar tag nova: confere o formato, recusa tag repetida ou parecida com uma da lista e registra no `log.md` |
+| `wiki_obsidian.py conferir \| aplicar \| abrir` | confere e completa a configuração do Obsidian do wiki (sem mudar o que já existe) e abre o cofre no Obsidian, no Mac |
 | `wiki_ligar.py [--apply]` | diz se o wiki está ligado às instruções globais do Claude; com `--apply`, acrescenta a seção Wiki de texto fixo (versão com ou sem o cérebro), sem mexer no resto |
 | `wiki_config.py --domain "..." --tags "Grupo: a, b; ..."` | grava o assunto e as tags num wiki recém-criado; confere as tags (10 a 20, minúsculas, sem acento, sem repetição) e recusa wiki já configurado |
 | `fetch_source.py URL --name nome` | captura uma URL em `raw/` pelo caminho mais fiel e carimba o hash; recusa URL com credencial ou endereço interno |
@@ -149,8 +150,8 @@ corrija o que ele disse e rode de novo.
 8. **Aviso final**, curto: a pasta do wiki; o assunto e as tags; se ficou ligado às instruções do Claude
    (ligou agora, já estava ligado, ou a pessoa preferiu não ligar);
    que está salvo no histórico local e nada foi enviado para fora. Depois sugira 2 ou 3 primeiras fontes
-   concretas, ligadas ao assunto, e diga como mandar: "guarda isso no wiki: <link>". No Obsidian, a pasta
-   abre como vault.
+   concretas, ligadas ao assunto, e diga como mandar: "guarda isso no wiki: <link>". Diga também que o
+   wiki já vem configurado para o Obsidian e que basta pedir "abre o wiki no Obsidian".
 
 Acrescentar uma tag nova é automático, pelo `wiki_tags.py add` (ver Ingest ④). Mudar o assunto, ou tirar,
 renomear e juntar tags de um wiki que já está `pronto`, é decisão da pessoa: proponha a mudança e só
@@ -351,9 +352,20 @@ não "fiz commit".
 
 ### Obsidian
 
-A pasta do wiki já é um vault do Obsidian: os `[[links]]` funcionam, o Graph View mostra a rede, o
-frontmatter alimenta o Dataview. Configure a pasta de anexos para `raw/assets/`. Sincronização entre
-máquinas e o Obsidian sem interface (servidores): `references/obsidian.md`.
+A pasta do wiki já é um cofre (vault) do Obsidian, e o `wiki_init.py` já grava a configuração, a
+partir de modelos fixos: anexos vão para `raw/assets/`, links se atualizam quando uma página muda de
+nome, e o grafo (Cmd+G) mostra só as páginas, sem as fontes de `raw/` nem os arquivos de controle,
+com uma cor por pasta (conceitos, entidades, comparações, perguntas) e setas.
+
+- **Abrir:** quando a pessoa pedir para abrir o wiki no Obsidian, rode
+  `python3 "$S/wiki_obsidian.py" abrir` e repita o que ele disser. Nunca abra o Obsidian de outro jeito
+  nem descreva menus de cabeça: os nomes dos menus mudam entre versões.
+- **Wiki criado antes dessa configuração** (ou se a pessoa estragou o grafo): `wiki_obsidian.py conferir`
+  diz o que falta; com o sim da pessoa, `wiki_obsidian.py aplicar` cria o que falta e acrescenta o que
+  falta sem mudar nada que já existe, e `aplicar --grafo-padrao` troca o grafo pelo do modelo, guardando
+  o antigo em `graph.json.antes`. Com o Obsidian aberto, diga para fechar (Cmd+Q) e abrir de novo.
+- **Nunca edite à mão** os arquivos de `.obsidian/`.
+- Sincronização entre máquinas e o Obsidian sem interface (servidores): `references/obsidian.md`.
 
 ## Armadilhas
 

@@ -4,7 +4,7 @@
 
 **Um wiki de estudo que o Claude escreve e mantém para você: você manda as fontes, ele guarda o original, liga as páginas e responde dizendo de onde veio cada coisa.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.2-blue)](CHANGELOG.md)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.3-blue)](CHANGELOG.md)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](#instalação-manual)
 [![Python](https://img.shields.io/badge/python-3-3776ab)](https://www.python.org)
 [![Sistemas](https://img.shields.io/badge/testado%20no-macOS-lightgrey)](#compatibilidade)
@@ -78,11 +78,17 @@ verifica o wiki
 
 Na primeira vez, ele cria a pasta `~/workspace/wiki`, propõe o assunto do wiki e as tags e pergunta se pode gravar e ligar o wiki às suas instruções do Claude. Também dá para chamar direto com `/wiki`.
 
+O wiki já nasce configurado para o [Obsidian](https://obsidian.md): os anexos vão para `raw/assets` e o grafo (Cmd+G) mostra só as páginas, com uma cor por tipo. Para abrir, peça:
+
+```text
+abre o wiki no Obsidian
+```
+
 ## Como é testado
 
 | Teste | O que prova |
 |---|---|
-| 86 testes automáticos (`bash tests/run_tests.sh`) | Mesmas respostas criam o mesmo wiki, byte a byte; tags fora da regra são recusadas; a verificação acusa link quebrado, citação solta, pasta faltando e ação errada no registro; a captura de fontes recusa endereço com senha ou chave e endereço interno; a ligação ao `CLAUDE.md` só acrescenta e nunca duplica |
+| 90 testes automáticos (`bash tests/run_tests.sh`) | Mesmas respostas criam o mesmo wiki, byte a byte, já com a configuração do Obsidian; tags fora da regra são recusadas; a verificação acusa link quebrado, citação solta, pasta faltando e ação errada no registro; a captura de fontes recusa endereço com senha ou chave e endereço interno; a ligação ao `CLAUDE.md` só acrescenta e nunca duplica |
 | Os mesmos testes a cada versão | O workflow de release roda os testes e confere se a versão da marca bate com a do plugin antes de publicar |
 | Instalação real do zero (17/12/2026) | Plugin instalado deste repositório, wiki criado numa conversa nova e conferido arquivo por arquivo contra um wiki recriado com as mesmas respostas |
 
@@ -101,7 +107,9 @@ Numa conversa do Claude Code, digite:
 /plugin install wiki@thaleslaray-wiki
 ```
 
-Abra uma conversa nova: a skill aparece como `/wiki` (ou `/wiki:wiki`). Para receber as atualizações sozinho, ligue em `/plugin` > **Marketplaces** > `thaleslaray-wiki` > **auto-update**. Para atualizar na hora: `/plugin` > **Installed** > `wiki` > **Update now**. Atualizar o plugin nunca mexe no seu wiki.
+Se você não tem chave SSH no GitHub, abra o Claude Code com `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` antes: os comandos de `/plugin` dentro da conversa não trocam para HTTPS sozinhos.
+
+Abra uma conversa nova: a skill aparece como `/wiki` (ou `/wiki:wiki`). Na instalação manual, a atualização automática fica desligada: ligue em `/plugin` > **Marketplaces** > `thaleslaray-wiki` > **auto-update** (o "Instalar com um prompt" já liga). Para atualizar na hora: `/plugin` > **Installed** > `wiki` > **Update now**. Atualizar o plugin nunca mexe no seu wiki.
 
 ## Estrutura do repositório
 
@@ -120,8 +128,8 @@ INSTALL.md                          guia que o agente segue no "Instalar com um 
 
 ## Limites conhecidos
 
-- Testado só no macOS.
-- A atualização automática vem desligada: é preciso ligar uma vez em `/plugin`, ou atualizar à mão.
+- Testado só no macOS. Abrir o wiki no Obsidian pelo pedido só funciona no Mac; nos outros sistemas, abra a pasta como cofre à mão.
+- Na instalação manual, a atualização automática vem desligada (o "Instalar com um prompt" liga). Com o repositório privado, ela só funciona se o git já guardar o seu acesso ao GitHub.
 - PDF escaneado (só imagem) não é lido: precisa de OCR antes.
 - Página que pede login não é capturada.
 - O assunto e as tags do primeiro uso são uma proposta do modelo. Os scripts conferem as regras, mas a escolha é sua.

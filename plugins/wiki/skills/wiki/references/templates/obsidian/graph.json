@@ -1,0 +1,27 @@
+{
+  "collapse-filter": false,
+  "search": "-path:raw -file:index -file:log -file:SCHEMA -file:CLAUDE",
+  "showTags": false,
+  "showAttachments": false,
+  "hideUnresolved": true,
+  "showOrphans": true,
+  "collapse-color-groups": false,
+  "colorGroups": [
+    {"query": "path:concepts", "color": {"a": 1, "rgb": 4886745}},
+    {"query": "path:entities", "color": {"a": 1, "rgb": 3055683}},
+    {"query": "path:comparisons", "color": {"a": 1, "rgb": 14911035}},
+    {"query": "path:queries", "color": {"a": 1, "rgb": 9000933}}
+  ],
+  "collapse-display": true,
+  "showArrow": true,
+  "textFadeMultiplier": 0,
+  "nodeSizeMultiplier": 1.2,
+  "lineSizeMultiplier": 1,
+  "collapse-forces": true,
+  "centerStrength": 0.5,
+  "repelStrength": 12,
+  "linkStrength": 1,
+  "linkDistance": 200,
+  "scale": 1,
+  "close": false
+}
