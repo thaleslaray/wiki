@@ -1,0 +1,442 @@
+"""Shared helpers for the llm-wiki scripts. Standard library only.
+
+Frontmatter is parsed with PyYAML when it is installed; otherwise a small
+parser handles the subset this wiki uses: scalars, inline lists [a, b],
+block lists, and lists of mappings (the `relations:` field).
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import unicodedata
+from pathlib import Path
+
+try:  # optional
+    import yaml  # type: ignore
+except Exception:  # pragma: no cover
+    yaml = None
+
+WIKI_DIRS = ("entities", "concepts", "comparisons", "queries")
+SPECIAL = {"SCHEMA.md", "index.md", "log.md"}
+
+
+# ---------------------------------------------------------------- structure
+# What every wiki has, always the same. wiki_init.py creates exactly this and the
+# lint checks it, so a wiki never depends on what a model chose to write.
+RAW_DIRS = ("raw/articles", "raw/papers", "raw/transcripts", "raw/assets")
+STRUCTURE_DIRS = RAW_DIRS + WIKI_DIRS
+STRUCTURE_FILES = ("SCHEMA.md", "index.md", "log.md", "CLAUDE.md", ".gitignore")
+LOG_ACTIONS = ("create", "ingest", "update", "query", "lint", "merge", "archive", "delete")
+
+PENDING_DOMAIN = "(ainda não definido: o /wiki pergunta o assunto e as tags no primeiro uso)"
+PENDING_TAGS = "- (tags ainda não definidas)"
+META_GROUP = ("Meta", ("comparison", "timeline", "controversy", "prediction"))
+TAGS_MIN, TAGS_MAX = 10, 20
+TAG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+def parse_tags_arg(text: str) -> list[tuple[str, list[str]]]:
+    """'IA: ia, agentes; Marketing: seo, copy' -> [('IA', ['ia', 'agentes']), ...].
+    Raises ValueError with a message in plain Portuguese when the list breaks a rule."""
+    groups: list[tuple[str, list[str]]] = []
+    seen: set[str] = set()
+    for chunk in [c.strip() for c in re.split(r"[;\n]", text or "") if c.strip()]:
+        if ":" not in chunk:
+            raise ValueError(f"grupo sem nome: '{chunk}' (use 'Grupo: tag1, tag2')")
+        name, rest = (s.strip() for s in chunk.split(":", 1))
+        if not name:
+            raise ValueError(f"grupo sem nome: '{chunk}'")
+        if name.lower() == META_GROUP[0].lower():
+            raise ValueError("o grupo Meta é fixo e o script já coloca; não o inclua")
+        tags = [t.strip() for t in rest.split(",") if t.strip()]
+        if not tags:
+            raise ValueError(f"o grupo '{name}' está sem tags")
+        for t in tags:
+            if not TAG_RE.fullmatch(t):
+                raise ValueError(f"tag '{t}' fora do formato: minúsculas, sem acento, palavras separadas por hífen")
+            if t in seen or t in META_GROUP[1]:
+                raise ValueError(f"tag '{t}' repetida")
+            seen.add(t)
+        groups.append((name, tags))
+    n = len(seen)
+    if not TAGS_MIN <= n <= TAGS_MAX:
+        raise ValueError(f"são {n} tags; o wiki pede de {TAGS_MIN} a {TAGS_MAX} (fora o grupo Meta)")
+    return groups
+
+
+def render_taxonomy(groups: list[tuple[str, list[str]]]) -> str:
+    lines = [f"- {g}: {', '.join(ts)}" for g, ts in groups]
+    lines.append(f"- {META_GROUP[0]}: {', '.join(META_GROUP[1])}")
+    return "\n".join(lines)
+
+
+def is_configured(schema_text: str) -> bool:
+    return PENDING_DOMAIN not in schema_text and PENDING_TAGS not in schema_text
+
+
+# ---------------------------------------------------------------- location
+DEFAULT_WIKI = Path.home() / "workspace" / "wiki"
+
+
+def is_wiki(folder: Path) -> bool:
+    """A wiki folder has the trio SCHEMA.md + index.md + log.md (a lone SCHEMA.md, like
+    brain/clientes/SCHEMA.md, is not a wiki)."""
+    return all((folder / f).is_file() for f in ("SCHEMA.md", "index.md", "log.md"))
+
+
+def wiki_from_cwd(cwd: Path | None = None) -> Path | None:
+    """The wiki the session is in: the current folder or the nearest parent that is a wiki."""
+    here = (cwd or Path.cwd()).resolve()
+    for folder in (here, *here.parents):
+        if is_wiki(folder):
+            return folder
+        if folder == Path.home():
+            break
+    return None
+
+
+def wiki_root(arg: str | None = None) -> Path:
+    """Where the wiki is, most specific first:
+    1. --wiki PATH (a path the user said in the conversation);
+    2. $WIKI_PATH;
+    3. the current folder (or a parent) when it already is a wiki;
+    4. ~/workspace/wiki."""
+    if arg:
+        return Path(os.path.expanduser(arg)).resolve()
+    if os.environ.get("WIKI_PATH"):
+        return Path(os.path.expanduser(os.environ["WIKI_PATH"])).resolve()
+    return wiki_from_cwd() or DEFAULT_WIKI.resolve()
+
+
+def wiki_state(root: Path) -> str:
+    """criar (no folder, or empty) | configurar (wiki without subject/tags) | pronto | ocupada (other things)."""
+    if is_wiki(root):
+        return "pronto" if is_configured((root / "SCHEMA.md").read_text(encoding="utf-8")) else "configurar"
+    if not root.exists() or not any(p.name != ".DS_Store" for p in root.iterdir()):
+        return "criar"
+    return "ocupada"
+
+
+# ---------------------------------------------------------------- frontmatter
+FM_RE = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.S)
+
+
+def split_frontmatter(text: str) -> tuple[str | None, str]:
+    """Return (frontmatter_text or None, body). Body is everything after the
+    closing --- line, byte for byte."""
+    m = FM_RE.match(text)
+    if not m:
+        return None, text
+    return m.group(1), text[m.end():]
+
+
+def _scalar(v: str):
+    v = v.strip()
+    if v == "" or v in ("~", "null"):
+        return None
+    if v[0] in "\"'" and v[-1] == v[0] and len(v) >= 2:
+        return v[1:-1]
+    if v.startswith("[") and v.endswith("]"):
+        inner = v[1:-1].strip()
+        if not inner:
+            return []
+        return [_scalar(x) for x in _split_inline(inner)]
+    low = v.lower()
+    if low in ("true", "false"):
+        return low == "true"
+    if re.fullmatch(r"-?\d+", v):
+        return int(v)
+    return v
+
+
+def _split_inline(s: str) -> list[str]:
+    out, buf, depth, q = [], "", 0, None
+    for ch in s:
+        if q:
+            buf += ch
+            if ch == q:
+                q = None
+            continue
+        if ch in "\"'":
+            q = ch
+            buf += ch
+        elif ch in "[{":
+            depth += 1
+            buf += ch
+        elif ch in "]}":
+            depth -= 1
+            buf += ch
+        elif ch == "," and depth == 0:
+            out.append(buf)
+            buf = ""
+        else:
+            buf += ch
+    if buf.strip():
+        out.append(buf)
+    return out
+
+
+def _strip_comment(line: str) -> str:
+    # remove ' # comment' outside quotes
+    q = None
+    for i, ch in enumerate(line):
+        if q:
+            if ch == q:
+                q = None
+        elif ch in "\"'":
+            q = ch
+        elif ch == "#" and (i == 0 or line[i - 1] in " \t"):
+            return line[:i].rstrip()
+    return line.rstrip()
+
+
+def _mini_yaml(src: str) -> dict:
+    lines = [_strip_comment(l) for l in src.splitlines()]
+    lines = [l for l in lines if l.strip()]
+    data: dict = {}
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        m = re.match(r"^([A-Za-z0-9_\-]+):\s*(.*)$", line)
+        if not m or line.startswith(" "):
+            i += 1
+            continue
+        key, rest = m.group(1), m.group(2)
+        if rest.strip():
+            data[key] = _scalar(rest)
+            i += 1
+            continue
+        # block value
+        i += 1
+        items: list = []
+        while i < len(lines) and lines[i].startswith((" ", "-")):
+            l = lines[i]
+            im = re.match(r"^(\s*)-\s*(.*)$", l)
+            if im:
+                indent = len(im.group(1))
+                first = im.group(2)
+                kv = re.match(r"^([A-Za-z0-9_\-]+):\s*(.*)$", first)
+                if kv:  # list of mappings
+                    obj = {kv.group(1): _scalar(kv.group(2))}
+                    i += 1
+                    while i < len(lines):
+                        sub = re.match(r"^(\s+)([A-Za-z0-9_\-]+):\s*(.*)$", lines[i])
+                        if sub and len(sub.group(1)) > indent:
+                            obj[sub.group(2)] = _scalar(sub.group(3))
+                            i += 1
+                        else:
+                            break
+                    items.append(obj)
+                else:
+                    items.append(_scalar(first))
+                    i += 1
+            else:
+                sub = re.match(r"^\s+([A-Za-z0-9_\-]+):\s*(.*)$", l)
+                if sub:  # nested mapping
+                    if not isinstance(items, dict):
+                        items = {}
+                    items[sub.group(1)] = _scalar(sub.group(2))
+                i += 1
+        data[key] = items
+    return data
+
+
+def parse_frontmatter(text: str) -> tuple[dict | None, str, str | None]:
+    """Return (data or None, body, error or None)."""
+    fm, body = split_frontmatter(text)
+    if fm is None:
+        return None, body, None
+    try:
+        if yaml is not None:
+            data = yaml.safe_load(fm) or {}
+            if not isinstance(data, dict):
+                return None, body, "frontmatter is not a mapping"
+        else:
+            data = _mini_yaml(fm)
+        # normalise dates to ISO strings
+        for k, v in list(data.items()):
+            if hasattr(v, "isoformat"):
+                data[k] = v.isoformat()
+        return data, body, None
+    except Exception as e:  # pragma: no cover
+        return None, body, f"invalid YAML: {e}"
+
+
+def as_list(v) -> list:
+    if v is None:
+        return []
+    if isinstance(v, list):
+        return v
+    return [v]
+
+
+# ---------------------------------------------------------------- hashing
+def body_sha256(text: str) -> str:
+    _, body = split_frontmatter(text)
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+# ---------------------------------------------------------------- slugs & links
+def slugify(title: str) -> str:
+    """'Gestão de Tráfego Pago' -> 'gestao-de-trafego-pago'."""
+    s = unicodedata.normalize("NFKD", title)
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    s = s.lower()
+    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    return s
+
+
+FENCE_RE = re.compile(r"^(\s{0,3})(`{3,}|~{3,})(.*)$")
+INLINE_CODE_RE = re.compile(r"(`+)(?:(?!\1).)+?\1")
+WIKILINK_RE = re.compile(r"(!?)\[\[([^\[\]\n]+?)\]\]")
+
+
+def strip_code(body: str) -> str:
+    """Blank out fenced code blocks and inline code spans so that example
+    [[links]] inside code are not treated as links (a false positive the
+    Lipowczan course documents)."""
+    out, fence = [], None
+    for line in body.splitlines():
+        m = FENCE_RE.match(line)
+        if fence is None and m:
+            fence = (m.group(2)[0], len(m.group(2)))
+            out.append("")
+            continue
+        if fence is not None:
+            if m and m.group(2)[0] == fence[0] and len(m.group(2)) >= fence[1] and not m.group(3).strip():
+                fence = None
+            out.append("")
+            continue
+        out.append(INLINE_CODE_RE.sub(lambda mm: " " * len(mm.group(0)), line))
+    return "\n".join(out)
+
+
+def extract_links(body: str) -> list[dict]:
+    """Every [[target|alias]] / [[target#heading]] / ![[embed]] outside code."""
+    links = []
+    for ln, line in enumerate(strip_code(body).splitlines(), 1):
+        for m in WIKILINK_RE.finditer(line):
+            raw = m.group(2)
+            target = raw.split("|", 1)[0]
+            target = target.split("#", 1)[0].split("^", 1)[0].strip()
+            links.append({"embed": m.group(1) == "!", "raw": raw, "target": target, "line": ln})
+    return links
+
+
+def link_key(target: str) -> str:
+    """Obsidian resolves [[x]] by file name, case-insensitively, with or
+    without .md and with or without a folder path."""
+    t = target.strip().replace("\\", "/")
+    t = t.rsplit("/", 1)[-1]
+    if t.lower().endswith(".md"):
+        t = t[:-3]
+    return t.lower()
+
+
+CITE_RE = re.compile(r"\^\[([^\]]+)\]")
+
+
+def extract_citations(body: str) -> list[dict]:
+    """Every ^[...] marker outside code, with the claim it closes: the text
+    between the previous marker (or blank line) and this marker."""
+    clean = strip_code(body)
+    out = []
+    prev_end = None
+    for m in CITE_RE.finditer(clean):
+        line = clean[:m.start()].count("\n") + 1
+        gap = clean[prev_end:m.start()] if prev_end is not None else None
+        if out and gap is not None and not gap.strip() and not re.search(r"\n\s*\n", gap):
+            claim = out[-1]["claim"]  # chained markers ^[a] ^[b] close the same sentence
+        else:
+            seg = re.split(r"\^\[[^\]]+\]|\n\s*\n", clean[:m.start()])[-1]
+            claim = re.sub(r"\s+", " ", seg).strip()
+            claim = re.sub(r"^[-*>#|\s]+", "", claim)
+        out.append({"marker": m.group(1), "claim": claim, "line": line})
+        prev_end = m.end()
+    return out
+
+
+def parse_citation_entry(entry: str):
+    """'raw/x.md:10-20' -> ('raw/x.md', 10, 20); 'raw/x.md' -> ('raw/x.md', None, None)."""
+    m = re.match(r"^(.+?\.(?:md|markdown|txt|pdf))(?::(\d+)(?:-(\d+))?)?$", entry.strip())
+    if not m:
+        return None
+    a = int(m.group(2)) if m.group(2) else None
+    b = int(m.group(3)) if m.group(3) else a
+    return m.group(1), a, b
+
+
+# ---------------------------------------------------------------- inventory
+def wiki_pages(root: Path) -> list[Path]:
+    pages = []
+    for d in WIKI_DIRS:
+        base = root / d
+        if base.is_dir():
+            pages += sorted(p for p in base.rglob("*.md") if not any(part.startswith(".") for part in p.parts))
+    return pages
+
+
+def raw_files(root: Path) -> list[Path]:
+    base = root / "raw"
+    if not base.is_dir():
+        return []
+    return sorted(p for p in base.rglob("*") if p.is_file() and not p.name.startswith("."))
+
+
+def read(p: Path) -> str:
+    return p.read_text(encoding="utf-8", errors="replace")
+
+
+def rel(root: Path, p: Path) -> str:
+    return p.relative_to(root).as_posix()
+
+
+# ---------------------------------------------------------------- schema
+def parse_taxonomy(schema_text: str) -> set[str] | None:
+    """Tags declared under '## Tag Taxonomy'. Accepts lines like
+    '- Models: model, architecture' or '- model' or '`model`'.
+    Returns None when the section is missing."""
+    m = re.search(r"^##\s+(?:Tag Taxonomy|Taxonomia(?: de| das)? [Tt]ags)\s*$(.*?)(?=^##\s|\Z)",
+                  schema_text, re.S | re.M | re.I)
+    if not m:
+        return None
+    tags: set[str] = set()
+    for line in m.group(1).splitlines():
+        s = line.strip()
+        if not s.startswith(("-", "*")) or s.startswith("**"):
+            if not s.startswith(("- ", "* ")):
+                continue
+        s = s[1:].strip().replace("**", "")
+        if s.lower().startswith("rule:") or s.startswith("<!--"):
+            continue
+        if ":" in s:
+            s = s.split(":", 1)[1]
+        for t in s.split(","):
+            t = t.strip().strip("`").strip()
+            t = re.sub(r"\s*\(.*\)$", "", t)
+            if t and re.fullmatch(r"[\w\-/]+", t):
+                tags.add(t.lower())
+    return tags
+
+
+def parse_relations_table(schema_text: str) -> dict[str, tuple[str, str]] | None:
+    """Graph mode: '## Relations' table rows | REL | from | to | notes |."""
+    m = re.search(r"^##\s+(?:Relations|Relações|Relacoes)\s*$(.*?)(?=^##\s|\Z)", schema_text, re.S | re.M | re.I)
+    if not m:
+        return None
+    rels = {}
+    for line in m.group(1).splitlines():
+        cells = [c.strip().strip("`*").strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 3 and re.fullmatch(r"[A-Z][A-Z0-9_]*", cells[0] or ""):
+            rels[cells[0]] = (cells[1].lower(), cells[2].lower())
+    return rels
+
+
+if __name__ == "__main__":
+    # `python3 wikilib.py [CAMINHO]` prints the resolved wiki folder;
+    # `python3 wikilib.py --status [CAMINHO]` prints "<estado> <pasta>".
+    import sys as _sys
+    _args = [x for x in _sys.argv[1:] if x != "--status"]
+    _root = wiki_root(_args[0] if _args else None)
+    print(f"{wiki_state(_root)} {_root}" if "--status" in _sys.argv else _root)

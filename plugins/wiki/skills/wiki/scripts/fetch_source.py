@@ -1,0 +1,451 @@
+#!/usr/bin/env python3
+"""Capture a web source into raw/, literally, and stamp it.
+
+usage: fetch_source.py URL [--wiki PATH] [--name slug] [--dry-run]
+
+Picks the most faithful route for each kind of URL, in this order:
+  1. GitHub gist / blob / raw text  -> the raw endpoint (curl-like, exact text)
+  2. PDF                             -> raw/papers/<name>.pdf + <name>.md from `pdftotext`
+                                        (fallback: context-dev, then line wrapping)
+  3. text/plain, text/markdown       -> saved as is
+  4. HTML                            -> context-dev (CONTEXT_DEV_API_KEY), then the
+                                        firecrawl CLI, then Exa's free public MCP endpoint
+                                        (no key; off with LLM_WIKI_NO_KEYLESS=1), then a
+                                        stdlib HTML-to-text converter
+If the site refuses the direct download, the remote readers are still tried.
+Very long lines are wrapped at sentence ends so ^[file:N-M] citations stay useful.
+Inline base64 images become "[IMAGE: alt]" so they do not swamp the text.
+Refuses: pages that look empty or like a login wall; URLs that carry what looks like a
+key, token or password (they would leak to the readers); URLs, and redirects, that point
+to this machine, the local network or cloud metadata addresses.
+Prints a JSON summary. Never overwrites: if the file exists, a numbered suffix is added.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import html
+import ipaddress
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from html.parser import HTMLParser
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import wikilib as W  # noqa: E402
+
+UA = "Mozilla/5.0 (compatible; llm-wiki-skill/1.0)"
+MAX_LINE = 400
+
+
+# ---------------------------------------------------------------- safety (adapted from Hermes Agent)
+# Hermes refuses URLs carrying secrets (agent/redaction/url.py) and blocks private/metadata
+# targets, also after redirects (utils/url_safety.py). Same idea, smaller.
+_KEY_SHAPES = re.compile(
+    r"(?:sk-(?:proj-|ant-|or-)?[A-Za-z0-9]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|[pr]k_live_[A-Za-z0-9]{16,}"
+    r"|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}"
+    r"|xox[abprs]-[A-Za-z0-9-]{10,}|A[KS]IA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|ya29\.[0-9A-Za-z_-]{20,}"
+    r"|hf_[A-Za-z0-9]{20,}|ctxt_[A-Za-z0-9_]{10,}|fc-[a-f0-9]{20,}"
+    r"|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,})")
+_SECRET_PARAMS = {
+    "token", "access_token", "refresh_token", "id_token", "auth_token", "api_key", "apikey", "api-key",
+    "key", "secret", "client_secret", "password", "passwd", "pwd", "auth", "authorization", "session",
+    "sessionid", "session_id", "sig", "signature", "x-amz-signature", "x-amz-credential",
+    "x-amz-security-token", "x-goog-signature", "x-goog-credential",
+}
+_METADATA_HOSTS = {"metadata.google.internal", "metadata.goog", "metadata"}
+_METADATA_IPS = {"169.254.169.254", "169.254.170.2", "169.254.169.253", "100.100.100.200", "fd00:ec2::254"}
+_CGNAT = ipaddress.ip_network("100.64.0.0/10")
+
+
+def _held_secrets() -> list[str]:
+    """Values of this machine's own secret-looking environment variables (as Hermes checks the
+    keys the user holds): a URL carrying one would hand it to a third-party reader."""
+    out = []
+    for k, v in os.environ.items():
+        if v and len(v) >= 12 and re.search(r"KEY|TOKEN|SECRET|PASSWORD|PAT\b|CREDENTIAL", k, re.I):
+            out.append(v)
+    return out
+
+
+def secret_in_url(url: str) -> str | None:
+    """Reason string when the URL looks like it carries a credential, else None."""
+    for form in {url, urllib.parse.unquote(url)}:
+        u = urllib.parse.urlsplit(form)
+        if u.password:
+            return "a URL traz usuário e senha"
+        if _KEY_SHAPES.search(form):
+            return "a URL traz algo com formato de chave de API ou token"
+        for name, value in urllib.parse.parse_qsl(u.query, keep_blank_values=True):
+            if name.lower() in _SECRET_PARAMS and len(value) >= 8:
+                return f"a URL traz o parâmetro '{name}', que costuma ser credencial"
+        for held in _held_secrets():
+            if held in form:
+                return "a URL contém o valor de uma chave configurada neste computador"
+    return None
+
+
+def _ip_blocked(ip: ipaddress._BaseAddress) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return (str(ip) in _METADATA_IPS or ip.is_private or ip.is_loopback or ip.is_link_local
+            or ip.is_reserved or ip.is_multicast or ip.is_unspecified
+            or (isinstance(ip, ipaddress.IPv4Address) and ip in _CGNAT))
+
+
+def host_problem(url: str, resolve: bool = True) -> str | None:
+    """Reason string when the URL points to this machine, the local network or cloud metadata."""
+    u = urllib.parse.urlsplit(url)
+    if u.scheme == "file":
+        return None  # a local file the user chose; not a network request
+    if u.scheme not in ("http", "https"):
+        return f"esquema '{u.scheme}' não é permitido (use http ou https)"
+    host = (u.hostname or "").rstrip(".").lower()
+    if not host:
+        return "a URL não tem endereço"
+    if host in _METADATA_HOSTS or host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".lan")):
+        return f"'{host}' é um endereço interno"
+    try:
+        literal = ipaddress.ip_address(host)
+    except ValueError:
+        literal = None
+    if literal is not None:
+        return f"'{host}' é um endereço interno" if _ip_blocked(literal) else None
+    if not resolve:
+        return None
+    try:
+        infos = socket.getaddrinfo(host, u.port or (443 if u.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+    except OSError:
+        return None  # unresolvable: the download itself will fail with a clear error
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0].split("%")[0])
+        if _ip_blocked(ip):
+            return f"'{host}' aponta para um endereço interno ({ip})"
+    return None
+
+
+class _SafeRedirects(urllib.request.HTTPRedirectHandler):
+    """Check every redirect hop, so a public URL cannot bounce the download to an internal one."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        problem = host_problem(newurl) or secret_in_url(newurl)
+        if problem:
+            raise urllib.error.URLError(f"redirecionamento recusado: {problem}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_SafeRedirects)
+
+_B64_MD = re.compile(r"!\[([^\]]*)\]\(\s*data:image/[^)]*\)")
+_B64_HTML = re.compile(r"<img\b[^>]*\bsrc\s*=\s*[\"']data:image/[^\"']*[\"'][^>]*>", re.I)
+
+
+def strip_base64_images(text: str) -> str:
+    """Inline base64 images (often hundreds of KB) become a short placeholder, as Hermes does."""
+    text = _B64_MD.sub(lambda m: f"[IMAGE: {m.group(1).strip() or 'sem descrição'}]", text)
+
+    def _html(m: re.Match) -> str:
+        alt = re.search(r"\balt\s*=\s*[\"']([^\"']*)[\"']", m.group(0), re.I)
+        return f"[IMAGE: {(alt.group(1).strip() if alt else '') or 'sem descrição'}]"
+    return _B64_HTML.sub(_html, text)
+
+
+# ---------------------------------------------------------------- helpers
+def http_get(url: str, timeout: int = 60) -> tuple[bytes, str, str]:
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
+    with _OPENER.open(req, timeout=timeout) as r:
+        return r.read(), r.headers.get("Content-Type", ""), r.geturl()
+
+
+EXA_MCP_URL = "https://mcp.exa.ai/mcp"
+
+
+def parse_mcp_text(body: str) -> str | None:
+    """First text item of an MCP tools/call answer, plain JSON or SSE 'data:' lines (Exa uses SSE)."""
+    cands = [body.strip()] if body.strip().startswith("{") else []
+    cands += [l[len("data: "):] for l in re.split(r"\r\n|\r|\n", body) if l.startswith("data: ")]
+    for c in cands:
+        try:
+            data = json.loads(c)
+        except json.JSONDecodeError:
+            continue
+        if data.get("error"):
+            return None
+        res = data.get("result") or {}
+        if res.get("isError"):
+            return None
+        for item in res.get("content") or []:
+            if isinstance(item, dict) and item.get("text"):
+                return str(item["text"])
+    return None
+
+
+def via_exa_keyless(url: str) -> str | None:
+    """Exa's free public MCP endpoint (the same keyless route Hermes uses). No key, rate limited.
+    Sends only the URL. Off with LLM_WIKI_NO_KEYLESS=1."""
+    if os.environ.get("LLM_WIKI_NO_KEYLESS"):
+        return None
+    payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                          "params": {"name": "web_fetch_exa", "arguments": {"urls": [url]}}}).encode()
+    req = urllib.request.Request(EXA_MCP_URL, data=payload, method="POST", headers={
+        "Content-Type": "application/json", "Accept": "application/json, text/event-stream", "User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            text = parse_mcp_text(r.read().decode("utf-8", errors="replace"))
+    except Exception:
+        return None
+    return text if text and len(text.strip()) > 200 else None
+
+
+def raw_endpoint(url: str) -> str | None:
+    u = urllib.parse.urlparse(url)
+    if u.netloc == "gist.github.com":
+        parts = [p for p in u.path.split("/") if p]
+        if len(parts) >= 2:
+            return f"https://gist.githubusercontent.com/{parts[0]}/{parts[1]}/raw"
+    if u.netloc == "github.com" and "/blob/" in u.path:
+        owner_repo, rest = u.path.split("/blob/", 1)
+        return f"https://raw.githubusercontent.com{owner_repo}/{rest}"
+    if u.netloc in ("raw.githubusercontent.com", "gist.githubusercontent.com"):
+        return url
+    return None
+
+
+def wrap_long_lines(text: str, width: int = MAX_LINE) -> str:
+    out = []
+    for line in text.splitlines():
+        if len(line) <= width or line.lstrip().startswith(("|", "```", "    ")):
+            out.append(line)
+            continue
+        parts = re.split(r"(?<=[.!?;:])\s+(?=[A-ZÀ-Ý0-9\"'(\[])", line)
+        buf = ""
+        for p in parts:
+            if buf and len(buf) + 1 + len(p) > width:
+                out.append(buf)
+                buf = p
+            else:
+                buf = f"{buf} {p}" if buf else p
+        if buf:
+            out.append(buf)
+    return "\n".join(out).strip() + "\n"
+
+
+def looks_like_login_wall(text: str) -> bool:
+    visible = re.sub(r"\s+", " ", text).strip()
+    if len(visible) >= 1500:
+        return False
+    fam = [r"\b(log ?in|sign ?in|entrar|fazer login)\b",
+           r"\b(sign ?up|create (an )?account|criar conta|cadastre-se)\b",
+           r"\b(continue with (google|apple|facebook)|continuar com)\b"]
+    return sum(1 for f in fam if re.search(f, visible, re.I)) >= 2
+
+
+class _Text(HTMLParser):
+    SKIP = {"script", "style", "nav", "footer", "header", "aside", "form", "noscript", "svg"}
+    BLOCK = {"p", "div", "section", "article", "br", "tr", "table", "blockquote"}
+
+    def __init__(self):
+        super().__init__()
+        self.out, self.skip, self.title, self._in_title = [], 0, "", False
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.SKIP:
+            self.skip += 1
+        elif tag == "title":
+            self._in_title = True
+        elif re.fullmatch(r"h[1-6]", tag):
+            self.out.append("\n\n" + "#" * int(tag[1]) + " ")
+        elif tag == "li":
+            self.out.append("\n- ")
+        elif tag == "pre":
+            self.out.append("\n```\n")
+        elif tag in self.BLOCK:
+            self.out.append("\n\n")
+
+    def handle_endtag(self, tag):
+        if tag in self.SKIP:
+            self.skip = max(0, self.skip - 1)
+        elif tag == "title":
+            self._in_title = False
+        elif tag == "pre":
+            self.out.append("\n```\n")
+        elif re.fullmatch(r"h[1-6]", tag) or tag in self.BLOCK:
+            self.out.append("\n\n")
+
+    def handle_data(self, data):
+        if self._in_title:
+            self.title += data
+        elif not self.skip:
+            self.out.append(data)
+
+
+def html_to_text(raw: bytes) -> tuple[str, str]:
+    p = _Text()
+    p.feed(raw.decode("utf-8", errors="replace"))
+    text = html.unescape("".join(p.out))
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n[ \t]+", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip() + "\n", p.title.strip()
+
+
+def via_context_dev(url: str) -> str | None:
+    if not (os.environ.get("CONTEXT_DEV_API_KEY") and shutil.which("context-dev")):
+        return None
+    r = subprocess.run(["context-dev", "web", "web-crawl-md", "--url", url, "--max-depth", "0", "--max-pages", "1",
+                        "--use-main-content-only", "--transform", "results.0.markdown", "-r"],
+                       capture_output=True, text=True, timeout=180)
+    return r.stdout if r.returncode == 0 and len(r.stdout.strip()) > 200 else None
+
+
+def via_firecrawl(url: str) -> str | None:
+    if not shutil.which("firecrawl"):
+        return None
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "page.md"
+        r = subprocess.run(["firecrawl", "scrape", url, "--format", "markdown", "--only-main-content", "-o", str(out)],
+                           capture_output=True, text=True, timeout=180)
+        if r.returncode == 0 and out.exists() and len(out.read_text(errors="replace").strip()) > 200:
+            return out.read_text(errors="replace")
+    return None
+
+
+def unique(path: Path) -> Path:
+    if not path.exists():
+        return path
+    i = 2
+    while True:
+        cand = path.with_name(f"{path.stem}-{i}{path.suffix}")
+        if not cand.exists():
+            return cand
+        i += 1
+
+
+def default_name(url: str, title: str = "") -> str:
+    if title:
+        s = W.slugify(title)[:70]
+        if s:
+            return s
+    u = urllib.parse.urlparse(url)
+    tail = [p for p in u.path.split("/") if p]
+    base = W.slugify((u.netloc.replace("www.", "").split(".")[0]) + "-" + "-".join(tail[-2:]))
+    return base[:70] or "fonte"
+
+
+# ---------------------------------------------------------------- main
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("url")
+    ap.add_argument("--wiki")
+    ap.add_argument("--name")
+    ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+    root = W.wiki_root(a.wiki)
+    url = a.url.strip()
+    method, text, title, pdf_bytes = None, None, "", None
+
+    refused = secret_in_url(url) or host_problem(url)
+    if refused:
+        print(json.dumps({"ok": False, "error": f"URL recusada: {refused}. Nada foi baixado.", "url": None},
+                         ensure_ascii=False))
+        return 4
+
+    try:
+        raw = raw_endpoint(url)
+        if raw:
+            body, ctype, _ = http_get(raw)
+            text, method = body.decode("utf-8", errors="replace"), "raw-endpoint"
+        else:
+            direct_error = None
+            try:
+                body, ctype, final = http_get(url)
+            except urllib.error.URLError as e:
+                if "redirecionamento recusado" in str(e):
+                    raise
+                body, ctype, direct_error = b"", "", e  # the site refused us: the remote readers may still get it
+            if direct_error is not None:
+                text = via_context_dev(url)
+                method = "context-dev"
+                if not text:
+                    text, method = via_firecrawl(url), "firecrawl"
+                if not text:
+                    text, method = via_exa_keyless(url), "exa (grátis)"
+                if not text:
+                    raise direct_error
+            elif body[:5] == b"%PDF-" or "pdf" in ctype.lower():
+                pdf_bytes = body
+                if shutil.which("pdftotext"):
+                    with tempfile.TemporaryDirectory() as td:
+                        pf = Path(td) / "a.pdf"
+                        pf.write_bytes(body)
+                        subprocess.run(["pdftotext", "-enc", "UTF-8", str(pf), str(pf.with_suffix(".txt"))], check=True)
+                        text = pf.with_suffix(".txt").read_text(errors="replace")
+                    method = "pdftotext"
+                if not text or len(text.strip()) < 200:
+                    text, method = via_context_dev(url), "context-dev (pdf)"
+                if not text or len(text.strip()) < 200:
+                    text, method = via_exa_keyless(url), "exa (grátis, pdf)"
+                if not text or len(text.strip()) < 200:
+                    print(json.dumps({"ok": False, "error": "PDF sem camada de texto (provavelmente imagem escaneada); use OCR (context-dev parse handle --ocr) ou leia com o Read"}, ensure_ascii=False))
+                    return 3
+            elif re.search(r"text/(plain|markdown)|application/(json|xml)", ctype, re.I):
+                text, method = body.decode("utf-8", errors="replace"), "direct"
+            else:
+                _, title = html_to_text(body)
+                text = via_context_dev(url)
+                method = "context-dev"
+                if not text:
+                    text, method = via_firecrawl(url), "firecrawl"
+                if not text:
+                    text, method = via_exa_keyless(url), "exa (grátis)"
+                if not text:
+                    text, _ = html_to_text(body)
+                    method = "stdlib-html"
+    except Exception as e:
+        print(json.dumps({"ok": False, "error": f"falha ao baixar: {e}"}, ensure_ascii=False))
+        return 2
+
+    if not text or len(text.strip()) < 50:
+        print(json.dumps({"ok": False, "error": "conteúdo vazio ou curto demais", "method": method}, ensure_ascii=False))
+        return 3
+    if looks_like_login_wall(text):
+        print(json.dumps({"ok": False, "error": "parece uma página de login, não o conteúdo", "method": method}, ensure_ascii=False))
+        return 3
+
+    text = wrap_long_lines(strip_base64_images(text.replace("\r\n", "\n")))
+    # sources that are not clean markdown must not be .md (Obsidian would parse their [[...]])
+    is_wikitext = bool(re.search(r"\{\{[^}]+\}\}|\[\[(?:Ficheiro|File|Arquivo|Category|Categoria):", text))
+    name = W.slugify(a.name) if a.name else default_name(url, title)
+    sub = "papers" if pdf_bytes else "articles"
+    ext = ".txt" if is_wikitext else ".md"
+    target = unique(root / "raw" / sub / f"{name}{ext}")
+    summary = {"ok": True, "method": method, "path": str(target), "lines": text.count("\n"),
+               "chars": len(text), "url": url}
+    if a.dry_run:
+        summary["dry_run"] = True
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if pdf_bytes:
+        pdf_path = unique(target.with_suffix(".pdf"))
+        pdf_path.write_bytes(pdf_bytes)
+        summary["pdf"] = str(pdf_path)
+    target.write_text(text, encoding="utf-8")
+    subprocess.run([sys.executable, str(Path(__file__).with_name("raw_hash.py")), "stamp", str(target), "--url", url,
+                    "--date", dt.date.today().isoformat()], check=True, stdout=subprocess.DEVNULL)
+    summary["sha256"] = W.body_sha256(target.read_text(encoding="utf-8"))
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

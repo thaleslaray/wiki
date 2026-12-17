@@ -1,0 +1,401 @@
+#!/usr/bin/env python3
+"""Health-check an LLM Wiki. Read-only: it never changes a file.
+
+usage: wiki_lint.py [--wiki PATH] [--json] [--today YYYY-MM-DD]
+
+Checks (grouped by severity in the report):
+  broken links, duplicate page names, frontmatter, index completeness,
+  orphans, source drift, missing/unknown sources, contested and low-confidence
+  pages, stale pages, page size, tags outside the taxonomy, outbound-link
+  minimum, provenance markers, log rotation, and graph-mode relations.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import re
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import wikilib as W  # noqa: E402
+
+REQUIRED = ("title", "created", "updated", "type", "tags", "sources")
+TYPES = {"entity", "concept", "comparison", "query", "summary"}
+LABEL = {
+    "broken-link": "link quebrado", "duplicate-name": "nome repetido", "frontmatter": "cabeçalho",
+    "summary": "resumo", "tags": "tag", "sources": "fonte", "citation": "citação", "provenance": "origem",
+    "contested": "contradição", "contradictions": "contradição", "confidence": "confiança", "size": "tamanho",
+    "outbound": "poucos links", "orphan": "página solta", "index": "índice", "raw-frontmatter": "fonte sem cabeçalho",
+    "drift": "fonte alterada", "stale": "desatualizada", "uncited-source": "fonte sem uso", "relations": "relação",
+    "merge-candidate": "possível duplicata", "log": "registro", "raw-format": "formato da fonte",
+    "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura",
+}
+
+SEVERITY = [
+    ("error", "Corrigir primeiro"),
+    ("warn", "Avisos"),
+    ("review", "Pede uma decisão sua"),
+    ("info", "Para saber"),
+]
+
+
+def date_of(v):
+    if v is None:
+        return None
+    try:
+        return dt.date.fromisoformat(str(v)[:10])
+    except ValueError:
+        return None
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--wiki")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--today")
+    ap.add_argument("--stale-days", type=int, default=90)
+    ap.add_argument("--max-lines", type=int, default=200)
+    ap.add_argument("--min-links", type=int, default=2)
+    a = ap.parse_args()
+
+    root = W.wiki_root(a.wiki)
+    today = date_of(a.today) or dt.date.today()
+    findings: list[dict] = []
+
+    def add(sev, check, path, msg, fix=None):
+        findings.append({"severity": sev, "check": check, "path": path, "message": msg, "fix": fix})
+
+    if not root.is_dir():
+        print(f"wiki not found: {root}", file=sys.stderr)
+        return 2
+
+    schema_text = W.read(root / "SCHEMA.md") if (root / "SCHEMA.md").exists() else ""
+    if not schema_text:
+        add("error", "schema", "SCHEMA.md", "falta o SCHEMA.md (o arquivo de regras do wiki)")
+    taxonomy = W.parse_taxonomy(schema_text)
+    if schema_text and taxonomy is None:
+        add("warn", "schema", "SCHEMA.md", "não achei a lista de tags no SCHEMA.md (seção '## Tag Taxonomy'); as tags não foram conferidas")
+    relations_schema = W.parse_relations_table(schema_text)
+    for f in ("index.md", "log.md"):
+        if not (root / f).exists():
+            add("error", "structure", f, f"{f} ausente")
+    for f in W.STRUCTURE_FILES:
+        if f not in ("SCHEMA.md", "index.md", "log.md") and not (root / f).exists():
+            add("warn", "structure", f, f"{f} ausente (todo wiki criado pelo /wiki tem este arquivo)")
+    for d in W.STRUCTURE_DIRS:
+        if not (root / d).is_dir():
+            add("warn", "structure", d + "/", f"falta a pasta {d}/ (todo wiki criado pelo /wiki tem esta pasta)")
+    if schema_text and not W.is_configured(schema_text):
+        add("review", "schema", "SCHEMA.md", "o wiki ainda não tem assunto e tags definidos",
+            "peça ao /wiki para definir; ele grava com wiki_config.py")
+
+    pages = W.wiki_pages(root)
+    raws = W.raw_files(root)
+    raw_rel = {W.rel(root, p) for p in raws}
+    asset_keys = {p.name.lower() for p in raws}
+
+    # ---------------- inventory and name resolution
+    by_key: dict[str, list[str]] = defaultdict(list)
+    for p in pages:
+        by_key[W.link_key(p.name)].append(W.rel(root, p))
+    for k, paths in by_key.items():
+        if len(paths) > 1:
+            add("error", "duplicate-name", ", ".join(paths),
+                f"mais de uma página chamada '{k}': [[{k}]] fica ambíguo no Obsidian",
+                "renomeie uma delas e reescreva os links")
+
+    info: dict[str, dict] = {}
+    inbound: dict[str, set] = defaultdict(set)
+    tag_use: dict[str, int] = defaultdict(int)
+
+    for p in pages:
+        rp = W.rel(root, p)
+        text = W.read(p)
+        data, body, err = W.parse_frontmatter(text)
+        n_lines = text.count("\n") + 1
+        links = W.extract_links(body)
+        info[rp] = {"data": data or {}, "body": body, "links": links, "lines": n_lines}
+
+        # filename convention
+        stem = p.stem
+        if stem != W.slugify(stem):
+            add("warn", "filename", rp, f"nome de arquivo fora do padrão (minúsculas, hífens, sem acento): sugerido '{W.slugify(stem)}.md'")
+
+        # frontmatter
+        if err:
+            add("error", "frontmatter", rp, "cabeçalho da página com erro: " + err)
+            continue
+        if data is None:
+            add("error", "frontmatter", rp, "a página não tem cabeçalho (o bloco entre --- no topo)")
+            continue
+        missing = [k for k in REQUIRED if k not in data or data[k] in (None, "")]
+        if missing:
+            add("error", "frontmatter", rp, "faltam campos no cabeçalho: " + ", ".join(missing))
+        if not str(data.get("summary") or "").strip():
+            add("info", "summary", rp, "falta o resumo de uma linha (summary:) no cabeçalho; o índice mostra a linha antiga ou TODO")
+        if data.get("type") and data["type"] not in TYPES:
+            add("error", "frontmatter", rp, f"tipo '{data['type']}' inválido no cabeçalho (use {', '.join(sorted(TYPES))})")
+        for k in ("created", "updated"):
+            if k in data and data[k] and date_of(data[k]) is None:
+                add("error", "frontmatter", rp, f"{k} não é uma data no formato AAAA-MM-DD: {data[k]!r}")
+        if date_of(data.get("created")) and date_of(data.get("updated")) and date_of(data["updated"]) < date_of(data["created"]):
+            add("warn", "frontmatter", rp, "a data de atualização (updated) é anterior à de criação (created)")
+
+        # tags
+        for t in W.as_list(data.get("tags")):
+            t = str(t).lower()
+            tag_use[t] += 1
+            if taxonomy is not None and t not in taxonomy:
+                add("warn", "tags", rp, f"tag '{t}' não está na lista de tags do SCHEMA.md", "acrescente a tag no SCHEMA.md primeiro ou troque por uma da lista")
+
+        # sources exist
+        srcs = [str(s) for s in W.as_list(data.get("sources"))]
+        for s in srcs:
+            s_clean = s.strip().strip("[]")
+            if s_clean.startswith(("http://", "https://")):
+                add("warn", "sources", rp, f"a fonte aponta para um link ({s_clean}); deveria apontar para a cópia guardada em raw/")
+            elif s_clean and s_clean not in raw_rel and not (root / s_clean).exists():
+                add("error", "sources", rp, f"fonte inexistente (não está em raw/): {s_clean}")
+
+        # citation markers ^[raw/x.md] or ^[raw/x.md:10-20, raw/y.md:3]
+        for cit in W.extract_citations(body):
+            if len(cit["claim"]) < 15:
+                add("error", "citation", rp, f"citação solta na linha {cit['line']}: ^[{cit['marker']}] não está no fim de nenhuma frase",
+                    "ponha a marca no fim da frase que ela comprova")
+            for entry in re.split(r",\s*(?=[^\d\s])", cit["marker"]):
+                parsed = W.parse_citation_entry(entry)
+                if not parsed:
+                    add("error", "citation", rp, f"citação malformada: ^[{cit['marker']}]", "use o formato ^[raw/pasta/arquivo.md:INÍCIO-FIM]")
+                    continue
+                cpath, start, end = parsed
+                cp = root / cpath
+                if not cp.is_file():
+                    add("error", "citation", rp, f"citação para arquivo inexistente: {cpath}")
+                    continue
+                if start is not None:
+                    n = W.read(cp).count("\n") + 1
+                    if start < 1 or end < start or end > n:
+                        add("error", "citation", rp, f"intervalo fora do arquivo: {entry} (o arquivo tem {n} linhas)")
+
+        # provenance markers on pages synthesizing 3+ sources
+        if len(srcs) >= 3 and not re.search(r"\^\[raw/[^\]]+\]", body):
+            add("review", "provenance", rp, f"junta {len(srcs)} fontes e não diz de qual fonte vem cada parágrafo (marcas ^[raw/...])")
+
+        # quality signals
+        if data.get("contested") is True or W.as_list(data.get("contradictions")):
+            add("review", "contested", rp, "contradição em aberto, esperando sua decisão: " + ", ".join(map(str, W.as_list(data.get("contradictions")))) or "contested: true")
+        for c in W.as_list(data.get("contradictions")):
+            if W.link_key(str(c)) not in by_key:
+                add("error", "contradictions", rp, f"a página diz que contradiz '{c}', mas essa página não existe")
+        conf = data.get("confidence")
+        if conf == "low":
+            add("review", "confidence", rp, "confiança baixa (confidence: low): confira antes de usar")
+        elif conf is None and len(srcs) == 1:
+            add("info", "confidence", rp, "só uma fonte e sem nível de confiança marcado")
+
+        # size
+        if n_lines > a.max_lines:
+            add("warn", "size", rp, f"{n_lines} linhas (limite {a.max_lines}); vale dividir em páginas menores")
+
+    # ---------------- links
+    for rp, inf in info.items():
+        targets = set()
+        for l in inf["links"]:
+            k = W.link_key(l["target"])
+            if not k:
+                continue
+            if l["embed"] or re.search(r"\.(png|jpe?g|gif|svg|webp|pdf|mp3|mp4)$", l["target"], re.I):
+                if k not in asset_keys and l["target"].rsplit("/", 1)[-1].lower() not in asset_keys:
+                    add("error", "broken-link", rp, f"imagem ou anexo inexistente: ![[{l['raw']}]] (linha {l['line']})")
+                continue
+            if k in by_key:
+                for tgt in by_key[k]:
+                    if tgt != rp:
+                        inbound[tgt].add(rp)
+                targets.add(k)
+            else:
+                add("error", "broken-link", rp, f"link quebrado: [[{l['raw']}]] (linha {l['line']})",
+                    f"crie a página '{W.slugify(l['target'])}.md' ou corrija o link")
+        own = W.link_key(Path(rp).name)
+        targets.discard(own)
+        if len(targets) < a.min_links:
+            add("warn", "outbound", rp, f"aponta para só {len(targets)} outra(s) página(s) (mínimo {a.min_links})")
+
+    for rp in info:
+        if not inbound.get(rp):
+            add("warn", "orphan", rp, "página solta: nenhuma outra página aponta para ela (o índice não conta)")
+
+    # ---------------- index completeness
+    if (root / "index.md").exists():
+        idx_text = W.read(root / "index.md")
+        idx_links = {W.link_key(l["target"]) for l in W.extract_links(idx_text)}
+        for rp in info:
+            if W.link_key(Path(rp).name) not in idx_links:
+                add("error", "index", rp, "página fora do índice (index.md)")
+        for k in sorted(idx_links - set(by_key)):
+            add("error", "index", "index.md", f"o índice lista [[{k}]], que não existe")
+        m = re.search(r"Total pages:\s*(\d+)", idx_text)
+        if m and int(m.group(1)) != len(pages):
+            add("warn", "index", "index.md", f"o índice diz 'Total pages: {m.group(1)}', mas há {len(pages)} páginas")
+
+    # ---------------- raw: frontmatter and drift
+    newest_mention: dict[str, dt.date] = {}
+    raw_bodies = {}
+    for p in raws:
+        rp = W.rel(root, p)
+        if p.suffix.lower() not in (".md", ".markdown", ".txt"):
+            continue
+        text = W.read(p)
+        data, body, err = W.parse_frontmatter(text)
+        raw_bodies[rp] = (body.lower(), date_of((data or {}).get("ingested")))
+        if data is None:
+            add("warn", "raw-frontmatter", rp, "fonte guardada sem cabeçalho (link de origem, data e código de conferência)",
+                "rode: raw_hash.py stamp " + rp)
+            continue
+        for k in ("ingested", "sha256"):
+            if not data.get(k):
+                add("warn", "raw-frontmatter", rp, f"fonte guardada sem '{k}' no cabeçalho", "rode: raw_hash.py stamp " + rp)
+        if data.get("sha256"):
+            actual = W.body_sha256(text)
+            if actual != str(data["sha256"]).strip():
+                add("warn", "drift", rp, "a fonte guardada foi alterada depois de entrar no wiki (o código de conferência não bate)",
+                    "fontes em raw/ não devem mudar: veja quem editou; se a fonte mudou de verdade, guarde a nova versão")
+
+    # stale: page updated far older than the newest raw source mentioning it
+    for rp, inf in info.items():
+        d = inf["data"]
+        upd = date_of(d.get("updated"))
+        if not upd:
+            continue
+        names = {str(d.get("title", "")).lower()} | {str(x).lower() for x in W.as_list(d.get("aliases"))}
+        names = {n for n in names if len(n) >= 4}
+        newest = None
+        for body, ing in raw_bodies.values():
+            if ing and any(n in body for n in names):
+                newest = ing if newest is None or ing > newest else newest
+        if newest and (newest - upd).days > a.stale_days:
+            add("review", "stale", rp, f"página atualizada em {upd}, mas há fonte de {newest} que fala do mesmo assunto")
+
+    # orphan raw sources: never cited by any page
+    cited = set()
+    for inf in info.values():
+        for s in W.as_list(inf["data"].get("sources")):
+            cited.add(str(s).strip())
+    for rp in raw_rel:
+        if rp.lower().endswith(".pdf") and rp[:-4] + ".md" in raw_rel:
+            continue  # original PDF kept next to its cited .md extraction
+        if not rp.startswith("raw/assets/") and rp not in cited:
+            add("info", "uncited-source", rp, "nenhuma página usa esta fonte")
+
+    # ---------------- graph mode
+    if relations_schema is not None:
+        for rp, inf in info.items():
+            d = inf["data"]
+            my_tags = {str(t).lower() for t in W.as_list(d.get("tags"))}
+            for r in W.as_list(d.get("relations")):
+                if not isinstance(r, dict):
+                    add("error", "relations", rp, f"relação malformada: {r!r}")
+                    continue
+                name = r.get("rel")
+                to = W.link_key(str(r.get("to", "")).strip("[]"))
+                if name not in relations_schema:
+                    add("error", "relations", rp, f"relação '{name}' não está na tabela do SCHEMA.md")
+                    continue
+                frm, tto = relations_schema[name]
+                if frm not in my_tags:
+                    add("error", "relations", rp, f"{name}: a página não tem a tag de origem '{frm}'")
+                if to not in by_key:
+                    add("error", "relations", rp, f"{name}: destino inexistente [[{to}]]")
+                else:
+                    tgt_tags = {str(t).lower() for t in W.as_list(info[by_key[to][0]]["data"].get("tags"))}
+                    if tto not in tgt_tags:
+                        add("error", "relations", rp, f"{name}: o destino [[{to}]] não tem a tag '{tto}'")
+                if not r.get("evidence") or not r.get("source"):
+                    add("error", "relations", rp, f"{name} → {to}: falta evidence ou source")
+        alias_owner: dict[str, list[str]] = defaultdict(list)
+        for rp, inf in info.items():
+            for al in W.as_list(inf["data"].get("aliases")):
+                alias_owner[str(al).lower()].append(rp)
+        for al, owners in alias_owner.items():
+            if len(owners) > 1:
+                add("review", "merge-candidate", ", ".join(owners), f"o apelido '{al}' aparece em mais de uma página (talvez sejam a mesma coisa; só junte com aprovação)")
+
+    # ---------------- log
+    if (root / "log.md").exists():
+        n = len(re.findall(r"^## \[\d{4}-\d{2}-\d{2}\]", W.read(root / "log.md"), re.M))
+        if n > 500:
+            add("warn", "log", "log.md", f"o registro tem {n} entradas (mais de 500): renomeie para log-{today.year}.md e comece outro")
+        bad = [l for l in W.read(root / "log.md").splitlines() if l.startswith("## ") and not re.match(r"^## \[\d{4}-\d{2}-\d{2}\] \w+ \| ", l)]
+        for l in bad[:5]:
+            add("info", "log", "log.md", f"entrada do registro fora do formato '## [AAAA-MM-DD] ação | assunto': {l[:60]}")
+        acts = re.findall(r"^## \[\d{4}-\d{2}-\d{2}\] (\w+) \|", W.read(root / "log.md"), re.M)
+        for act in sorted({x for x in acts if x not in W.LOG_ACTIONS}):
+            add("warn", "log", "log.md", f"ação '{act}' no registro não está na lista ({', '.join(W.LOG_ACTIONS)})",
+                "troque pela ação certa da lista, em geral 'update'")
+
+    # raw files Obsidian would parse as notes but that are not clean markdown
+    for p in raws:
+        if p.suffix.lower() == ".md":
+            _, body, _ = W.parse_frontmatter(W.read(p))
+            if re.search(r"\{\{[^}]+\}\}|\[\[(?:Ficheiro|File|Arquivo|Imagem|Image|Categoria|Category):", body) \
+                    or re.search(r"<(?:div|span|table|script)\b", body, re.I):
+                add("warn", "raw-format", W.rel(root, p),
+                    "fonte em wikitexto ou HTML gravada como .md: o Obsidian vai criar links fantasmas com os [[...]] dela",
+                    "renomeie para .txt (e ajuste sources:/citações) ou recapture em markdown")
+
+    # collapse noisy informational findings
+    for check in ("confidence", "summary", "uncited-source"):
+        group = [f for f in findings if f["check"] == check and f["severity"] == "info"]
+        if len(group) > 8:
+            findings[:] = [f for f in findings if f not in group]
+            add("info", check, f"{len(group)} arquivos", group[0]["message"] + f" (e mais {len(group) - 1} iguais; use --json para a lista)")
+
+    heavy = {"broken-link", "citation", "duplicate-name"}
+    health = 100
+    for f in findings:
+        if f["check"] in heavy:
+            health -= 4
+        elif f["check"] == "contested":
+            health -= 2
+        elif f["severity"] in ("error", "warn", "review"):
+            health -= 1
+    health = max(0, health)
+
+    summary = {
+        "wiki": str(root),
+        "health": health,
+        "pages": len(pages),
+        "raw_files": len(raws),
+        "tags_in_use": dict(sorted(tag_use.items(), key=lambda x: -x[1])),
+        "counts": {s: sum(1 for f in findings if f["severity"] == s) for s, _ in SEVERITY},
+        "findings": findings,
+    }
+    if a.json:
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+    else:
+        print(f"# Verificação do wiki — {today}\n")
+        print(f"Wiki: `{root}` · {len(pages)} páginas · {len(raws)} fontes guardadas · nota de organização {health} de 100 (mede a forma, não se o conteúdo está certo)\n")
+        if not findings:
+            print("Nada fora do lugar. Isso confere a forma do wiki, não se o conteúdo está certo.")
+        for sev, label in SEVERITY:
+            group = [f for f in findings if f["severity"] == sev]
+            if not group:
+                continue
+            print(f"## {label} ({len(group)})\n")
+            for f in sorted(group, key=lambda x: (x["check"], x["path"])):
+                line = f"- [{LABEL.get(f['check'], f['check'])}] `{f['path']}`: {f['message']}"
+                if f.get("fix"):
+                    line += f" → {f['fix']}"
+                print(line)
+            print()
+        if tag_use:
+            print("## Tags em uso\n")
+            print(", ".join(f"{t} ({n})" for t, n in summary["tags_in_use"].items()))
+    return 1 if summary["counts"]["error"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

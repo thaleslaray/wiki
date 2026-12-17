@@ -1,0 +1,14 @@
+{
+  "name": "thaleslaray-wiki",
+  "description": "O plugin wiki do Thales Laray",
+  "owner": {
+    "name": "Thales Laray"
+  },
+  "plugins": [
+    {
+      "name": "wiki",
+      "source": "./plugins/wiki",
+      "description": "Seu wiki de estudo no padrão LLM Wiki de Karpathy, em ~/workspace/wiki."
+    }
+  ]
+}

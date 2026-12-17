@@ -1,0 +1,363 @@
+---
+name: wiki
+description: >
+  O wiki de estudo da pessoa: uma base de conhecimento em markdown no padrão LLM Wiki de Karpathy
+  (adaptado da skill llm-wiki do Hermes Agent), com páginas interligadas por [[wikilinks]] que o agente
+  escreve e mantém, e que abre no Obsidian. Fica em ~/workspace/wiki. Use quando a pessoa digitar /wiki ou
+  pedir para criar ou começar o wiki; guardar, ingerir ou processar uma fonte (link, PDF, arquivo, texto
+  colado, transcrição) no wiki; perguntar "o que eu salvei sobre X" ou algo "pelo meu wiki"; verificar,
+  auditar ou arrumar o wiki; ou pedir relações, perguntas de vários saltos ou fusão de páginas repetidas.
+  Não use para o second-brain-template do Lipowczan (comandos /b:*) nem para o cérebro do negócio em
+  ~/workspace/brain (comandos /brain:*).
+---
+
+# Wiki (padrão LLM Wiki de Karpathy, adaptado do Hermes para o Claude Code)
+
+Uma base de conhecimento persistente e cumulativa em markdown. Diferente do RAG, que redescobre tudo a
+cada pergunta, o wiki compila o conhecimento uma vez e o mantém em dia: as referências cruzadas já
+existem, as contradições já foram marcadas, a síntese já reflete tudo o que foi lido.
+
+**Divisão do trabalho:** o humano escolhe as fontes e dirige a análise. O agente resume, cruza
+referências, arquiva e mantém a consistência.
+
+Origem: skill `llm-wiki` v2.2.0 do Hermes Agent (MIT), padrão de
+[Andrej Karpathy](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f). O que mudou na
+adaptação está em `references/adaptacao.md`.
+
+## Onde fica o wiki
+
+Resolva o caminho **uma vez** no começo e use sempre o caminho absoluto nas ferramentas
+Read, Write, Edit, Glob e Grep: elas não expandem `$WIKI_PATH` nem `~`.
+
+```bash
+python3 "${CLAUDE_SKILL_DIR}/scripts/wikilib.py"            # imprime o caminho resolvido
+python3 "${CLAUDE_SKILL_DIR}/scripts/wikilib.py" ~/outro-wiki  # quando o usuário disse um caminho
+```
+
+Ordem, do mais específico ao padrão:
+1. um caminho que o usuário disser na conversa (passe como argumento / `--wiki`);
+2. a variável `$WIKI_PATH`, se existir;
+3. a pasta atual, ou a mais próxima acima dela, que já seja um wiki (tem `SCHEMA.md`, `index.md` e
+   `log.md` juntos; um `SCHEMA.md` sozinho não conta);
+4. o padrão **`~/workspace/wiki`**.
+
+O wiki é só uma pasta de markdown: abre no Obsidian, no VS Code ou em qualquer editor. Sem banco de
+dados. Pode (e deve) ser um repositório git.
+
+## Scripts (substituem o `execute_code` do Hermes)
+
+Os scripts ficam em `${CLAUDE_SKILL_DIR}/scripts/`. Chame sempre assim (aspas incluídas):
+
+```bash
+S="${CLAUDE_SKILL_DIR}/scripts"; W="$(python3 "$S/wikilib.py")"
+python3 "$S/wiki_lint.py" --wiki "$W"
+```
+
+Só usam a biblioteca padrão do Python 3 (PyYAML é opcional, não instale). Todos aceitam `--wiki CAMINHO`;
+sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/workspace/wiki`).
+
+| Script | Para quê |
+|---|---|
+| `wikilib.py --status` | diz o estado do wiki: `criar`, `configurar`, `pronto` ou `ocupada`, e a pasta |
+| `wiki_init.py` | cria o wiki a partir dos modelos fixos, sempre igual; confere a estrutura e salva no histórico; recusa pasta que já tem wiki ou outras coisas |
+| `wiki_config.py --domain "..." --tags "Grupo: a, b; ..."` | grava o assunto e as tags num wiki recém-criado; confere as tags (10 a 20, minúsculas, sem acento, sem repetição) e recusa wiki já configurado |
+| `fetch_source.py URL --name nome` | captura uma URL em `raw/` pelo caminho mais fiel e carimba o hash; recusa URL com credencial ou endereço interno |
+| `raw_hash.py stamp ARQ [--url URL]` | grava `source_url`, `ingested` e `sha256` no frontmatter de uma fonte em `raw/` |
+| `raw_hash.py check DIR --url URL` | antes de reingerir: diz `new`, `unchanged` ou `changed` |
+| `raw_hash.py numbered ARQ [--from N --to M]` | mostra a fonte com o número de cada linha, para citar `^[raw/...:N-M]` |
+| `wiki_citations.py PAGINA... \| --sample 10` | põe cada afirmação citada ao lado das linhas que ela cita, para conferir |
+| `wiki_index.py` | reconstrói o `index.md` a partir do `summary:` das páginas (`--check` só confere) |
+| `wiki_lint.py [--json]` | todas as checagens de forma do lint; não altera nada |
+| `wiki_graph.py edges\|paths A B\|neighbors A\|aliases` | modo grafo: tabela de arestas e caminhos de até 2 saltos |
+| `wiki_commit.py "mensagem"` | salva um ponto no histórico do git local (cria o repositório se faltar); nunca envia nada para fora |
+
+Nunca calcule hash, contagem de linhas ou lista de links "de cabeça": rode o script.
+
+## Arquitetura: três camadas
+
+```
+wiki/
+├── SCHEMA.md           # regras, convenções e taxonomia de tags
+├── CLAUDE.md           # aponta o Claude Code para esta skill quando aberto dentro do wiki
+├── index.md            # catálogo gerado por wiki_index.py (não editar à mão)
+├── log.md              # registro cronológico, só se acrescenta
+├── raw/                # Camada 1: fontes imutáveis
+│   ├── articles/  papers/  transcripts/  assets/
+├── entities/           # Camada 2: pessoas, empresas, produtos, modelos
+├── concepts/           # Camada 2: conceitos e temas
+├── comparisons/        # Camada 2: análises lado a lado
+└── queries/            # Camada 2: respostas que valeram guardar
+```
+
+- **Camada 1, raw:** imutável. O agente lê, nunca altera.
+- **Camada 2, wiki:** páginas do agente, criadas, atualizadas e interligadas por ele.
+- **Camada 3, schema:** `SCHEMA.md` define estrutura, convenções e taxonomia.
+
+## Primeiro passo de toda chamada: o estado do wiki
+
+Antes de qualquer coisa, rode:
+
+```bash
+S="${CLAUDE_SKILL_DIR}/scripts"; python3 "$S/wikilib.py" --status
+```
+
+A resposta é uma palavra e a pasta. Siga a seção do estado e nada além dela:
+
+| Estado | O que fazer |
+|---|---|
+| `criar` | não há wiki: seção **Criar o wiki** |
+| `configurar` | o wiki existe sem assunto e tags: seção **Criar o wiki**, a partir do passo 3 |
+| `pronto` | seção **Retomar o wiki** e depois o que a pessoa pediu |
+| `ocupada` | a pasta tem outras coisas e não é um wiki. Diga isso e PARE, oferecendo duas saídas: a pessoa esvazia ou renomeia a pasta, ou diz outro caminho. Nunca apague nem mova nada dela |
+
+## Criar o wiki
+
+A estrutura é sempre a mesma e quem escreve é o script. **Na criação, nunca escreva nem edite à mão
+`SCHEMA.md`, `index.md`, `log.md`, `CLAUDE.md` ou `.gitignore`**, nem crie pastas: se um script recusar,
+corrija o que ele disse e rode de novo.
+
+1. Se a pessoa não disse outro lugar, o wiki fica em `~/workspace/wiki`.
+2. Rode `python3 "$S/wiki_init.py"`. Ele cria as pastas e os arquivos a partir dos modelos fixos, confere
+   que nada faltou e salva no histórico. Se terminar com erro, mostre a mensagem e pare.
+3. Pergunte o **assunto** do wiki, em uma pergunta. Se a pessoa já disse nesta conversa, ou se as instruções
+   do Claude dela dizem, proponha esse texto e peça só um "sim".
+4. Proponha as **tags**: de 10 a 20, em 3 a 6 grupos, tiradas do assunto e do que a pessoa estuda.
+   Minúsculas, sem acento, palavras ligadas por hífen (`trafego-pago`). Não inclua o grupo Meta: o
+   script coloca sozinho. Mostre a lista e pergunte se pode gravar; ajuste o que a pessoa pedir.
+5. Grave com o script, numa linha só, grupos separados por ponto e vírgula:
+   `python3 "$S/wiki_config.py" --domain "o assunto" --tags "IA: ia, agentes, claude; Marketing: seo, copywriting"`.
+   Se ele recusar as tags, corrija o que ele apontou e rode de novo.
+6. **Ligar o wiki ao Claude.** Leia `~/.claude/CLAUDE.md` (no Windows, `C:\Users\<nome>\.claude\CLAUDE.md`).
+   - Se ele já fala de `workspace/wiki`, não mexa e diga que já estava ligado.
+   - Se não: diga em uma linha que vai acrescentar uma seção às instruções globais do Claude, para ele
+     consultar o wiki em qualquer pasta, e que o Claude vai pedir permissão para editar esse arquivo.
+     Acrescente no fim, sem tocar no resto (crie o arquivo se não existir), este texto exato:
+
+     ```
+     ## Wiki
+     O que eu estudo e pesquiso (artigos, cursos, vídeos, ferramentas) fica no meu wiki em `~/workspace/wiki/`, mantido pela skill `wiki`. Quando eu perguntar o que salvei sobre um assunto, falar do wiki ou pedir para guardar uma fonte (link, PDF, transcrição) para estudo, use a skill `wiki` e vá ao wiki primeiro.
+     ```
+
+   - Leia de novo para conferir. Se a edição foi negada ou falhou, não diga que ligou: diga que ficou
+     faltando e que basta pedir "liga o wiki às minhas instruções" depois.
+7. Rode `python3 "$S/wiki_lint.py"` e confira que não há nada em "Corrigir primeiro" nem em "Avisos".
+8. **Aviso final**, curto: a pasta do wiki; o assunto e as tags; se ficou ligado às instruções do Claude;
+   que está salvo no histórico local e nada foi enviado para fora. Depois sugira 2 ou 3 primeiras fontes
+   concretas, ligadas ao assunto, e diga como mandar: "guarda isso no wiki: <link>". No Obsidian, a pasta
+   abre como vault.
+
+Mudar o assunto ou as tags de um wiki que já está `pronto` é decisão da pessoa: proponha a mudança no
+`SCHEMA.md` e só aplique com o sim dela, registrando `update` no `log.md`.
+
+## Retomar o wiki (OBRIGATÓRIO em toda sessão com o wiki pronto)
+
+Antes de ingerir, perguntar ou verificar, oriente-se:
+
+1. **Leia `SCHEMA.md`**: domínio, convenções, taxonomia.
+2. **Leia `index.md`**: que páginas existem e do que tratam.
+3. **Leia as últimas entradas do `log.md`** (o Read não lê "as últimas N linhas"; use Bash):
+   `grep "^## \[" "$W/log.md" | tail -30`
+
+Isso evita página duplicada, referência cruzada esquecida, regra do schema quebrada e trabalho repetido.
+Em wikis com 100 páginas ou mais, faça também um Grep pelo assunto antes de criar algo novo.
+No `log.md`, use só as ações da lista: create, ingest, update, query, lint, merge, archive, delete.
+
+## Operações
+
+### 1. Ingest
+
+Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
+
+① **Capture a fonte bruta, inteira e literal** em `raw/`:
+   - **Reingestão primeiro:** se a URL já pode estar no wiki, rode `raw_hash.py check "$W/raw" --url URL`.
+     `new`: siga. `unchanged`: baixe de novo para `/tmp` e compare; se for igual, não processe nada e
+     registre no log. `changed`: capture a versão nova num arquivo novo (raw é imutável), reingira e diga
+     ao usuário o que mudou.
+   - **URL (página, PDF, gist, GitHub):** `python3 "$S/fetch_source.py" URL --name nome-descritivo`.
+     Ele escolhe o caminho mais fiel: endpoint raw para gist e GitHub; `pdftotext` para PDF (guarda o
+     `.pdf` e a extração `.md` em `raw/papers/`); para HTML, context.dev, depois Firecrawl, depois o Exa
+     gratuito (sem chave; desligue com `LLM_WIKI_NO_KEYLESS=1`), depois um conversor próprio. Se o site
+     recusar o download direto, ele ainda tenta esses leitores. Quebra linhas longas para as citações
+     funcionarem, troca imagens embutidas em base64 por `[IMAGE: ...]`, recusa página vazia ou de login e já
+     carimba o hash. Leia o JSON que ele imprime: `ok`, `path`, `method`.
+     **Ele recusa (saída 4) URL com cara de credencial** (chave, token, senha, parâmetro `api_key` etc.) **e
+     URL que aponta para este computador, a rede local ou endereço de metadados de nuvem**, inclusive por
+     redirecionamento. Recusou: não tente baixar de outro jeito (curl, WebFetch); diga ao usuário o motivo
+     e peça a versão da URL sem a credencial.
+     **Não use o WebFetch para capturar a fonte:** ele devolve um resumo feito por outro modelo, não o texto
+     original, e o `raw/` precisa do texto original. Se o script falhar, diga ao usuário o motivo que ele deu.
+   - **Arquivo local:** copie para a subpasta certa de `raw/` (não mova o original do usuário) e rode
+     `raw_hash.py stamp ARQ`. PDF local: `pdftotext ARQ.pdf ARQ.md` e carimbe o `.md`.
+   - **Texto colado:** grave literalmente em `raw/transcripts/` (ou `raw/articles/`) e rode `raw_hash.py stamp`.
+   - Nome descritivo, sem acento: `raw/articles/karpathy-llm-wiki-2026.md`.
+   - **Fonte que não é markdown limpo** (wikitexto, HTML cru) vai com extensão `.txt`: o Obsidian
+     transformaria os `[[...]]` dela em links fantasmas. O `fetch_source.py` já faz isso.
+
+② **Converse sobre os pontos principais** com o usuário: o que é interessante, o que importa para o
+   domínio. Pule em sessão sem usuário (`claude -p`, tarefa agendada) ou quando o usuário pedir para seguir direto.
+
+③ **Veja o que já existe:** procure no `index.md` e com Grep as entidades e conceitos da fonte. É a
+   diferença entre um wiki que cresce e uma pilha de duplicatas.
+
+④ **Escreva ou atualize as páginas:**
+   - **Novas:** só se cumprirem os Page Thresholds do SCHEMA (2 ou mais fontes, ou central em uma).
+   - **Existentes:** acrescente o que a fonte traz, mude `updated`. Nunca apague a frase anterior para pôr
+     a nova: quando a fonte contradiz o wiki, siga a Update Policy (as duas versões, com data e fonte;
+     `contested: true`; `contradictions: [...]`). Quem decide é o usuário.
+   - **Links:** toda página nova ou alterada aponta para pelo menos 2 outras com `[[nome-do-arquivo]]`,
+     e as páginas antigas apontam de volta quando fizer sentido. Use só nomes de arquivo que existem ou
+     que você está criando nesta ingestão.
+   - **Tags:** só da taxonomia do SCHEMA. Tag nova entra primeiro no SCHEMA.
+   - **summary:** toda página tem uma linha de `summary:` no frontmatter (vira a linha do índice).
+   - **Proveniência:** em páginas que juntam 3 ou mais fontes, cite com as linhas de `raw_hash.py numbered`:
+     `^[raw/articles/fonte.md:12-18]`. Regras da citação:
+     - o marcador fecha a frase que ele sustenta, na mesma linha; nunca sozinho numa linha nem acima de uma
+       tabela ou bloco de código (o lint acusa "citação solta");
+     - as linhas citadas precisam dizer o que a frase diz; se a frase junta fatos de lugares diferentes,
+       divida a frase ou cite as linhas de cada fato: `^[raw/a.md:10-12, raw/a.md:40]`;
+     - o que é conclusão sua, e não da fonte, fica sem citação e dito como tal ("leitura deste wiki").
+   - **Confiança:** tema opinativo, que muda rápido, ou de uma fonte só: `confidence: medium` ou `low`.
+     `high` só com apoio de várias fontes.
+
+⑤ **Atualize a navegação:**
+   - `wiki_index.py` (reconstrói o índice com as páginas novas e a contagem).
+   - Acrescente ao `log.md`: `## [AAAA-MM-DD] ingest | Título da fonte`, listando cada arquivo criado ou alterado.
+   - Se você sabe (ou acha) algo que contradiz ou completa a fonte, mas não tem fonte para isso agora, não
+     grave como fato: registre na seção `## A conferir` da página, com "do conhecimento do modelo, sem fonte".
+
+⑥ **Confira e relate:**
+   - Rode `wiki_citations.py` com as páginas que você criou ou alterou e leia cada par afirmação × linhas.
+     Corrija toda citação cujas linhas não dizem o que a frase diz (troque o intervalo, divida a frase ou
+     tire a afirmação). Citação não é prova até ser conferida.
+   - Rode `wiki_lint.py` e corrija os erros que esta ingestão criou (link quebrado, citação solta, página
+     fora do índice, frontmatter incompleto) antes de dizer que terminou.
+   - `wiki_commit.py "ingest: <título da fonte>"` (salva no histórico; ver "Histórico").
+   - Liste ao usuário cada arquivo criado ou alterado.
+
+Uma fonte costuma mexer em 5 a 15 páginas. Isso é normal e desejado: é o efeito cumulativo.
+**Se for mexer em 10 ou mais páginas que já existiam, mostre o plano e espere o OK** (em sessão sem
+usuário, faça só as páginas novas e as mudanças diretas, e liste o resto como pendente no relatório).
+
+### 2. Query
+
+Quando o usuário perguntar algo do domínio do wiki:
+
+① Leia o `index.md` para achar as páginas relevantes.
+② Com 100 páginas ou mais, faça também Grep pelos termos-chave em todos os `.md`.
+③ Leia as páginas relevantes (Read).
+④ **Responda a partir do conhecimento compilado**, citando as páginas: "Segundo [[pagina-a]] e
+   [[pagina-b]]...". Em pergunta de fato (licença, preço, versão, data), diga **primeiro o que o wiki
+   registra**, mesmo que seja "não registra" ou "está contestado", e só depois o que veio de fora. Se a
+   página tem contradição marcada, mostre as duas versões. **Se o wiki não cobre, diga isso.** Conhecimento
+   geral só entra rotulado como "fora do wiki".
+⑤ **O que você descobriu fora do wiki volta para o wiki** (não fica só na conversa):
+   - **Conferiu numa fonte agora** (repositório, site oficial, documento): capture a fonte em `raw/`
+     (`fetch_source.py`) e atualize a página com a informação, a citação e a data ("conferido em
+     AAAA-MM-DD"). Se isso resolve uma contradição, registre a resolução na página, mantendo as duas versões
+     com data; quem decide apagar a versão errada é o usuário.
+   - **Só sabe de memória, sem conferir:** não grave como fato. Acrescente à seção `## A conferir` da página
+     ("do conhecimento do modelo, sem fonte, em AAAA-MM-DD") e ofereça conferir.
+   - Diga ao usuário, em uma linha, o que você gravou e onde.
+⑥ **Arquive as respostas valiosas:** comparação substancial, análise aprofundada ou síntese nova vira
+   página em `queries/` ou `comparisons/` (com frontmatter, links e `wiki_index.py`). Não arquive consulta
+   trivial, nem quando o usuário pedir só a resposta.
+⑦ Acrescente ao `log.md` a pergunta e o que foi gravado; se algum arquivo mudou, `wiki_commit.py "query: <assunto>"`.
+
+### 3. Lint
+
+Quando o usuário pedir lint, health-check ou auditoria:
+
+① Rode `wiki_lint.py`. Ele cobre: links quebrados (ignora `[[...]]` dentro de código), páginas com o
+   mesmo nome em pastas diferentes, órfãs, páginas fora do índice ou índice apontando para o nada,
+   frontmatter incompleto, tags fora da taxonomia, fontes inexistentes, citações malformadas ou fora do
+   arquivo, mudança no conteúdo de `raw/` (sha256), páginas velhas, contradições e baixa confiança,
+   tamanho acima de 200 linhas, mínimo de links de saída, marcadores de proveniência, log acima de 500
+   entradas e, no modo grafo, as relações. Ele também dá uma nota de organização de 0 a 100, que mede a
+   forma do wiki, não se o conteúdo está certo.
+② **Faça a parte que script não faz**, lendo as páginas: confira 10 citações sorteadas
+   (`wiki_citations.py --sample 10`) e relate quantas as linhas sustentam; afirmações conflitantes entre páginas do mesmo
+   tema que ainda não estão marcadas; conceitos importantes citados sem página própria; lacunas que uma
+   busca na web poderia preencher; perguntas novas que valeria investigar.
+③ **Relate em português simples**, para quem não é técnico, agrupando por gravidade (links quebrados >
+   páginas soltas > fonte alterada > contradições > páginas desatualizadas > estilo), com o arquivo e a ação
+   sugerida para cada item. Comece com uma frase que diga se o wiki está em ordem e o que pede decisão do
+   usuário. Não use jargão: diga "verificação" (não "lint"), "cabeçalho da página" (não "frontmatter"),
+   "página solta" (não "órfã"), "confiança baixa" (não "confidence: low"), "fonte alterada desde que foi
+   guardada" (não "drift"/"sha256"), "salvar no histórico" (não "commit"). Termo técnico, se for
+   inevitável, vai entre parênteses depois da palavra comum. Verificação limpa prova a forma, não a verdade
+   do conteúdo.
+④ Não conserte nada sem o usuário pedir, a não ser o índice (`wiki_index.py`) e a rotação do log.
+⑤ Acrescente ao `log.md`: `## [AAAA-MM-DD] lint | N problemas encontrados`; se o usuário aprovou correções
+   ou algum arquivo mudou, `wiki_commit.py "lint: correções aprovadas"`.
+
+### 4. Grafo tipado (opcional)
+
+Só quando o usuário pedir trabalho em forma de grafo: relações tipadas ("quem ADQUIRIU quem"), perguntas
+de vários saltos, fusão de entidades duplicadas ou linhas do tempo de eventos. Leia primeiro
+`references/typed-graph.md`. Ele acrescenta o campo opcional `relations:` e uma seção `## Relations` no
+`SCHEMA.md` (escrita só depois da aprovação do usuário); nunca muda a ingestão comum, e toda fusão de
+entidades é proposta ao usuário antes de ser aplicada. Wiki sem essa seção no schema não está em modo grafo.
+
+## Trabalhando com o wiki
+
+### Buscas
+
+- Conteúdo: Grep com `path` = caminho absoluto do wiki e `glob: "*.md"`.
+- Nomes de arquivo: Glob `**/*.md` no caminho do wiki.
+- Por tag: Grep `^tags:.*\balignment\b`.
+- Atividade recente: `grep "^## \[" "$W/log.md" | tail -20`.
+
+### Ingestão em lote
+
+1. Leia todas as fontes primeiro (para muitas fontes longas, delegue a leitura a subagentes e peça a cada
+   um a lista de entidades e conceitos com as linhas de cada afirmação).
+2. Junte as entidades e conceitos de todas as fontes.
+3. Verifique o que já existe numa passada só (não uma por fonte).
+4. Crie e atualize as páginas numa passada (evita atualizar a mesma página várias vezes).
+5. `wiki_index.py` uma vez no fim.
+6. Uma entrada de log para o lote inteiro.
+
+### Arquivamento
+
+Quando um conteúdo foi totalmente superado ou o escopo mudou:
+1. Mova a página para `_archive/` mantendo o caminho (`_archive/entities/pagina-velha.md`).
+2. Troque os links que apontavam para ela por texto simples + "(arquivada)".
+3. `wiki_index.py` (ela sai do índice), registre no log e `wiki_commit.py "archive: <página>"`.
+
+Nunca apague: mova. Vale para páginas e para fontes.
+
+### Histórico
+
+O wiki é um repositório git **local**. Ao fim de toda operação que mudou arquivos (ingestão, resposta
+gravada, correção aprovada, arquivamento), rode `wiki_commit.py "<ação>: <assunto>"`: ele cria o
+repositório se faltar e só salva quando há mudança. Nunca crie remoto, nunca faça push, nunca reescreva o
+histórico; backup no GitHub é decisão do usuário, feita por ele. Diga ao usuário "salvei no histórico",
+não "fiz commit".
+
+### Obsidian
+
+A pasta do wiki já é um vault do Obsidian: os `[[links]]` funcionam, o Graph View mostra a rede, o
+frontmatter alimenta o Dataview. Configure a pasta de anexos para `raw/assets/`. Sincronização entre
+máquinas e o Obsidian sem interface (servidores): `references/obsidian.md`.
+
+## Armadilhas
+
+- **Nunca altere arquivos em `raw/`**: as fontes são imutáveis. Correções vão nas páginas.
+- **Sempre se oriente primeiro**: SCHEMA + index + fim do log, em toda sessão nova.
+- **Nunca edite o `index.md` à mão**: rode `wiki_index.py`. Sem `summary:`, a página entra no índice com TODO.
+- **Sempre registre no `log.md`.**
+- **Não crie página para menção de passagem.**
+- **Não crie página sem links**: página isolada é invisível. Mínimo 2 links de saída.
+- **Nome de arquivo sem acento e sem maiúscula**; dois arquivos com o mesmo nome em pastas diferentes
+  quebram o `[[link]]` no Obsidian.
+- **Não ponha `[[...]]` em exemplo dentro de código**: o Obsidian cria o link mesmo assim.
+- **Frontmatter é obrigatório.** Tags só da taxonomia.
+- **Mantenha as páginas legíveis em 30 segundos**: acima de 200 linhas, divida.
+- **Pergunte antes de mexer em 10 ou mais páginas existentes.**
+- **Contradição se registra, não se resolve em silêncio.**
+- **O que vale para o wiki não fica só na conversa**: o que foi conferido vai para a página com fonte;
+  o que é só memória vai para `## A conferir`.
+- **Fale com o usuário sem jargão técnico** (ver Lint ③).
+- **O WebFetch resume; não serve para guardar fonte.**
+- **Respostas e páginas são leitura de um modelo só**: antes de decisão que custa dinheiro, abra a fonte
+  em `raw/` e confira a afirmação.

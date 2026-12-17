@@ -1,0 +1,661 @@
+"""Regression suite for the llm-wiki scripts. Standard library only, no network.
+
+run: bash tests/run_tests.sh   (or: python3 -m unittest discover -s tests -v)
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SKILL = HERE.parent / "plugins" / "wiki" / "skills" / "wiki"
+S = SKILL / "scripts"
+sys.path.insert(0, str(S))
+import wikilib as W  # noqa: E402
+import fetch_source as F  # noqa: E402
+
+TODAY = "2026-12-17"
+TAGS = "IA: ia, agentes, claude, automacao; Marketing: seo, copywriting, trafego-pago; Criação: design, video, conteudo"
+SCHEMA = """# Wiki Schema
+## Domain
+teste
+## Tag Taxonomy
+- Pessoas: person, company
+- Técnicas: rag, retrieval, knowledge-base
+"""
+
+
+def run(script, *args, check=False):
+    r = subprocess.run([sys.executable, "-I", str(S / script), *args], capture_output=True, text=True)
+    if check and r.returncode != 0:
+        raise AssertionError(r.stdout + r.stderr)
+    return r
+
+
+class Wiki:
+    """Minimal clean wiki in a temp dir, plus helpers to add defects."""
+
+    def __init__(self, schema=SCHEMA):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        for d in W.STRUCTURE_DIRS:
+            (self.root / d).mkdir(parents=True)
+        self.write("CLAUDE.md", "wiki de teste\n")
+        self.write(".gitignore", ".DS_Store\n")
+        self.write("SCHEMA.md", schema)
+        self.write("log.md", "# Wiki Log\n## [2026-12-01] create | Wiki iniciado\n")
+        self.write("raw/articles/src.md", "uma fonte sobre Alpha e Beta\nsegunda linha\nterceira linha\n")
+        run("raw_hash.py", "stamp", str(self.root / "raw/articles/src.md"), "--url", "https://x.test/a", "--date", "2026-12-01", check=True)
+        self.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "Liga [[beta]] e [[gamma]].")
+        self.page("concepts/beta.md", "Beta", "concept", ["rag"], "Liga [[alpha]] e [[gamma]].")
+        self.page("entities/gamma.md", "Gamma", "entity", ["person"], "Liga [[alpha]] e [[beta]].")
+        self.reindex()
+
+    def write(self, rel, text):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+
+    def page(self, rel, title, typ, tags, body, extra="", sources="[raw/articles/src.md]"):
+        fm = (f"---\ntitle: {title}\ncreated: 2026-12-01\nupdated: 2026-12-01\ntype: {typ}\n"
+              f"tags: [{', '.join(tags)}]\nsources: {sources}\nsummary: resumo de {title}\nconfidence: medium\n{extra}---\n")
+        self.write(rel, fm + body + "\n")
+
+    def reindex(self):
+        run("wiki_index.py", "--wiki", str(self.root), "--today", TODAY, check=True)
+
+    def lint(self):
+        r = run("wiki_lint.py", "--wiki", str(self.root), "--json", "--today", TODAY)
+        return json.loads(r.stdout)
+
+    def checks(self):
+        return [(f["check"], f["severity"], f["path"], f["message"]) for f in self.lint()["findings"]]
+
+    def has(self, check, text=""):
+        return any(c == check and text in m for c, _, _, m in self.checks())
+
+
+class TestLint(unittest.TestCase):
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def test_01_clean_wiki_has_no_errors(self):
+        d = self.w.lint()
+        self.assertEqual(d["counts"]["error"], 0, d["findings"])
+        self.assertEqual(d["counts"]["warn"], 0, d["findings"])
+
+    def test_02_broken_link(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]] [[nao-existe]]")
+        self.assertTrue(self.w.has("broken-link", "nao-existe"))
+
+    def test_03_inline_code_link_ignored(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]] `[[exemplo]]`")
+        self.assertFalse(self.w.has("broken-link", "exemplo"))
+
+    def test_04_fenced_code_link_ignored(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]]\n```\n[[exemplo]]\n```")
+        self.assertFalse(self.w.has("broken-link", "exemplo"))
+
+    def test_05_alias_and_heading_links_resolve(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta|B]] [[gamma#historia]] [[Beta]]")
+        self.assertFalse(self.w.has("broken-link"))
+
+    def test_06_duplicate_name_across_folders(self):
+        self.w.page("entities/beta.md", "Beta 2", "entity", ["person"], "[[alpha]] [[gamma]]")
+        self.assertTrue(self.w.has("duplicate-name"))
+
+    def test_07_orphan(self):
+        self.w.page("concepts/solta.md", "Solta", "concept", ["rag"], "[[alpha]] [[beta]]")
+        self.w.reindex()
+        self.assertTrue(self.w.has("orphan"))
+
+    def test_08_page_missing_from_index(self):
+        self.w.page("concepts/nova.md", "Nova", "concept", ["rag"], "[[alpha]] [[beta]]")
+        self.assertTrue(self.w.has("index", "fora do índice"))
+
+    def test_09_index_points_to_missing_page(self):
+        self.w.write("index.md", (self.w.root / "index.md").read_text() + "- [[fantasma]] — x\n")
+        self.assertTrue(self.w.has("index", "fantasma"))
+
+    def test_10_missing_required_field(self):
+        self.w.write("concepts/alpha.md", "---\ntitle: Alpha\ntype: concept\ntags: [rag]\nsources: [raw/articles/src.md]\n---\n[[beta]] [[gamma]]\n")
+        self.assertTrue(self.w.has("frontmatter", "created"))
+
+    def test_11_invalid_type(self):
+        self.w.page("concepts/alpha.md", "Alpha", "conceito", ["rag"], "[[beta]] [[gamma]]")
+        self.assertTrue(self.w.has("frontmatter", "inválido"))
+
+    def test_12_tag_outside_taxonomy(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["buzzword"], "[[beta]] [[gamma]]")
+        self.assertTrue(self.w.has("tags", "buzzword"))
+
+    def test_13_portuguese_taxonomy_with_bold_and_backticks(self):
+        w2 = Wiki(schema="# S\n## Taxonomia de Tags\n- **Grupo:** `rag`, `person`\n")
+        try:
+            self.assertFalse(w2.has("schema"))
+            self.assertFalse(w2.has("tags"))
+        finally:
+            w2.tmp.cleanup()
+
+    def test_14_raw_drift(self):
+        p = self.w.root / "raw/articles/src.md"
+        p.write_text(p.read_text() + "editado\n")
+        self.assertTrue(self.w.has("drift"))
+
+    def test_15_raw_without_frontmatter(self):
+        self.w.write("raw/articles/solta.md", "texto sem frontmatter\n")
+        self.assertTrue(self.w.has("raw-frontmatter"))
+
+    def test_16_citation_out_of_range(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]] Texto. ^[raw/articles/src.md:2-999]")
+        self.assertTrue(self.w.has("citation", "fora do arquivo"))
+
+    def test_17_citation_valid_range_ok(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]] Texto. ^[raw/articles/src.md:5-6]")
+        self.assertFalse(self.w.has("citation"))
+
+    def test_18_citation_missing_file_and_malformed(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]] ^[raw/articles/zzz.md:1] ^[isso nao]")
+        self.assertTrue(self.w.has("citation", "inexistente"))
+        self.assertTrue(self.w.has("citation", "malformada"))
+
+    def test_19_stale_page(self):
+        self.w.write("raw/articles/nova.md", "fala de Alpha de novo\n")
+        run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/nova.md"), "--date", "2026-12-15", check=True)
+        self.w.write("concepts/alpha.md", (self.w.root / "concepts/alpha.md").read_text().replace("updated: 2026-12-01", "updated: 2026-01-01").replace("created: 2026-12-01", "created: 2026-01-01"))
+        self.assertTrue(self.w.has("stale"))
+
+    def test_20_page_too_long(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]]\n" + "x\n" * 250)
+        self.assertTrue(self.w.has("size"))
+
+    def test_21_log_rotation(self):
+        self.w.write("log.md", "# Log\n" + "".join(f"## [2026-01-01] ingest | {i}\n" for i in range(501)))
+        self.assertTrue(self.w.has("log", "501"))
+
+    def test_22_filename_with_accent(self):
+        self.w.page("concepts/Gestão.md", "Gestão", "concept", ["rag"], "[[alpha]] [[beta]]")
+        self.assertTrue(self.w.has("filename", "gestao.md"))
+
+    def test_23_outbound_minimum(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "só [[beta]]")
+        self.assertTrue(self.w.has("outbound"))
+
+    def test_24_contradiction_to_missing_page(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]]", extra="contested: true\ncontradictions: [sumida]\n")
+        self.assertTrue(self.w.has("contradictions", "sumida"))
+        self.assertTrue(self.w.has("contested"))
+
+    def test_25_wikitext_saved_as_md(self):
+        self.w.write("raw/articles/wiki.md", "{{mais fontes}}\n[[Ficheiro:x.jpg|thumb]]\n")
+        self.assertTrue(self.w.has("raw-format"))
+
+    def test_26_sources_pointing_to_missing_raw(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]]", sources="[raw/articles/nada.md]")
+        self.assertTrue(self.w.has("sources", "inexistente"))
+
+    def test_27_missing_attachment(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]] ![[figura.png]]")
+        self.assertTrue(self.w.has("broken-link", "figura.png"))
+
+    def test_28b_loose_citation_marker_is_error(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]] Frase sustentada pela fonte. ^[raw/articles/src.md:5]\n\n^[raw/articles/src.md:6]\n\n```\nbloco\n```")
+        found = [m for c, _, _, m in self.w.checks() if c == "citation"]
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("solta", found[0])
+        # chained markers closing the same sentence are fine
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]] Frase sustentada pela fonte. ^[raw/articles/src.md:5] ^[raw/articles/src.md:6]")
+        self.assertFalse(self.w.has("citation"))
+
+    def test_28c_citations_viewer_pairs_claim_and_lines(self):
+        src = (self.w.root / "raw/articles/src.md").read_text().splitlines()
+        n = src.index("uma fonte sobre Alpha e Beta") + 1  # line number after the stamped frontmatter
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], f"[[beta]] [[gamma]]\n\nFala de Alpha e Beta. ^[raw/articles/src.md:{n}-{n}]")
+        out = run("wiki_citations.py", "concepts/alpha.md", "--wiki", str(self.w.root), check=True).stdout
+        self.assertIn("AFIRMAÇÃO: Fala de Alpha e Beta.", out)
+        self.assertIn(f"{n}| uma fonte sobre Alpha e Beta", out)
+        out = run("wiki_citations.py", "--sample", "1", "--seed", "1", "--wiki", str(self.w.root), check=True).stdout
+        self.assertIn("1 citação", out)
+
+    def test_28_health_score_drops_with_errors(self):
+        clean = self.w.lint()["health"]
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]] [[x1]] [[x2]]")
+        self.assertLess(self.w.lint()["health"], clean)
+
+
+GRAPH_SCHEMA = SCHEMA + """## Relations
+| Relation | From (tag) | To (tag) | Notes |
+|---|---|---|---|
+| WORKS_AT | `person` | `company` | |
+"""
+
+
+class TestGraph(unittest.TestCase):
+    def setUp(self):
+        self.w = Wiki(schema=GRAPH_SCHEMA)
+        self.w.page("entities/acme.md", "Acme", "entity", ["company"], "[[gamma]] [[alpha]]", extra="aliases: [ACME Inc]\n")
+        rel = ('relations:\n  - rel: WORKS_AT\n    to: "[[acme]]"\n    source: raw/articles/src.md\n    evidence: "Gamma trabalha na Acme"\n')
+        self.w.page("entities/gamma.md", "Gamma", "entity", ["person"], "[[alpha]] [[acme]]", extra=rel)
+        self.w.reindex()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def test_29_valid_relation_passes(self):
+        self.assertFalse(self.w.has("relations"), self.w.checks())
+
+    def test_30_relation_not_in_schema(self):
+        rel = 'relations:\n  - rel: OWNS\n    to: "[[acme]]"\n    source: raw/articles/src.md\n    evidence: "x"\n'
+        self.w.page("entities/gamma.md", "Gamma", "entity", ["person"], "[[alpha]] [[acme]]", extra=rel)
+        self.assertTrue(self.w.has("relations", "OWNS"))
+
+    def test_31_domain_range_mismatch(self):
+        rel = 'relations:\n  - rel: WORKS_AT\n    to: "[[alpha]]"\n    source: raw/articles/src.md\n    evidence: "x"\n'
+        self.w.page("entities/gamma.md", "Gamma", "entity", ["person"], "[[alpha]] [[acme]]", extra=rel)
+        self.assertTrue(self.w.has("relations", "company"))
+
+    def test_32_relation_without_evidence(self):
+        rel = 'relations:\n  - rel: WORKS_AT\n    to: "[[acme]]"\n'
+        self.w.page("entities/gamma.md", "Gamma", "entity", ["person"], "[[alpha]] [[acme]]", extra=rel)
+        self.assertTrue(self.w.has("relations", "evidence"))
+
+    def test_33_paths_and_aliases(self):
+        r = run("wiki_graph.py", "paths", "Gamma", "ACME Inc", "--wiki", str(self.w.root), check=True)
+        self.assertIn("WORKS_AT", r.stdout)
+        r = run("wiki_graph.py", "edges", "--wiki", str(self.w.root), check=True)
+        self.assertIn("gamma|WORKS_AT|acme", r.stdout)
+
+
+class TestHashAndIndex(unittest.TestCase):
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def test_34_stamp_is_idempotent(self):
+        p = self.w.root / "raw/articles/src.md"
+        before = p.read_text()
+        run("raw_hash.py", "stamp", str(p), check=True)
+        self.assertEqual(before, p.read_text())
+
+    def test_35_check_new_unchanged_changed(self):
+        raw = str(self.w.root / "raw")
+        self.assertTrue(run("raw_hash.py", "check", raw, "--url", "https://x.test/a").stdout.startswith("unchanged"))
+        self.assertEqual(run("raw_hash.py", "check", raw, "--url", "https://x.test/b").stdout.strip(), "new")
+        p = self.w.root / "raw/articles/src.md"
+        p.write_text(p.read_text() + "mais\n")
+        self.assertTrue(run("raw_hash.py", "check", raw, "--url", "https://x.test/a").stdout.startswith("changed"))
+
+    def test_36_numbered_matches_file_lines(self):
+        p = self.w.root / "raw/articles/src.md"
+        out = run("raw_hash.py", "numbered", str(p), "--from", "6", "--to", "6", check=True).stdout
+        self.assertIn(p.read_text().splitlines()[5], out)
+
+    def test_37_index_from_summary_and_stable_check(self):
+        idx = (self.w.root / "index.md").read_text()
+        self.assertIn("[[alpha]] — resumo de Alpha", idx)  # title == file name: short link
+        self.w.page("concepts/delta.md", "Delta Força", "concept", ["rag"], "[[alpha]] [[beta]]")
+        self.w.reindex()
+        self.assertIn("[[delta|Delta Força]] — resumo de Delta Força", (self.w.root / "index.md").read_text())
+        self.assertEqual(run("wiki_index.py", "--wiki", str(self.w.root), "--check").returncode, 0)
+
+    def test_38_index_keeps_old_summary_when_frontmatter_has_none(self):
+        self.w.write("index.md", "# Wiki Index\n## Concepts\n- [[novo]] — resumo antigo que eu escrevi\n")
+        self.w.write("concepts/novo.md", "---\ntitle: novo\ncreated: 2026-12-01\nupdated: 2026-12-01\ntype: concept\ntags: [rag]\nsources: [raw/articles/src.md]\n---\n[[alpha]] [[beta]]\n")
+        self.w.reindex()
+        self.assertIn("resumo antigo que eu escrevi", (self.w.root / "index.md").read_text())
+
+    def test_39_init_creates_and_refuses_existing(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = run("wiki_init.py", "--wiki", t, "--domain", "Domínio X", "--tags", TAGS, "--today", TODAY)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            for f in ("SCHEMA.md", "index.md", "log.md", "CLAUDE.md"):
+                self.assertTrue((Path(t) / f).exists(), f)
+            self.assertIn("Domínio X", (Path(t) / "SCHEMA.md").read_text())
+            self.assertNotEqual(run("wiki_init.py", "--wiki", t, "--domain", "y", "--tags", TAGS).returncode, 0)
+            d = json.loads(run("wiki_lint.py", "--wiki", t, "--json").stdout)
+            self.assertEqual(d["counts"]["error"], 0)
+
+    def test_40_wiki_path_env_is_used(self):
+        env = dict(os.environ, WIKI_PATH=str(self.w.root))
+        r = subprocess.run([sys.executable, "-I", str(S / "wiki_lint.py"), "--json"], capture_output=True, text=True, env=env)
+        self.assertEqual(json.loads(r.stdout)["wiki"], str(self.w.root.resolve()))
+
+
+
+class TestWikiLocation(unittest.TestCase):
+    """Where the wiki is: --wiki > $WIKI_PATH > current folder if it is a wiki > ~/workspace/wiki."""
+
+    def where(self, *args, cwd=None, env_extra=None, home=None):
+        env = {k: v for k, v in os.environ.items() if k != "WIKI_PATH"}
+        if home:
+            env["HOME"] = str(home)
+        env.update(env_extra or {})
+        r = subprocess.run([sys.executable, "-I", str(S / "wikilib.py"), *args],
+                           capture_output=True, text=True, env=env, cwd=cwd)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def test_41_default_is_workspace_wiki(self):
+        with tempfile.TemporaryDirectory() as h:
+            home = Path(h).resolve()
+            self.assertEqual(self.where(cwd=home, home=home), str(home / "workspace" / "wiki"))
+
+    def test_42_env_beats_default_and_cwd(self):
+        with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as other:
+            home = Path(h).resolve()
+            for f in ("SCHEMA.md", "index.md", "log.md"):
+                (home / f).write_text("x")
+            got = self.where(cwd=home, home=home, env_extra={"WIKI_PATH": other})
+            self.assertEqual(got, str(Path(other).resolve()))
+
+    def test_43_argument_beats_env(self):
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            self.assertEqual(self.where(a, env_extra={"WIKI_PATH": b}), str(Path(a).resolve()))
+
+    def test_44_cwd_or_parent_with_trio_is_the_wiki(self):
+        with tempfile.TemporaryDirectory() as h:
+            home = Path(h).resolve()
+            wiki = home / "Projetos" / "meu-wiki"
+            (wiki / "entities").mkdir(parents=True)
+            for f in ("SCHEMA.md", "index.md", "log.md"):
+                (wiki / f).write_text("x")
+            self.assertEqual(self.where(cwd=wiki, home=home), str(wiki))
+            self.assertEqual(self.where(cwd=wiki / "entities", home=home), str(wiki))
+
+    def test_45_lone_schema_is_not_a_wiki(self):
+        with tempfile.TemporaryDirectory() as h:
+            home = Path(h).resolve()
+            clientes = home / "workspace" / "brain" / "clientes"
+            clientes.mkdir(parents=True)
+            (clientes / "SCHEMA.md").write_text("x")
+            self.assertEqual(self.where(cwd=clientes, home=home), str(home / "workspace" / "wiki"))
+
+class TestCommitAndPlainLanguage(unittest.TestCase):
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def git(self, *a):
+        return subprocess.run(["git", "-C", str(self.w.root), *a], capture_output=True, text=True)
+
+    def test_49_commit_creates_repo_and_saves(self):
+        r = run("wiki_commit.py", "ingest: teste", "--wiki", str(self.w.root))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("salvo no histórico", r.stdout)
+        self.assertEqual(self.git("log", "--oneline").stdout.count("\n"), 1)
+        self.assertEqual(self.git("status", "--porcelain").stdout.strip(), "")
+        self.assertEqual(self.git("remote").stdout.strip(), "")  # never adds a remote
+
+    def test_50_commit_with_nothing_new(self):
+        run("wiki_commit.py", "primeiro", "--wiki", str(self.w.root), check=True)
+        r = run("wiki_commit.py", "segundo", "--wiki", str(self.w.root))
+        self.assertIn("nada para salvar", r.stdout)
+        self.assertEqual(self.git("log", "--oneline").stdout.count("\n"), 1)
+
+    def test_51_commit_refuses_wiki_inside_other_repo(self):
+        with tempfile.TemporaryDirectory() as t:
+            subprocess.run(["git", "-C", t, "init", "-q"], check=True)
+            inner = Path(t) / "wiki"
+            inner.mkdir()
+            (inner / "SCHEMA.md").write_text("# s\n")
+            r = run("wiki_commit.py", "x", "--wiki", str(inner))
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("dentro de outro repositório", r.stderr)
+
+    def test_52_init_makes_first_commit(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = run("wiki_init.py", "--wiki", t, "--domain", "teste", "--tags", TAGS, "--today", TODAY, check=True)
+            self.assertIn("salvo no histórico", r.stdout)
+            log = subprocess.run(["git", "-C", t, "log", "--oneline"], capture_output=True, text=True).stdout
+            self.assertIn("create: wiki iniciado", log)
+
+    def test_53_lint_report_in_plain_portuguese(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]] [[nao-existe]]")
+        out = run("wiki_lint.py", "--wiki", str(self.w.root), "--today", TODAY).stdout
+        self.assertTrue(out.startswith("# Verificação do wiki"), out[:80])
+        self.assertIn("nota de organização", out)
+        self.assertIn("[link quebrado]", out)
+        for jargon in ("Lint do wiki", "saúde", "[broken-link]", "[orphan]", "frontmatter YAML"):
+            self.assertNotIn(jargon, out)
+
+
+class TestFetchHelpers(unittest.TestCase):
+    def test_41_raw_endpoints(self):
+        self.assertEqual(F.raw_endpoint("https://gist.github.com/karpathy/abc123"),
+                         "https://gist.githubusercontent.com/karpathy/abc123/raw")
+        self.assertEqual(F.raw_endpoint("https://github.com/o/r/blob/main/docs/a.md"),
+                         "https://raw.githubusercontent.com/o/r/main/docs/a.md")
+        self.assertIsNone(F.raw_endpoint("https://example.com/x"))
+
+    def test_42_wrap_long_lines(self):
+        long = " ".join(f"Frase número {i} termina aqui." for i in range(80))
+        out = F.wrap_long_lines(long)
+        self.assertTrue(all(len(l) <= F.MAX_LINE for l in out.splitlines()))
+        self.assertEqual(out.replace("\n", " ").strip(), long)
+
+    def test_43_login_wall(self):
+        self.assertTrue(F.looks_like_login_wall("Sign in\nCreate account\nContinue with Google"))
+        self.assertFalse(F.looks_like_login_wall("Um artigo longo. " * 200 + " sign in"))
+
+    def test_44_html_to_text(self):
+        text, title = F.html_to_text(b"<html><title>T</title><nav>menu</nav><h1>Oi</h1><p>Par&aacute;grafo</p><script>x()</script></html>")
+        self.assertEqual(title, "T")
+        self.assertIn("# Oi", text)
+        self.assertIn("Parágrafo", text)
+        self.assertNotIn("menu", text)
+        self.assertNotIn("x()", text)
+
+    def test_45_local_wikitext_url_saved_as_txt(self):
+        with tempfile.TemporaryDirectory() as t:
+            src = Path(t) / "page.txt"
+            src.write_text("{{mais fontes}}\n[[Ficheiro:x.jpg|thumb]]\n" + "conteúdo real da página. " * 20)
+            wiki = Path(t) / "w"
+            r = run("fetch_source.py", src.as_uri(), "--wiki", str(wiki), "--name", "pagina")
+            d = json.loads(r.stdout)
+            self.assertTrue(d["ok"], d)
+            self.assertTrue(d["path"].endswith(".txt"), d)
+            self.assertIn("sha256:", Path(d["path"]).read_text())
+
+
+class TestFetchSafety(unittest.TestCase):
+    def test_54_secret_in_url_is_refused(self):
+        self.assertIsNotNone(F.secret_in_url("https://api.exemplo.com/x?api_key=abcdef1234567890"))
+        self.assertIsNotNone(F.secret_in_url("https://exemplo.com/?q=1&token=eyJhbGciOiJIUzI1NiJ9xx"))
+        self.assertIsNotNone(F.secret_in_url("https://user:senha123@exemplo.com/"))
+        self.assertIsNotNone(F.secret_in_url("https://exemplo.com/p/sk-proj-ABCDEFGHIJKLMNOPQRSTUV12"))
+        self.assertIsNotNone(F.secret_in_url("https://exemplo.com/p?x=ghp_ABCDEFGHIJKLMNOPQRSTUVWX123"))
+        self.assertIsNotNone(F.secret_in_url("https://exemplo.com/?api%5Fkey=abcdef1234567890"))  # disguised with %5F
+
+    def test_55_normal_urls_pass(self):
+        for u in ("https://www.reuters.com/technology/sk-hynix-to-build-new-fab-2026-12-01/",
+                  "https://github.com/lightpanda-io/browser", "https://arxiv.org/pdf/1706.03762",
+                  "https://x.com/walidbou07/status/2132636600739778992", "https://exemplo.com/busca?q=token+de+acesso"):
+            self.assertIsNone(F.secret_in_url(u), u)
+
+    def test_56_held_secret_value_is_refused(self):
+        os.environ["LLM_WIKI_TEST_API_KEY"] = "valorsecreto-9f8e7d6c5b4a"
+        try:
+            self.assertIsNotNone(F.secret_in_url("https://exemplo.com/x/valorsecreto-9f8e7d6c5b4a"))
+        finally:
+            del os.environ["LLM_WIKI_TEST_API_KEY"]
+
+    def test_57_internal_hosts_are_refused(self):
+        for u in ("http://localhost:8080/", "http://127.0.0.1/", "http://169.254.169.254/latest/meta-data/",
+                  "http://10.0.0.5/", "http://192.168.1.1/admin", "http://[::1]/", "http://100.64.1.2/",
+                  "http://metadata.google.internal/", "http://impressora.local/", "ftp://exemplo.com/a"):
+            self.assertIsNotNone(F.host_problem(u, resolve=False), u)
+        self.assertIsNone(F.host_problem("https://93.184.215.14/", resolve=False))
+        self.assertIsNone(F.host_problem("file:///tmp/a.txt", resolve=False))
+
+    def test_58_redirect_to_internal_is_refused(self):
+        h = F._SafeRedirects()
+        req = F.urllib.request.Request("https://exemplo.com/")
+        with self.assertRaises(F.urllib.error.URLError):
+            h.redirect_request(req, None, 302, "Found", {}, "http://169.254.169.254/latest/meta-data/")
+
+    def test_59_base64_images_become_placeholders(self):
+        big = "A" * 5000
+        t = f"antes ![grafico](data:image/png;base64,{big}) meio <img alt=\"logo\" src=\"data:image/jpeg;base64,{big}\"> fim ![](data:image/gif;base64,{big})"
+        out = F.strip_base64_images(t)
+        self.assertNotIn(big, out)
+        self.assertIn("[IMAGE: grafico]", out)
+        self.assertIn("[IMAGE: logo]", out)
+        self.assertIn("[IMAGE: sem descrição]", out)
+        self.assertIn("![foto](https://exemplo.com/a.png)", F.strip_base64_images("![foto](https://exemplo.com/a.png)"))
+
+    def test_60_parse_exa_sse_answer(self):
+        sse = 'event: message\ndata: {"result":{"content":[{"type":"text","text":"# Example Domain\\nURL: https://example.com\\n\\ntexto"}]},"jsonrpc":"2.0","id":1}\n'
+        self.assertTrue(F.parse_mcp_text(sse).startswith("# Example Domain"))
+        self.assertIsNone(F.parse_mcp_text('data: {"result":{"isError":true,"content":[{"type":"text","text":"rate limit"}]}}'))
+        self.assertIsNone(F.parse_mcp_text('data: {"error":{"message":"x"}}'))
+
+    def test_61_cli_refuses_before_downloading(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = run("fetch_source.py", "http://169.254.169.254/latest/meta-data/", "--wiki", t)
+            self.assertEqual(r.returncode, 4)
+            self.assertIn("URL recusada", r.stdout)
+            self.assertFalse((Path(t) / "raw").exists())
+
+
+class TestScale(unittest.TestCase):
+    def test_46_600_pages_lint_and_index_fast(self):
+        w = Wiki()
+        try:
+            for i in range(600):
+                w.page(f"concepts/p{i}.md", f"P{i}", "concept", ["rag"], f"[[p{(i + 1) % 600}]] [[p{(i + 7) % 600}]]")
+            t0 = time.time()
+            w.reindex()
+            d = w.lint()
+            elapsed = time.time() - t0
+            self.assertLess(elapsed, 5, f"{elapsed:.2f}s")
+            self.assertEqual(d["pages"], 603)
+            self.assertEqual(d["counts"]["error"], 0)
+        finally:
+            w.tmp.cleanup()
+
+
+class TestParserParity(unittest.TestCase):
+    def test_47_mini_yaml_reads_relations_and_lists(self):
+        fm = ('title: "A: B"\ntags: [x, y]\nsources:\n  - raw/a.md\n  - raw/b.md\n'
+              'relations:\n  - rel: R\n    to: "[[b]]"\n    evidence: "texto, com vírgula"\nconfidence: low  # comentário\n')
+        d = W._mini_yaml(fm)
+        self.assertEqual(d["title"], "A: B")
+        self.assertEqual(d["tags"], ["x", "y"])
+        self.assertEqual(d["sources"], ["raw/a.md", "raw/b.md"])
+        self.assertEqual(d["relations"][0]["to"], "[[b]]")
+        self.assertEqual(d["relations"][0]["evidence"], "texto, com vírgula")
+        self.assertEqual(d["confidence"], "low")
+
+    def test_48_slugify(self):
+        self.assertEqual(W.slugify("Gestão de Tráfego Pago!"), "gestao-de-trafego-pago")
+        self.assertEqual(W.slugify("Ação"), W.slugify("Ação"))  # NFD and NFC give the same slug
+
+
+
+def snapshot(root: Path) -> dict[str, bytes]:
+    """Every file of a wiki except git's own folder, by path."""
+    return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*"))
+            if p.is_file() and ".git" not in p.relative_to(root).parts}
+
+
+class TestDeterministicCreation(unittest.TestCase):
+    """The structure comes from fixed files: same answers, same wiki, byte for byte."""
+
+    EXPECTED = sorted([*(d + "/.gitkeep" for d in W.STRUCTURE_DIRS), *W.STRUCTURE_FILES])
+
+    def test_60_tags_parser_rules(self):
+        g = W.parse_tags_arg(TAGS)
+        self.assertEqual([n for n, _ in g], ["IA", "Marketing", "Criação"])
+        bad = {
+            "IA: ia, agentes": "são 2 tags",
+            TAGS + "; Mais: a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11": "são 21 tags",
+            TAGS.replace("design", "Design"): "fora do formato",
+            TAGS.replace("video", "vídeo"): "fora do formato",
+            TAGS.replace("video", "ia"): "repetida",
+            TAGS + "; Meta: x1": "grupo Meta",
+            TAGS.replace("IA: ", ""): "grupo sem nome",
+        }
+        for text, why in bad.items():
+            with self.assertRaises(ValueError, msg=why) as cm:
+                W.parse_tags_arg(text)
+            self.assertIn(why, str(cm.exception))
+
+    def test_61_bad_tags_create_nothing(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t) / "novo"
+            r = run("wiki_init.py", "--wiki", str(root), "--domain", "x", "--tags", "IA: ia")
+            self.assertEqual(r.returncode, 2)
+            self.assertFalse(root.exists())
+
+    def test_62_same_answers_same_wiki(self):
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            for t in (a, b):
+                run("wiki_init.py", "--wiki", t, "--domain", "Estudos", "--tags", TAGS, "--today", TODAY, check=True)
+            self.assertEqual(snapshot(Path(a)), snapshot(Path(b)))
+            self.assertEqual(sorted(snapshot(Path(a))), self.EXPECTED)
+
+    def test_63_pending_then_config_equals_one_go(self):
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            run("wiki_init.py", "--wiki", a, "--today", TODAY, check=True)
+            self.assertFalse(W.is_configured((Path(a) / "SCHEMA.md").read_text()))
+            d = json.loads(run("wiki_lint.py", "--wiki", a, "--json").stdout)
+            self.assertTrue(any("assunto e tags" in f["message"] for f in d["findings"]))
+            run("wiki_config.py", "--wiki", a, "--domain", "Estudos", "--tags", TAGS, "--today", TODAY, check=True)
+            run("wiki_init.py", "--wiki", b, "--domain", "Estudos", "--tags", TAGS, "--today", TODAY, check=True)
+            sa, sb = snapshot(Path(a)), snapshot(Path(b))
+            self.assertEqual(sa["SCHEMA.md"], sb["SCHEMA.md"])
+            self.assertEqual(sa["CLAUDE.md"], sb["CLAUDE.md"])
+            self.assertIn("update | Assunto e tags definidos", sa["log.md"].decode())
+            d = json.loads(run("wiki_lint.py", "--wiki", a, "--json").stdout)
+            self.assertEqual((d["counts"]["error"], d["counts"]["warn"], d["counts"]["review"]), (0, 0, 0), d["findings"])
+            log = subprocess.run(["git", "-C", a, "log", "--oneline"], capture_output=True, text=True).stdout
+            self.assertEqual(len(log.splitlines()), 2, log)
+
+    def test_64_config_refuses_configured_wiki(self):
+        with tempfile.TemporaryDirectory() as t:
+            run("wiki_init.py", "--wiki", t, "--domain", "Estudos", "--tags", TAGS, "--today", TODAY, check=True)
+            before = snapshot(Path(t))
+            r = run("wiki_config.py", "--wiki", t, "--domain", "Outro", "--tags", TAGS)
+            self.assertEqual(r.returncode, 1)
+            self.assertEqual(snapshot(Path(t)), before)
+
+    def test_65_init_refuses_folder_with_other_things(self):
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / "meu-arquivo.txt").write_text("não é wiki")
+            r = run("wiki_init.py", "--wiki", t, "--domain", "x", "--tags", TAGS)
+            self.assertEqual(r.returncode, 1)
+            self.assertEqual(sorted(p.name for p in Path(t).iterdir()), ["meu-arquivo.txt"])
+
+    def test_66_lint_flags_log_action_outside_list(self):
+        w = Wiki()
+        try:
+            with (w.root / "log.md").open("a") as f:
+                f.write("\n## [2026-12-17] schema | Taxonomia de tags definida\n")
+            self.assertTrue(w.has("log", "ação 'schema'"))
+        finally:
+            w.tmp.cleanup()
+
+    def test_67_lint_flags_missing_structure(self):
+        w = Wiki()
+        try:
+            (w.root / "raw/papers").rmdir()
+            self.assertTrue(w.has("structure", "raw/papers"))
+        finally:
+            w.tmp.cleanup()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
