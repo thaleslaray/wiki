@@ -821,5 +821,77 @@ class TestObsidian(unittest.TestCase):
         self.assertEqual(json.loads((self.root / ".obsidian" / "graph.json.antes").read_text())["colorGroups"], [])
 
 
+
+class TestScrapeCreators(unittest.TestCase):
+    """Social posts through the ScrapeCreators API, with the API replaced by fixed answers (no network)."""
+
+    def setUp(self):
+        self.calls = []
+        self.answers = {}
+        self.saved = (F.sc_get, os.environ.get("SCRAPECREATORS_API_KEY"))
+        F.sc_get = lambda path, **kw: (self.calls.append((path, kw)), self.answers.get(path))[1]
+        os.environ["SCRAPECREATORS_API_KEY"] = "chave-de-teste"
+
+    def tearDown(self):
+        F.sc_get = self.saved[0]
+        if self.saved[1] is None:
+            os.environ.pop("SCRAPECREATORS_API_KEY", None)
+        else:
+            os.environ["SCRAPECREATORS_API_KEY"] = self.saved[1]
+
+    def test_100_link_kinds(self):
+        cases = {"https://x.com/ana/status/1": "x", "https://twitter.com/ana/status/1": "x",
+                 "https://www.instagram.com/p/abc/": "instagram", "https://www.instagram.com/reel/abc": "instagram",
+                 "https://www.tiktok.com/@ana/video/1": "tiktok", "https://vm.tiktok.com/ZMabc/": "tiktok",
+                 "https://youtu.be/abc": "youtube", "https://www.youtube.com/shorts/abc": "youtube",
+                 "https://www.youtube.com/watch?v=abc": "youtube", "https://x.com/ana": None,
+                 "https://www.instagram.com/ana/": None, "https://example.com/post": None}
+        for url, kind in cases.items():
+            self.assertEqual(F.social_kind(url), kind, url)
+
+    def test_101_no_key_no_call(self):
+        os.environ.pop("SCRAPECREATORS_API_KEY")
+        self.assertIsNone(F.via_scrapecreators("https://x.com/ana/status/1"))
+        self.assertEqual(self.calls, [])
+
+    def test_102_x_long_post_and_real_links(self):
+        self.answers["/v1/twitter/tweet"] = {
+            "rest_id": "99", "views": {"count": "1500"},
+            "core": {"user_results": {"result": {"core": {"screen_name": "ana", "name": "Ana"}}}},
+            "legacy": {"full_text": "curto https://t.co/x", "created_at": "Tue Jan 24 20:14:18 +0000 2023",
+                       "favorite_count": 1200, "entities": {"urls": [{"url": "https://t.co/x",
+                                                                     "expanded_url": "https://example.com/a"}]}},
+            "note_tweet": {"note_tweet_results": {"result": {"text": "texto longo inteiro https://t.co/x"}}}}
+        md, name, sub = F.via_scrapecreators("https://x.com/ana/status/99")
+        self.assertEqual((name, sub), ("x-ana-99", "articles"))
+        self.assertIn("texto longo inteiro https://example.com/a", md)
+        self.assertIn("- Data: 2023-01-24 20:14 UTC", md)
+        self.assertIn("curtidas: 1.200", md)
+        self.assertIn("visualizações: 1.500", md)
+
+    def test_103_video_with_transcript_goes_to_transcripts(self):
+        self.answers["/v1/youtube/video"] = {"id": "abc", "title": "Aula de teste", "channel": {"title": "Canal"},
+                                             "publishDate": "2026-01-01", "viewCountInt": 10}
+        self.answers["/v1/youtube/video/transcript"] = {"transcript": [
+            {"text": "primeira frase", "startTimeText": "0:00"}, {"text": "segunda", "startTimeText": "0:04"}]}
+        md, name, sub = F.via_scrapecreators("https://www.youtube.com/watch?v=abc")
+        self.assertEqual(sub, "transcripts")
+        self.assertIn("## Transcrição\n\n[0:00] primeira frase\n[0:04] segunda", md)
+        self.assertTrue(name.startswith("youtube-aula-de-teste"))
+
+    def test_104_instagram_photo_has_no_transcript_call(self):
+        self.answers["/v1/instagram/post"] = {"data": {"xdt_shortcode_media": {
+            "shortcode": "abc", "is_video": False, "owner": {"username": "ana", "full_name": "Ana"},
+            "taken_at_timestamp": 1758041805,
+            "edge_media_to_caption": {"edges": [{"node": {"text": "legenda do post"}}]}}}}
+        md, name, sub = F.via_scrapecreators("https://www.instagram.com/p/abc/")
+        self.assertEqual((name, sub), ("instagram-ana-abc", "articles"))
+        self.assertIn("legenda do post", md)
+        self.assertNotIn("/v2/instagram/media/transcript", [c[0] for c in self.calls])
+
+    def test_105_api_failure_falls_back(self):
+        self.assertIsNone(F.via_scrapecreators("https://www.tiktok.com/@ana/video/1"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

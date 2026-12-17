@@ -64,7 +64,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_obsidian.py conferir \| aplicar \| abrir` | confere e completa a configuração do Obsidian do wiki (sem mudar o que já existe) e abre o cofre no Obsidian, no Mac |
 | `wiki_ligar.py [--apply]` | diz se o wiki está ligado às instruções globais do Claude; com `--apply`, acrescenta a seção Wiki de texto fixo (versão com ou sem o cérebro), sem mexer no resto |
 | `wiki_config.py --domain "..." --tags "Grupo: a, b; ..."` | grava o assunto e as tags num wiki recém-criado; confere as tags (10 a 20, minúsculas, sem acento, sem repetição) e recusa wiki já configurado |
-| `fetch_source.py URL --name nome` | captura uma URL em `raw/` pelo caminho mais fiel e carimba o hash; recusa URL com credencial ou endereço interno |
+| `fetch_source.py URL --name nome` | captura uma URL em `raw/` pelo caminho mais fiel e carimba o hash; posts de X, Instagram, TikTok e YouTube vão pelo ScrapeCreators quando há a chave; recusa URL com credencial ou endereço interno |
 | `raw_hash.py stamp ARQ [--url URL]` | grava `source_url`, `ingested` e `sha256` no frontmatter de uma fonte em `raw/` |
 | `raw_hash.py check DIR --url URL` | antes de reingerir: diz `new`, `unchanged` ou `changed` |
 | `raw_hash.py numbered ARQ [--from N --to M]` | mostra a fonte com o número de cada linha, para citar `^[raw/...:N-M]` |
@@ -191,6 +191,11 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      recusar o download direto, ele ainda tenta esses leitores. Quebra linhas longas para as citações
      funcionarem, troca imagens embutidas em base64 por `[IMAGE: ...]`, recusa página vazia ou de login e já
      carimba o hash. Leia o JSON que ele imprime: `ok`, `path`, `method`.
+   - **Post de rede social** (X, Instagram, TikTok, YouTube): com `SCRAPECREATORS_API_KEY` no ambiente, o
+     script busca pela API do ScrapeCreators o autor, a data, os números e o texto inteiro, e a transcrição
+     dos vídeos (vai para `raw/transcripts/`). Custa de 1 a 2 créditos da pessoa por post. Sem a chave,
+     redes sociais costumam cair na tela de login: o script recusa e diz isso. Aí peça à pessoa para colar
+     o texto do post e guarde como texto colado. Nunca reescreva o post de memória.
      **Ele recusa (saída 4) URL com cara de credencial** (chave, token, senha, parâmetro `api_key` etc.) **e
      URL que aponta para este computador, a rede local ou endereço de metadados de nuvem**, inclusive por
      redirecionamento. Recusou: não tente baixar de outro jeito (curl, WebFetch); diga ao usuário o motivo

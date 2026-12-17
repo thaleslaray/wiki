@@ -2,6 +2,9 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.0.4 (17/12/2026)
+- **Redes sociais pelo ScrapeCreators:** com `SCRAPECREATORS_API_KEY` no ambiente, posts de X, Instagram, TikTok e YouTube viram texto com autor, data, números e o texto inteiro (tweets longos inclusive, com os links reais no lugar dos t.co), e vídeos trazem a transcrição em `raw/transcripts/`. Sem a chave, o script diz por que falhou e sugere colar o texto.
+
 ## 1.0.3 (17/12/2026)
 - **Obsidian pronto na criação:** todo wiki novo já vem com `.obsidian/app.json` (anexos em `raw/assets`, links que se atualizam) e `.obsidian/graph.json` (grafo só com as páginas, uma cor por tipo, com setas), a partir de modelos fixos.
 - **Abrir no Obsidian:** `wiki_obsidian.py abrir` abre o cofre quando o Obsidian já o conhece, ou diz qual botão apertar na primeira vez. `conferir` e `aplicar` completam a configuração de um wiki antigo sem mudar o que já existe.

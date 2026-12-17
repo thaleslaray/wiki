@@ -4,6 +4,11 @@
 usage: fetch_source.py URL [--wiki PATH] [--name slug] [--dry-run]
 
 Picks the most faithful route for each kind of URL, in this order:
+  0. A post on X, Instagram, TikTok or YouTube, when SCRAPECREATORS_API_KEY is set
+                                     -> the ScrapeCreators API: author, date, numbers, the full
+                                        text and, for videos, the transcript (1 to 2 credits).
+                                        Without the key, social links follow the routes below,
+                                        which usually hit a login wall.
   1. GitHub gist / blob / raw text  -> the raw endpoint (curl-like, exact text)
   2. PDF                             -> raw/papers/<name>.pdf + <name>.md from `pdftotext`
                                         (fallback: context-dev, then line wrapping)
@@ -206,6 +211,155 @@ def via_exa_keyless(url: str) -> str | None:
     return text if text and len(text.strip()) > 200 else None
 
 
+SC_BASE = "https://api.scrapecreators.com"
+
+
+def social_kind(url: str) -> str | None:
+    """x | instagram | tiktok | youtube for a link to one post or video, else None."""
+    u = urllib.parse.urlparse(url)
+    host = re.sub(r"^(www|m|mobile|vm|vt)\.", "", u.netloc.lower())
+    path = u.path
+    if host in ("x.com", "twitter.com") and "/status/" in path:
+        return "x"
+    if host == "instagram.com" and re.match(r"^/(p|reel|reels|tv)/", path):
+        return "instagram"
+    if host == "tiktok.com" and ("/video/" in path or u.netloc.lower().startswith(("vm.", "vt."))):
+        return "tiktok"
+    if (host == "youtube.com" and (path == "/watch" or path.startswith("/shorts/"))) or host == "youtu.be":
+        return "youtube"
+    return None
+
+
+def sc_get(path: str, **params: str) -> dict | None:
+    key = os.environ.get("SCRAPECREATORS_API_KEY")
+    if not key:
+        return None
+    req = urllib.request.Request(f"{SC_BASE}{path}?{urllib.parse.urlencode(params)}",
+                                 headers={"x-api-key": key, "User-Agent": UA, "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            data = json.loads(r.read().decode("utf-8", errors="replace"))
+    except Exception:
+        return None
+    return data if isinstance(data, dict) and data.get("success") is not False else None
+
+
+def _num(n) -> str:
+    try:
+        return f"{int(n):,}".replace(",", ".")
+    except (TypeError, ValueError):
+        return ""
+
+
+def _when(ts) -> str:
+    try:
+        return dt.datetime.fromtimestamp(int(ts), dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    except (TypeError, ValueError, OSError):
+        return str(ts or "")
+
+
+def _post_md(title: str, url: str, author: str, when: str, numbers: dict, text: str,
+             transcript: str = "") -> str:
+    lines = [f"# {title}", "", f"- Autor: {author}", f"- Data: {when}", f"- Link: {url}"]
+    shown = ", ".join(f"{k}: {v}" for k, v in numbers.items() if v)
+    if shown:
+        lines.append(f"- Números na captura: {shown}")
+    lines += ["", "## Texto", "", (text or "(sem texto)").strip()]
+    if transcript.strip():
+        lines += ["", "## Transcrição", "", transcript.strip()]
+    return "\n".join(lines) + "\n"
+
+
+def _sc_x(url: str):
+    d = sc_get("/v1/twitter/tweet", url=url)
+    if not d or "legacy" not in d:
+        return None
+    leg = d.get("legacy") or {}
+    user = ((d.get("core") or {}).get("user_results") or {}).get("result") or {}
+    core = user.get("core") or {}
+    handle = core.get("screen_name") or (user.get("legacy") or {}).get("screen_name") or ""
+    name = core.get("name") or (user.get("legacy") or {}).get("name") or handle
+    note = (((d.get("note_tweet") or {}).get("note_tweet_results") or {}).get("result") or {}).get("text")
+    text = note or leg.get("full_text") or ""
+    for m in (leg.get("entities") or {}).get("urls") or []:  # t.co links -> real addresses
+        if m.get("url") and m.get("expanded_url"):
+            text = text.replace(m["url"], m["expanded_url"])
+    when = leg.get("created_at") or ""
+    try:
+        when = dt.datetime.strptime(when, "%a %b %d %H:%M:%S %z %Y").strftime("%Y-%m-%d %H:%M UTC")
+    except ValueError:
+        pass
+    nums = {"curtidas": _num(leg.get("favorite_count")), "reposts": _num(leg.get("retweet_count")),
+            "respostas": _num(leg.get("reply_count")), "visualizações": _num((d.get("views") or {}).get("count"))}
+    md = _post_md(f"Post de @{handle} no X", url, f"{name} (@{handle})", when, nums, text)
+    return md, f"x-{handle}-{d.get('rest_id', '')}", "articles"
+
+
+def _sc_instagram(url: str):
+    d = sc_get("/v1/instagram/post", url=url)
+    m = ((d or {}).get("data") or {}).get("xdt_shortcode_media")
+    if not m:
+        return None
+    owner = m.get("owner") or {}
+    edges = (m.get("edge_media_to_caption") or {}).get("edges") or []
+    text = (edges[0].get("node") or {}).get("text", "") if edges else ""
+    transcript = ""
+    if m.get("is_video"):
+        tr = sc_get("/v2/instagram/media/transcript", url=url) or {}
+        transcript = "\n\n".join(x.get("text", "") for x in tr.get("transcripts") or [] if x.get("text"))
+    nums = {"curtidas": _num((m.get("edge_media_preview_like") or {}).get("count")),
+            "comentários": _num(m.get("comment_count")), "visualizações": _num(m.get("video_play_count"))}
+    user = owner.get("username", "")
+    md = _post_md(f"Post de @{user} no Instagram", url, f"{owner.get('full_name') or user} (@{user})",
+                  _when(m.get("taken_at_timestamp")), nums, text, transcript)
+    return md, f"instagram-{user}-{m.get('shortcode', '')}", "transcripts" if transcript else "articles"
+
+
+def _sc_tiktok(url: str):
+    d = sc_get("/v2/tiktok/video", url=url, get_transcript="true")
+    v = (d or {}).get("aweme_detail")
+    if not v:
+        return None
+    a, s = v.get("author") or {}, v.get("statistics") or {}
+    transcript = d.get("transcript") if isinstance(d.get("transcript"), str) else ""
+    if transcript.lstrip().startswith("WEBVTT"):  # keep only the spoken lines
+        transcript = "\n".join(l for l in transcript.splitlines()
+                               if l.strip() and "-->" not in l and l.strip() != "WEBVTT" and not l.strip().isdigit())
+    nums = {"curtidas": _num(s.get("digg_count")), "comentários": _num(s.get("comment_count")),
+            "visualizações": _num(s.get("play_count"))}
+    user = a.get("unique_id", "")
+    md = _post_md(f"Vídeo de @{user} no TikTok", url, f"{a.get('nickname') or user} (@{user})",
+                  _when(v.get("create_time")), nums, v.get("desc", ""), transcript)
+    return md, f"tiktok-{user}-{v.get('aweme_id', '')}", "transcripts" if transcript else "articles"
+
+
+def _sc_youtube(url: str):
+    d = sc_get("/v1/youtube/video", url=url)
+    if not d or not d.get("title"):
+        return None
+    tr = sc_get("/v1/youtube/video/transcript", url=url) or {}
+    transcript = "\n".join(f"[{x.get('startTimeText', '')}] {x.get('text', '').strip()}"
+                           for x in tr.get("transcript") or [] if isinstance(x, dict) and x.get("text"))
+    ch = d.get("channel") or {}
+    nums = {"curtidas": _num(d.get("likeCountInt")), "comentários": _num(d.get("commentCountInt")),
+            "visualizações": _num(d.get("viewCountInt")), "duração": d.get("durationFormatted") or ""}
+    md = _post_md(d["title"], url, f"{ch.get('title') or ''} ({ch.get('url') or ''})",
+                  d.get("publishDate") or d.get("publishDateText") or "", nums, d.get("description") or "",
+                  transcript)
+    return md, f"youtube-{W.slugify(d['title'])[:50]}-{d.get('id', '')}", "transcripts" if transcript else "articles"
+
+
+def via_scrapecreators(url: str):
+    """(markdown, name, raw subfolder) for a social post, or None without the key or on failure."""
+    kind = social_kind(url)
+    if not kind or not os.environ.get("SCRAPECREATORS_API_KEY"):
+        return None
+    try:
+        return {"x": _sc_x, "instagram": _sc_instagram, "tiktok": _sc_tiktok, "youtube": _sc_youtube}[kind](url)
+    except Exception:
+        return None
+
+
 def raw_endpoint(url: str) -> str | None:
     u = urllib.parse.urlparse(url)
     if u.netloc == "gist.github.com":
@@ -359,9 +513,16 @@ def main() -> int:
                          ensure_ascii=False))
         return 4
 
+    social = via_scrapecreators(url)
+    sub_override = None
     try:
-        raw = raw_endpoint(url)
-        if raw:
+        if social:
+            text, title, sub_override = social
+            method = "scrapecreators"
+        raw = None if social else raw_endpoint(url)
+        if social:
+            pass
+        elif raw:
             body, ctype, _ = http_get(raw)
             text, method = body.decode("utf-8", errors="replace"), "raw-endpoint"
         else:
@@ -411,21 +572,27 @@ def main() -> int:
                     text, _ = html_to_text(body)
                     method = "stdlib-html"
     except Exception as e:
-        print(json.dumps({"ok": False, "error": f"falha ao baixar: {e}"}, ensure_ascii=False))
+        hint = (" Redes sociais costumam bloquear; com SCRAPECREATORS_API_KEY no ambiente, o post vem pela API."
+                if social_kind(url) else "")
+        print(json.dumps({"ok": False, "error": f"falha ao baixar: {e}.{hint}"}, ensure_ascii=False))
         return 2
 
+    hint = ""
+    if social_kind(url) and method != "scrapecreators":
+        hint = (" Redes sociais costumam pedir login; com a chave SCRAPECREATORS_API_KEY no ambiente, o post "
+                "vem completo. Outra saída: colar o texto do post.")
     if not text or len(text.strip()) < 50:
-        print(json.dumps({"ok": False, "error": "conteúdo vazio ou curto demais", "method": method}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "error": "conteúdo vazio ou curto demais." + hint, "method": method}, ensure_ascii=False))
         return 3
-    if looks_like_login_wall(text):
-        print(json.dumps({"ok": False, "error": "parece uma página de login, não o conteúdo", "method": method}, ensure_ascii=False))
+    if method != "scrapecreators" and looks_like_login_wall(text):
+        print(json.dumps({"ok": False, "error": "parece uma página de login, não o conteúdo." + hint, "method": method}, ensure_ascii=False))
         return 3
 
     text = wrap_long_lines(strip_base64_images(text.replace("\r\n", "\n")))
     # sources that are not clean markdown must not be .md (Obsidian would parse their [[...]])
     is_wikitext = bool(re.search(r"\{\{[^}]+\}\}|\[\[(?:Ficheiro|File|Arquivo|Category|Categoria):", text))
-    name = W.slugify(a.name) if a.name else default_name(url, title)
-    sub = "papers" if pdf_bytes else "articles"
+    name = W.slugify(a.name) if a.name else (W.slugify(title)[:70] if social else default_name(url, title))
+    sub = sub_override or ("papers" if pdf_bytes else "articles")
     ext = ".txt" if is_wikitext else ".md"
     target = unique(root / "raw" / sub / f"{name}{ext}")
     summary = {"ok": True, "method": method, "path": str(target), "lines": text.count("\n"),

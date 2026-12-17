@@ -4,7 +4,7 @@
 
 **Um wiki de estudo que o Claude escreve e mantém para você: você manda as fontes, ele guarda o original, liga as páginas e responde dizendo de onde veio cada coisa.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.3-blue)](CHANGELOG.md)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.4-blue)](CHANGELOG.md)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](#instalação-manual)
 [![Python](https://img.shields.io/badge/python-3-3776ab)](https://www.python.org)
 [![Sistemas](https://img.shields.io/badge/testado%20no-macOS-lightgrey)](#compatibilidade)
@@ -41,7 +41,7 @@ O que você lê vira conhecimento que fica. Em vez de favoritos e anotações so
 ## Aviso de risco
 
 > [!WARNING]
-> As páginas são escritas por um modelo de IA e podem ter erro. Antes de uma decisão que custa dinheiro, abra a fonte guardada e confira a linha citada. Para baixar uma página da web, o wiki pode usar serviços de fora (context.dev, Firecrawl ou o Exa gratuito): o endereço da página passa por eles. No primeiro uso, com a sua permissão, ele acrescenta uma seção no fim do seu `~/.claude/CLAUDE.md`.
+> As páginas são escritas por um modelo de IA e podem ter erro. Antes de uma decisão que custa dinheiro, abra a fonte guardada e confira a linha citada. Para baixar uma página da web, o wiki pode usar serviços de fora (context.dev, Firecrawl, o Exa gratuito ou, para redes sociais, o ScrapeCreators): o endereço da página passa por eles, e o ScrapeCreators gasta créditos da sua conta. No primeiro uso, com a sua permissão, ele acrescenta uma seção no fim do seu `~/.claude/CLAUDE.md`.
 
 ## Instalar com um prompt
 
@@ -69,6 +69,10 @@ guarda isso no wiki: https://example.com/artigo
 ```
 
 ```text
+guarda no wiki: https://x.com/usuario/status/123
+```
+
+```text
 o que eu salvei sobre agentes?
 ```
 
@@ -88,7 +92,7 @@ abre o wiki no Obsidian
 
 | Teste | O que prova |
 |---|---|
-| 90 testes automáticos (`bash tests/run_tests.sh`) | Mesmas respostas criam o mesmo wiki, byte a byte, já com a configuração do Obsidian; tags fora da regra são recusadas; a verificação acusa link quebrado, citação solta, pasta faltando e ação errada no registro; a captura de fontes recusa endereço com senha ou chave e endereço interno; a ligação ao `CLAUDE.md` só acrescenta e nunca duplica |
+| 96 testes automáticos (`bash tests/run_tests.sh`) | Mesmas respostas criam o mesmo wiki, byte a byte, já com a configuração do Obsidian; tags fora da regra são recusadas; posts de redes sociais viram texto com autor, data e transcrição (com a API simulada); a verificação acusa link quebrado, citação solta, pasta faltando e ação errada no registro; a captura de fontes recusa endereço com senha ou chave e endereço interno; a ligação ao `CLAUDE.md` só acrescenta e nunca duplica |
 | Os mesmos testes a cada versão | O workflow de release roda os testes e confere se a versão da marca bate com a do plugin antes de publicar |
 | Instalação real do zero (17/12/2026) | Plugin instalado deste repositório, wiki criado numa conversa nova e conferido arquivo por arquivo contra um wiki recriado com as mesmas respostas |
 
@@ -131,7 +135,7 @@ INSTALL.md                          guia que o agente segue no "Instalar com um 
 - Testado só no macOS. Abrir o wiki no Obsidian pelo pedido só funciona no Mac; nos outros sistemas, abra a pasta como cofre à mão.
 - Na instalação manual, a atualização automática vem desligada (o "Instalar com um prompt" liga). Com o repositório privado, ela só funciona se o git já guardar o seu acesso ao GitHub.
 - PDF escaneado (só imagem) não é lido: precisa de OCR antes.
-- Página que pede login não é capturada.
+- Página que pede login não é capturada. Posts de X, Instagram, TikTok e YouTube só vêm completos com uma chave do [ScrapeCreators](https://scrapecreators.com) (`SCRAPECREATORS_API_KEY`), que é paga por crédito; sem ela, cole o texto do post. A transcrição de vídeo só sai para vídeos de até uns 2 minutos no Instagram e no TikTok.
 - O assunto e as tags do primeiro uso são uma proposta do modelo. Os scripts conferem as regras, mas a escolha é sua.
 - A nota da verificação mede a organização, não se o conteúdo está certo.
 - Sem busca semântica: em wikis grandes, a busca é pelo índice e por texto.

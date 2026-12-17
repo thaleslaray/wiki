@@ -230,3 +230,14 @@ O Hermes também não cria `AGENTS.md` para o wiki:
   novo, segundo a documentação do Obsidian.
 - O INSTALL.md liga `"autoUpdate": true` na entrada do catálogo em `~/.claude/settings.json`; o campo
   vale em qualquer arquivo de configuração, segundo a referência de configurações do Claude Code.
+
+## 1.0.4: redes sociais pelo ScrapeCreators (2026-12-17)
+
+- Sem login, X e Instagram mostram pouco ou nada; os leitores genéricos (context.dev, Firecrawl, Exa)
+  e o download direto costumam trazer a tela de login, que o script recusa.
+- Com `SCRAPECREATORS_API_KEY`, `fetch_source.py` reconhece o link de um post (X, Instagram, TikTok,
+  YouTube) e usa a API: `/v1/twitter/tweet`, `/v1/instagram/post` (+ `/v2/instagram/media/transcript`
+  em vídeo), `/v2/tiktok/video?get_transcript=true`, `/v1/youtube/video` + `/v1/youtube/video/transcript`.
+  A chave vai só no cabeçalho `x-api-key`, nunca na URL.
+- Testado ao vivo em 17/12/2026 com um post de cada rede (os exemplos públicos da documentação da API e
+  um tweet do Karpathy); os testes automáticos usam respostas fixas, sem rede.

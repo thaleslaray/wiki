@@ -9,14 +9,14 @@ Diga o que acontece, como reproduzir e qual versão você usa. **Nunca mande sen
 ## O que conta como falha
 
 - Um script que manda para fora do computador o conteúdo do wiki, sem a pessoa pedir.
-- A captura de fontes aceitando endereço com senha, chave ou token, ou endereço interno da rede (localhost, rede local, metadados de nuvem).
+- A captura de fontes aceitando endereço com senha, chave ou token, ou endereço interno da rede (localhost, rede local, metadados de nuvem), ou mandando a chave do ScrapeCreators para outro lugar que não a API dele.
 - Um script que escreve fora da pasta do wiki, além da seção Wiki no fim do `~/.claude/CLAUDE.md`.
 - Qualquer envio para repositório remoto (`git push`) ou criação de remoto feita pelo plugin.
 
 ## O que não conta
 
 - Erro de conteúdo numa página escrita pelo modelo: abra uma issue com o modelo "Aviso de erro".
-- Serviço de captura de fora (context.dev, Firecrawl, Exa) fora do ar ou sem créditos.
+- Serviço de captura de fora (context.dev, Firecrawl, Exa, ScrapeCreators) fora do ar ou sem créditos.
 
 ## Versões cobertas
 
