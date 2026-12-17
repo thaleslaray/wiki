@@ -2,6 +2,9 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.0.8 (17/12/2026)
+- **Fonte em HTML ou wikitexto já sai como `.txt`:** o script de captura e a verificação usam a mesma regra, então um README com HTML não precisa mais ser renomeado à mão para o Obsidian não criar links falsos.
+
 ## 1.0.7 (17/12/2026)
 - **Aprofundar é o padrão:** a skill segue o material que o post aponta (um nível), abre cada item de um post que é lista e lê os repositórios inteiros. A fonte de rede social traz as seções "Links no post" e "Imagens".
 - **Repositório do GitHub:** cópia rasa numa pasta temporária; README, documentação, SKILL/AGENTS/CLAUDE.md, changelog e manifestos viram um texto só, com o commit; a cópia é apagada.

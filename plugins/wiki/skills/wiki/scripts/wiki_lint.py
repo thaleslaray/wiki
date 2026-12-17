@@ -351,8 +351,7 @@ def main() -> int:
     for p in raws:
         if p.suffix.lower() == ".md":
             _, body, _ = W.parse_frontmatter(W.read(p))
-            if re.search(r"\{\{[^}]+\}\}|\[\[(?:Ficheiro|File|Arquivo|Imagem|Image|Categoria|Category):", body) \
-                    or re.search(r"<(?:div|span|table|script)\b", body, re.I):
+            if W.needs_txt(body):
                 add("warn", "raw-format", W.rel(root, p),
                     "fonte em wikitexto ou HTML gravada como .md: o Obsidian vai criar links fantasmas com os [[...]] dela",
                     "renomeie para .txt (e ajuste sources:/citações) ou recapture em markdown")

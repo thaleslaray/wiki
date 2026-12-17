@@ -722,7 +722,7 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
 
     text = wrap_long_lines(strip_base64_images(text.replace("\r\n", "\n")))
     # sources that are not clean markdown must not be .md (Obsidian would parse their [[...]])
-    is_wikitext = bool(re.search(r"\{\{[^}]+\}\}|\[\[(?:Ficheiro|File|Arquivo|Category|Categoria):", text))
+    is_wikitext = W.needs_txt(text)
     name = W.slugify(name_arg) if name_arg else (W.slugify(title)[:70] if social else default_name(url, title))
     sub = sub_override or ("papers" if pdf_bytes else "articles")
     ext = ".txt" if is_wikitext else ".md"

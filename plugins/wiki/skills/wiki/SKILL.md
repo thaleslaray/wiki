@@ -364,11 +364,13 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    - **Post que é uma lista** (13 repositórios, 8 skills, 5 ferramentas): baixe cada item.
    - **Repositório do GitHub:** o script faz uma cópia rasa numa pasta temporária, guarda o README, a
      documentação, os SKILL/AGENTS/CLAUDE.md, o changelog e os manifestos num texto só, com o commit, e
-     apaga a cópia. Leia esse texto inteiro, não só o começo.
+     apaga a cópia. Leia esse texto inteiro, não só o começo. README com HTML sai como `.txt`: é o script
+     que decide; nunca renomeie uma fonte guardada.
    - **Imagem** (seção "Imagens" da fonte, ou link de imagem): baixe; o script guarda em `raw/assets/`.
      Abra com o Read. Gráfico, diagrama ou foto de produto fica como imagem e entra na página com
      `![[nome.png]]`. **Imagem de texto** (print de prompt, de tela, de slide): escreva o texto que está nela
-     em `raw/articles/<nome>-texto-da-imagem.md`, começando por "Texto extraído da imagem raw/assets/<nome>
+     em `raw/articles/<nome>-texto-da-imagem.md` (ou `.txt`, se o texto tiver HTML, `{{...}}` ou `[[Arquivo:...]]`,
+     para o Obsidian não criar links falsos), começando por "Texto extraído da imagem raw/assets/<nome>
      pelo modelo; pode ter erro de leitura.", e carimbe com `raw_hash.py stamp`.
    - **Vídeo:** a transcrição vem junto quando o ScrapeCreators está ligado.
    - **Material fechado** (login, drive privado, curso pago): não insista; diga no resumo final o que ficou

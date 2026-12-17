@@ -77,6 +77,16 @@ def render_taxonomy(groups: list[tuple[str, list[str]]]) -> str:
     return "\n".join(lines)
 
 
+_NOT_CLEAN_MD = re.compile(r"\{\{[^}]+\}\}|\[\[(?:Ficheiro|File|Arquivo|Imagem|Image|Categoria|Category):"
+                           r"|<(?:div|span|table|script)\b", re.I)
+
+
+def needs_txt(text: str) -> bool:
+    """A source that is wikitext or HTML must be saved as .txt: as .md, Obsidian would read its
+    [[...]] as links. One rule for fetch_source.py (when saving) and wiki_lint.py (when checking)."""
+    return bool(_NOT_CLEAN_MD.search(text or ""))
+
+
 def is_configured(schema_text: str) -> bool:
     return PENDING_DOMAIN not in schema_text and PENDING_TAGS not in schema_text
 

@@ -1051,5 +1051,17 @@ class TestDepth(unittest.TestCase):
         self.assertIn("2 citação(ões) sem as linhas", hits[0]["message"])
 
 
+    def test_126_html_or_wikitext_source_is_saved_as_txt(self):
+        for name, body, ext in (("limpo", "# Título\ntexto comum com bastante conteúdo para passar do mínimo de caracteres.\n", ".md"),
+                                ("readme-html", '<div align="center"><img src="x.png"></div>\n# Projeto\n' + "texto " * 20, ".txt"),
+                                ("wiki", "{{Infobox|nome=Ana}}\nTexto do verbete com conteúdo suficiente para guardar.\n", ".txt")):
+            src = self.t / f"{name}.md"
+            src.write_text(body)
+            d = json.loads(run("fetch_source.py", f"file://{src}", "--wiki", str(self.root), check=True).stdout)
+            self.assertTrue(d["path"].endswith(ext), (name, d["path"]))
+        d = json.loads(run("wiki_lint.py", "--wiki", str(self.root), "--json").stdout)
+        self.assertFalse([f for f in d["findings"] if f["check"] == "raw-format"], d["findings"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

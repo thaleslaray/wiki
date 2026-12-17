@@ -270,3 +270,10 @@ O Hermes também não cria `AGENTS.md` para o wiki:
 - Das 98 citações do lote, 72 não tinham as linhas; a verificação passou a listá-las.
 - Uma consulta "o que tem sobre o Karpathy" respondeu com o conteúdo do gist, sem dizer logo que o wiki
   não tinha nada sobre ele como pessoa. A primeira frase da resposta agora diz isso.
+
+## 1.0.8: uma regra só para .txt (2026-12-17)
+
+- No teste real da 1.0.7, a sessão renomeou à mão duas fontes de `.md` para `.txt` (o README do repositório,
+  com HTML, e o texto extraído de uma imagem), porque a verificação acusava links falsos no Obsidian.
+- O script de captura só olhava wikitexto; a verificação olhava também HTML. Agora os dois usam
+  `wikilib.needs_txt`, e o SKILL.md diz que é o script que decide e que fonte guardada não se renomeia.
