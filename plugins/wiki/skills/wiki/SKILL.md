@@ -64,7 +64,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_obsidian.py conferir \| aplicar \| abrir` | confere e completa a configuração do Obsidian do wiki (sem mudar o que já existe) e abre o cofre no Obsidian, no Mac |
 | `wiki_ligar.py [--apply]` | diz se o wiki está ligado às instruções globais do Claude; com `--apply`, acrescenta a seção Wiki de texto fixo (versão com ou sem o cérebro), sem mexer no resto |
 | `wiki_config.py --domain "..." --tags "Grupo: a, b; ..."` | grava o assunto e as tags num wiki recém-criado; confere as tags (10 a 20, minúsculas, sem acento, sem repetição) e recusa wiki já configurado |
-| `fetch_source.py URL --name nome` | captura uma URL em `raw/` pelo caminho mais fiel e carimba o hash; posts de X, Instagram, TikTok e YouTube vão pelo ScrapeCreators quando há a chave; recusa URL com credencial ou endereço interno |
+| `fetch_source.py URL [URL...] \| --lista ARQ` | captura uma ou várias URLs em `raw/` pelo caminho mais fiel, em paralelo, e carimba o hash; posts de X, Instagram, TikTok e YouTube vão pelo ScrapeCreators quando há a chave; recusa URL com credencial ou endereço interno |
 | `raw_hash.py stamp ARQ [--url URL]` | grava `source_url`, `ingested` e `sha256` no frontmatter de uma fonte em `raw/` |
 | `raw_hash.py check DIR --url URL` | antes de reingerir: diz `new`, `unchanged` ou `changed` |
 | `raw_hash.py numbered ARQ [--from N --to M]` | mostra a fonte com o número de cada linha, para citar `^[raw/...:N-M]` |
@@ -191,6 +191,8 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      recusar o download direto, ele ainda tenta esses leitores. Quebra linhas longas para as citações
      funcionarem, troca imagens embutidas em base64 por `[IMAGE: ...]`, recusa página vazia ou de login e já
      carimba o hash. Leia o JSON que ele imprime: `ok`, `path`, `method`.
+   - **Texto colado** pela pessoa (sem link) vai para `raw/articles/` como fonte, com `raw_hash.py stamp`.
+     Se o texto colado é uma lista de links, siga a **Ingestão em lote**.
    - **Post de rede social** (X, Instagram, TikTok, YouTube): com `SCRAPECREATORS_API_KEY` no ambiente, o
      script busca pela API do ScrapeCreators o autor, a data, os números e o texto inteiro, e a transcrição
      dos vídeos (vai para `raw/transcripts/`). Custa de 1 a 2 créditos da pessoa por post. Sem a chave,
@@ -330,13 +332,28 @@ entidades é proposta ao usuário antes de ser aplicada. Wiki sem essa seção n
 
 ### Ingestão em lote
 
-1. Leia todas as fontes primeiro (para muitas fontes longas, delegue a leitura a subagentes e peça a cada
-   um a lista de entidades e conceitos com as linhas de cada afirmação).
-2. Junte as entidades e conceitos de todas as fontes.
-3. Verifique o que já existe numa passada só (não uma por fonte).
-4. Crie e atualize as páginas numa passada (evita atualizar a mesma página várias vezes).
-5. `wiki_index.py` uma vez no fim.
-6. Uma entrada de log para o lote inteiro.
+**Uma mensagem com vários links é um lote: cada link é uma fonte.** "Guarda isso no wiki" seguido de uma
+lista quer dizer ler e guardar cada link, não guardar a lista. Não monte página de "radar" nem "fila de
+leitura" no lugar de processar, e não pergunte se é para processar todos.
+
+1. **Baixe tudo de uma vez, por script.** Grave o texto que a pessoa colou num arquivo temporário (fora do
+   wiki) e rode `python3 "$S/fetch_source.py" --lista /caminho/da/lista.txt` (ou passe os links como
+   argumentos). Ele tira todos os links, sem repetir, baixa em paralelo e devolve `total`, `ok`, `falhas`
+   e um resultado por link. Um link que falha não para os outros.
+2. **Créditos do ScrapeCreators:** cada post de rede social custa de 1 a 2. Siga sem perguntar até 100
+   créditos estimados no lote (até 50 posts). Acima disso, diga a estimativa em uma linha e pergunte uma
+   vez. Se a pessoa já disse que o custo não importa, não pergunte.
+3. **Nunca descarte um link por conta própria.** Só fica de fora o que a pessoa disse para tirar. Link
+   que parece fora do assunto do wiki é processado e, se for o caso, comentado no resumo final.
+4. **Leia.** Para muitas fontes, delegue a leitura a subagentes, um grupo de fontes para cada, e peça a
+   cada um só a lista de entidades e conceitos com as linhas de cada afirmação (`raw_hash.py numbered`).
+   **Subagente não escreve no wiki:** nem página, nem índice, nem registro. Assim dois agentes nunca
+   escrevem a mesma página ao mesmo tempo.
+5. Junte as entidades e conceitos de todas as fontes e verifique o que já existe numa passada só.
+6. Crie e atualize as páginas numa passada, você mesmo (evita atualizar a mesma página várias vezes).
+7. `wiki_index.py` uma vez no fim, uma entrada de log para o lote inteiro e um `wiki_commit.py` só.
+8. No resumo final: quantos links entraram, quais falharam e por quê (post apagado, página com login,
+   link quebrado), as páginas criadas e alteradas e as tags novas.
 
 ### Arquivamento
 

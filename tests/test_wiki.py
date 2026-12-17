@@ -893,5 +893,45 @@ class TestScrapeCreators(unittest.TestCase):
         self.assertIsNone(F.via_scrapecreators("https://www.tiktok.com/@ana/video/1"))
 
 
+
+class TestBatchFetch(unittest.TestCase):
+    """A pasted list of links: every link is a source, downloaded in parallel, one result each."""
+
+    def test_110_links_in_pasted_list(self):
+        pasted = ("1. [Ana](https://x.com/ana/status/1): nota\n2. https://example.com/a.\n"
+                  "3. repetido https://x.com/ana/status/1\n4. (https://example.com/b), fim")
+        self.assertEqual(F.urls_in(pasted), ["https://x.com/ana/status/1", "https://example.com/a",
+                                             "https://example.com/b"])
+
+    def test_111_batch_keeps_going_and_reports_each(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t) / "wiki"
+            run("wiki_init.py", "--wiki", str(root), "--today", TODAY, check=True)
+            src = Path(t) / "fontes"
+            for d in ("a", "b"):
+                (src / d).mkdir(parents=True)
+                (src / d / "nota.md").write_text(f"# Nota {d}\n" + "conteúdo de teste com texto suficiente. " * 5)
+            lista = Path(t) / "lista.txt"
+            lista.write_text(f"- file://{src}/a/nota.md\n- file://{src}/b/nota.md\n- file://{src}/nao-existe.md\n")
+            r = run("wiki_tags.py", "list", "--wiki", str(root))  # wiki is pending: fetch still works
+            r = subprocess.run([sys.executable, "-I", str(S / "fetch_source.py"), "--lista", str(lista),
+                                "--wiki", str(root)], capture_output=True, text=True,
+                               env=dict(os.environ, LLM_WIKI_NO_KEYLESS="1"))
+            self.assertEqual(r.returncode, 5, r.stderr)
+            d = json.loads(r.stdout)
+            self.assertEqual((d["total"], d["ok"], d["falhas"]), (3, 2, 1))
+            self.assertEqual([x["url"].rsplit("/", 2)[-2] for x in d["resultados"]], ["a", "b", "fontes"])
+            paths = {x["path"] for x in d["resultados"] if x.get("ok")}
+            self.assertEqual(len(paths), 2)  # same file name, two different sources
+            for path in paths:
+                self.assertTrue(Path(path).exists())
+
+    def test_112_name_only_for_one_link(self):
+        r = subprocess.run([sys.executable, "-I", str(S / "fetch_source.py"), "https://example.com/a",
+                            "https://example.com/b", "--name", "x", "--dry-run"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("--name vale só para um link", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

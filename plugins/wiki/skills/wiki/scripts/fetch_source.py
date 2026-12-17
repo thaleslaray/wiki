@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Capture a web source into raw/, literally, and stamp it.
 
-usage: fetch_source.py URL [--wiki PATH] [--name slug] [--dry-run]
+usage: fetch_source.py URL [URL...] [--lista ARQUIVO|-] [--jobs 6] [--wiki PATH] [--name slug] [--dry-run]
+
+With several URLs, or --lista with a pasted list (every link in it), downloads them in parallel
+and prints one summary: total, ok, falhas and one result per link, in the same order. One bad
+link never stops the others. Exit 5 when some failed.
 
 Picks the most faithful route for each kind of URL, in this order:
   0. A post on X, Instagram, TikTok or YouTube, when SCRAPECREATORS_API_KEY is set
@@ -41,6 +45,7 @@ import sys
 import tempfile
 import urllib.error
 import urllib.parse
+import threading
 import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
@@ -211,6 +216,7 @@ def via_exa_keyless(url: str) -> str | None:
     return text if text and len(text.strip()) > 200 else None
 
 
+_WRITE_LOCK = threading.Lock()
 SC_BASE = "https://api.scrapecreators.com"
 
 
@@ -496,22 +502,14 @@ def default_name(url: str, title: str = "") -> str:
 
 
 # ---------------------------------------------------------------- main
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("url")
-    ap.add_argument("--wiki")
-    ap.add_argument("--name")
-    ap.add_argument("--dry-run", action="store_true")
-    a = ap.parse_args()
-    root = W.wiki_root(a.wiki)
-    url = a.url.strip()
+def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool = False) -> tuple[int, dict]:
+    """Capture one URL. Returns (exit code, JSON summary); never prints."""
+    url = url.strip()
     method, text, title, pdf_bytes = None, None, "", None
 
     refused = secret_in_url(url) or host_problem(url)
     if refused:
-        print(json.dumps({"ok": False, "error": f"URL recusada: {refused}. Nada foi baixado.", "url": None},
-                         ensure_ascii=False))
-        return 4
+        return 4, {"ok": False, "error": f"URL recusada: {refused}. Nada foi baixado.", "url": None}
 
     social = via_scrapecreators(url)
     sub_override = None
@@ -556,8 +554,7 @@ def main() -> int:
                 if not text or len(text.strip()) < 200:
                     text, method = via_exa_keyless(url), "exa (grátis, pdf)"
                 if not text or len(text.strip()) < 200:
-                    print(json.dumps({"ok": False, "error": "PDF sem camada de texto (provavelmente imagem escaneada); use OCR (context-dev parse handle --ocr) ou leia com o Read"}, ensure_ascii=False))
-                    return 3
+                    return 3, {"ok": False, "error": "PDF sem camada de texto (provavelmente imagem escaneada); use OCR (context-dev parse handle --ocr) ou leia com o Read"}
             elif re.search(r"text/(plain|markdown)|application/(json|xml)", ctype, re.I):
                 text, method = body.decode("utf-8", errors="replace"), "direct"
             else:
@@ -574,33 +571,34 @@ def main() -> int:
     except Exception as e:
         hint = (" Redes sociais costumam bloquear; com SCRAPECREATORS_API_KEY no ambiente, o post vem pela API."
                 if social_kind(url) else "")
-        print(json.dumps({"ok": False, "error": f"falha ao baixar: {e}.{hint}"}, ensure_ascii=False))
-        return 2
+        return 2, {"ok": False, "error": f"falha ao baixar: {e}.{hint}"}
 
     hint = ""
     if social_kind(url) and method != "scrapecreators":
         hint = (" Redes sociais costumam pedir login; com a chave SCRAPECREATORS_API_KEY no ambiente, o post "
                 "vem completo. Outra saída: colar o texto do post.")
     if not text or len(text.strip()) < 50:
-        print(json.dumps({"ok": False, "error": "conteúdo vazio ou curto demais." + hint, "method": method}, ensure_ascii=False))
-        return 3
+        return 3, {"ok": False, "error": "conteúdo vazio ou curto demais." + hint, "method": method}
     if method != "scrapecreators" and looks_like_login_wall(text):
-        print(json.dumps({"ok": False, "error": "parece uma página de login, não o conteúdo." + hint, "method": method}, ensure_ascii=False))
-        return 3
+        return 3, {"ok": False, "error": "parece uma página de login, não o conteúdo." + hint, "method": method}
 
     text = wrap_long_lines(strip_base64_images(text.replace("\r\n", "\n")))
     # sources that are not clean markdown must not be .md (Obsidian would parse their [[...]])
     is_wikitext = bool(re.search(r"\{\{[^}]+\}\}|\[\[(?:Ficheiro|File|Arquivo|Category|Categoria):", text))
-    name = W.slugify(a.name) if a.name else (W.slugify(title)[:70] if social else default_name(url, title))
+    name = W.slugify(name_arg) if name_arg else (W.slugify(title)[:70] if social else default_name(url, title))
     sub = sub_override or ("papers" if pdf_bytes else "articles")
     ext = ".txt" if is_wikitext else ".md"
+    with _WRITE_LOCK:  # parallel downloads must not pick the same file name
+        return _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run)
+
+
+def _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run) -> tuple[int, dict]:
     target = unique(root / "raw" / sub / f"{name}{ext}")
     summary = {"ok": True, "method": method, "path": str(target), "lines": text.count("\n"),
                "chars": len(text), "url": url}
-    if a.dry_run:
+    if dry_run:
         summary["dry_run"] = True
-        print(json.dumps(summary, ensure_ascii=False, indent=2))
-        return 0
+        return 0, summary
     target.parent.mkdir(parents=True, exist_ok=True)
     if pdf_bytes:
         pdf_path = unique(target.with_suffix(".pdf"))
@@ -610,8 +608,64 @@ def main() -> int:
     subprocess.run([sys.executable, str(Path(__file__).with_name("raw_hash.py")), "stamp", str(target), "--url", url,
                     "--date", dt.date.today().isoformat()], check=True, stdout=subprocess.DEVNULL)
     summary["sha256"] = W.body_sha256(target.read_text(encoding="utf-8"))
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
-    return 0
+    return 0, summary
+
+URL_RE = re.compile(r"(?:https?|file)://[^\s<>()\[\]\"'`]+")
+
+
+def urls_in(text: str) -> list[str]:
+    """Every http(s) link in a pasted list (markdown or plain), in order, without repeats."""
+    seen, out = set(), []
+    for u in URL_RE.findall(text or ""):
+        u = u.rstrip(".,;:!?*_")
+        if u not in seen:
+            seen.add(u)
+            out.append(u)
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("urls", nargs="*", help="one or more URLs")
+    ap.add_argument("--lista", help="file (or - for stdin) with a pasted list; every link in it is captured")
+    ap.add_argument("--jobs", type=int, default=6, help="parallel downloads for a list (default 6)")
+    ap.add_argument("--wiki")
+    ap.add_argument("--name")
+    ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+    root = W.wiki_root(a.wiki)
+    urls = list(a.urls)
+    if a.lista:
+        pasted = sys.stdin.read() if a.lista == "-" else Path(a.lista).read_text(encoding="utf-8", errors="replace")
+        urls += [u for u in urls_in(pasted) if u not in urls]
+    if not urls:
+        print(json.dumps({"ok": False, "error": "nenhum link para baixar"}, ensure_ascii=False))
+        return 2
+    if len(urls) == 1 and not a.lista:
+        code, summary = fetch_one(urls[0], root, a.name, a.dry_run)
+        print(json.dumps(summary, ensure_ascii=False, indent=2 if summary.get("ok") else None))
+        return code
+    if a.name:
+        print(json.dumps({"ok": False, "error": "--name vale só para um link"}, ensure_ascii=False))
+        return 2
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(u):
+        try:
+            code, s = fetch_one(u, root, None, a.dry_run)
+        except Exception as e:  # one bad link never stops the batch
+            code, s = 2, {"ok": False, "error": f"falha inesperada: {e}"}
+        s.setdefault("url", u)
+        s["url"] = s["url"] or u
+        return s
+    with ThreadPoolExecutor(max_workers=max(1, min(a.jobs, 12))) as pool:
+        results = list(pool.map(one, urls))
+    ok = sum(1 for r in results if r.get("ok"))
+    print(json.dumps({"total": len(results), "ok": ok, "falhas": len(results) - ok,
+                      "por_metodo": {m: sum(1 for r in results if r.get("method") == m)
+                                     for m in sorted({r.get("method") for r in results if r.get("ok")})},
+                      "resultados": results}, ensure_ascii=False, indent=2))
+    return 0 if ok == len(results) else 5
 
 
 if __name__ == "__main__":

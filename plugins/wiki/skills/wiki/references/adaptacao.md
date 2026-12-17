@@ -241,3 +241,12 @@ O Hermes também não cria `AGENTS.md` para o wiki:
   A chave vai só no cabeçalho `x-api-key`, nunca na URL.
 - Testado ao vivo em 17/12/2026 com um post de cada rede (os exemplos públicos da documentação da API e
   um tweet do Karpathy); os testes automáticos usam respostas fixas, sem rede.
+
+## 1.0.5: lista de links é lote (2026-12-17)
+
+- Num uso real, "guarda isso na wiki" com 50 links colados virou uma fonte só (a lista) e uma página de
+  "radar", sem abrir nenhum link; depois a sessão parou para perguntar sobre créditos, descartou um link
+  por conta própria e, ao processar, dividiu a escrita entre vários agentes ao mesmo tempo.
+- Agora: lista de links = lote; `fetch_source.py --lista` baixa tudo em paralelo (6 por vez, com trava
+  na hora de escolher o nome do arquivo); subagentes só leem; a sessão principal escreve numa passada;
+  teto de 100 créditos sem perguntar; nunca descartar link sem a pessoa pedir.

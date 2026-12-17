@@ -2,6 +2,11 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.0.5 (17/12/2026)
+- **Lista de links é lote:** "guarda isso no wiki" com vários links processa cada link como fonte, em vez de guardar a lista. `fetch_source.py` aceita vários links ou `--lista` (um arquivo ou o texto colado), baixa em paralelo, ignora repetidos e devolve um resultado por link; um link que falha não para os outros.
+- **Escrita numa passada só:** subagentes só leem as fontes; páginas, índice, registro e histórico ficam com a sessão principal.
+- **Créditos:** a skill só pergunta antes de passar de 100 créditos do ScrapeCreators num lote, e nunca descarta um link por conta própria.
+
 ## 1.0.4 (17/12/2026)
 - **Redes sociais pelo ScrapeCreators:** com `SCRAPECREATORS_API_KEY` no ambiente, posts de X, Instagram, TikTok e YouTube viram texto com autor, data, números e o texto inteiro (tweets longos inclusive, com os links reais no lugar dos t.co), e vídeos trazem a transcrição em `raw/transcripts/`. Sem a chave, o script diz por que falhou e sugere colar o texto.
 
