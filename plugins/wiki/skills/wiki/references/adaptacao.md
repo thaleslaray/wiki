@@ -195,3 +195,13 @@ O Hermes também não cria `AGENTS.md` para o wiki:
 - A seção "Wiki" das instruções globais do Claude é acrescentada pela própria skill no primeiro uso,
   com texto fixo e só com a permissão da pessoa.
 
+
+## 1.0.1: ligação às instruções do Claude por script (2026-12-17)
+
+- No primeiro teste real do plugin, a sessão acrescentou a seção Wiki ao `~/.claude/CLAUDE.md` sem avisar
+  antes, e o texto fixo brigava com o do cérebro ("guardar ou anotar vai para o cérebro").
+- Agora `wiki_ligar.py` diz se o wiki já está ligado e, com `--apply`, acrescenta um de dois textos fixos:
+  a versão "com brain" (quando as instruções falam de `~/workspace/brain`) diz que um "guarda isso" sem
+  falar do wiki continua indo para o cérebro; a versão simples vale para quem não tem o cérebro.
+  Só acrescenta no fim, confere e nunca edita a seção do cérebro.
+- O pedido de permissão vai na mesma pergunta das tags, e o SKILL.md proíbe editar o `CLAUDE.md` à mão.

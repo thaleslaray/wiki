@@ -657,5 +657,59 @@ class TestDeterministicCreation(unittest.TestCase):
             w.tmp.cleanup()
 
 
+
+class TestLinkToClaude(unittest.TestCase):
+    """wiki_ligar.py: fixed text, brain-aware, only appends, never without --apply."""
+
+    BRAIN = ("# Preferências globais\n\n## Brain\nO cérebro do meu negócio fica em `~/workspace/brain/`. "
+             "Quando eu pedir para guardar ou anotar algo, grave no cérebro.\n")
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.md = Path(self.tmp.name) / ".claude" / "CLAUDE.md"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def ligar(self, *extra):
+        return run("wiki_ligar.py", "--claude-md", str(self.md), *extra, check=True).stdout
+
+    def test_70_check_writes_nothing(self):
+        out = self.ligar()
+        self.assertIn("falta ligar (versão: simples)", out)
+        self.assertFalse(self.md.exists())
+
+    def test_71_simple_version_on_new_file(self):
+        self.assertIn("ligado (versão: simples)", self.ligar("--apply"))
+        import wiki_ligar as L
+        self.assertEqual(self.md.read_text(), L.SIMPLES)
+
+    def test_72_brain_version_keeps_brain_section(self):
+        self.md.parent.mkdir(parents=True)
+        self.md.write_text(self.BRAIN)
+        self.assertIn("versão: com brain", self.ligar("--apply"))
+        import wiki_ligar as L
+        text = self.md.read_text()
+        self.assertTrue(text.startswith(self.BRAIN))
+        self.assertTrue(text.endswith(L.COM_BRAIN))
+        self.assertIn("continua indo", text)
+
+    def test_73_second_apply_changes_nothing(self):
+        self.ligar("--apply")
+        before = self.md.read_text()
+        self.assertIn("já ligado", self.ligar("--apply"))
+        self.assertEqual(self.md.read_text(), before)
+
+    def test_74_same_file_same_result(self):
+        other = Path(self.tmp.name) / "b" / "CLAUDE.md"
+        other.parent.mkdir()
+        self.md.parent.mkdir(parents=True)
+        for f in (self.md, other):
+            f.write_text(self.BRAIN + "sem linha final")
+            run("wiki_ligar.py", "--claude-md", str(f), "--apply", check=True)
+        self.assertEqual(self.md.read_bytes(), other.read_bytes())
+        self.assertIn("sem linha final\n\n\n## Wiki", self.md.read_text())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

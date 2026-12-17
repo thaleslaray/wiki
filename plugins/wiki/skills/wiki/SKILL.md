@@ -60,6 +60,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 |---|---|
 | `wikilib.py --status` | diz o estado do wiki: `criar`, `configurar`, `pronto` ou `ocupada`, e a pasta |
 | `wiki_init.py` | cria o wiki a partir dos modelos fixos, sempre igual; confere a estrutura e salva no histórico; recusa pasta que já tem wiki ou outras coisas |
+| `wiki_ligar.py [--apply]` | diz se o wiki está ligado às instruções globais do Claude; com `--apply`, acrescenta a seção Wiki de texto fixo (versão com ou sem o cérebro), sem mexer no resto |
 | `wiki_config.py --domain "..." --tags "Grupo: a, b; ..."` | grava o assunto e as tags num wiki recém-criado; confere as tags (10 a 20, minúsculas, sem acento, sem repetição) e recusa wiki já configurado |
 | `fetch_source.py URL --name nome` | captura uma URL em `raw/` pelo caminho mais fiel e carimba o hash; recusa URL com credencial ou endereço interno |
 | `raw_hash.py stamp ARQ [--url URL]` | grava `source_url`, `ingested` e `sha256` no frontmatter de uma fonte em `raw/` |
@@ -123,31 +124,38 @@ corrija o que ele disse e rode de novo.
    do Claude dela dizem, proponha esse texto e peça só um "sim".
 4. Proponha as **tags**: de 10 a 20, em 3 a 6 grupos, tiradas do assunto e do que a pessoa estuda.
    Minúsculas, sem acento, palavras ligadas por hífen (`trafego-pago`). Não inclua o grupo Meta: o
-   script coloca sozinho. Mostre a lista e pergunte se pode gravar; ajuste o que a pessoa pedir.
+   script coloca sozinho. Antes de perguntar, rode `python3 "$S/wiki_ligar.py"`: ele não muda nada,
+   só diz se o wiki já está ligado às instruções globais do Claude (`~/.claude/CLAUDE.md`).
+   - Se disser `já ligado`, pergunte só: "Posso gravar essas tags?".
+   - Se disser `falta ligar`, faça **uma pergunta só**: "Posso gravar essas tags e ligar o wiki às suas
+     instruções do Claude? Isso acrescenta uma seção no fim do `~/.claude/CLAUDE.md`, para o Claude
+     consultar o wiki em qualquer pasta, sem mexer no resto do arquivo."
+
+   Ajuste o que a pessoa pedir e pergunte de novo. Um "sim" vale só para o que estava na pergunta.
 5. Grave com o script, numa linha só, grupos separados por ponto e vírgula:
    `python3 "$S/wiki_config.py" --domain "o assunto" --tags "IA: ia, agentes, claude; Marketing: seo, copywriting"`.
    Se ele recusar as tags, corrija o que ele apontou e rode de novo.
-6. **Ligar o wiki ao Claude.** Leia `~/.claude/CLAUDE.md` (no Windows, `C:\Users\<nome>\.claude\CLAUDE.md`).
-   - Se ele já fala de `workspace/wiki`, não mexa e diga que já estava ligado.
-   - Se não: diga em uma linha que vai acrescentar uma seção às instruções globais do Claude, para ele
-     consultar o wiki em qualquer pasta, e que o Claude vai pedir permissão para editar esse arquivo.
-     Acrescente no fim, sem tocar no resto (crie o arquivo se não existir), este texto exato:
-
-     ```
-     ## Wiki
-     O que eu estudo e pesquiso (artigos, cursos, vídeos, ferramentas) fica no meu wiki em `~/workspace/wiki/`, mantido pela skill `wiki`. Quando eu perguntar o que salvei sobre um assunto, falar do wiki ou pedir para guardar uma fonte (link, PDF, transcrição) para estudo, use a skill `wiki` e vá ao wiki primeiro.
-     ```
-
-   - Leia de novo para conferir. Se a edição foi negada ou falhou, não diga que ligou: diga que ficou
-     faltando e que basta pedir "liga o wiki às minhas instruções" depois.
+6. **Ligar o wiki ao Claude**, só se a pessoa disse sim a isso na pergunta do passo 4:
+   `python3 "$S/wiki_ligar.py" --apply`. O script escolhe sozinho o texto fixo: se as instruções já falam
+   do cérebro (`~/workspace/brain`), entra a versão que diz que um "guarda isso" sem falar do wiki
+   continua indo para o cérebro; senão, a versão simples. Ele só acrescenta no fim e confere.
+   - **Nunca** escreva nem edite à mão o `~/.claude/CLAUDE.md`: nem a seção Wiki, nem a do cérebro, nem
+     outra. Se a pessoa quiser outra divisão entre o wiki e o cérebro, mostre o texto e só mude com um
+     novo sim dela.
+   - Se a pessoa disse não, não ligue e diga que basta pedir "liga o wiki às minhas instruções" depois.
+   - Se o script falhar, não diga que ligou: mostre a mensagem.
 7. Rode `python3 "$S/wiki_lint.py"` e confira que não há nada em "Corrigir primeiro" nem em "Avisos".
-8. **Aviso final**, curto: a pasta do wiki; o assunto e as tags; se ficou ligado às instruções do Claude;
+8. **Aviso final**, curto: a pasta do wiki; o assunto e as tags; se ficou ligado às instruções do Claude
+   (ligou agora, já estava ligado, ou a pessoa preferiu não ligar);
    que está salvo no histórico local e nada foi enviado para fora. Depois sugira 2 ou 3 primeiras fontes
    concretas, ligadas ao assunto, e diga como mandar: "guarda isso no wiki: <link>". No Obsidian, a pasta
    abre como vault.
 
 Mudar o assunto ou as tags de um wiki que já está `pronto` é decisão da pessoa: proponha a mudança no
 `SCHEMA.md` e só aplique com o sim dela, registrando `update` no `log.md`.
+
+Se a pessoa pedir para ligar o wiki às instruções do Claude depois ("liga o wiki às minhas instruções"),
+rode `wiki_ligar.py`, mostre o que ele diz, peça o sim e só então rode `wiki_ligar.py --apply`.
 
 ## Retomar o wiki (OBRIGATÓRIO em toda sessão com o wiki pronto)
 
