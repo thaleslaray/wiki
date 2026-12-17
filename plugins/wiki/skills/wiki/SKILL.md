@@ -60,6 +60,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 |---|---|
 | `wikilib.py --status` | diz o estado do wiki: `criar`, `configurar`, `pronto` ou `ocupada`, e a pasta |
 | `wiki_init.py` | cria o wiki a partir dos modelos fixos, sempre igual; confere a estrutura e salva no histórico; recusa pasta que já tem wiki ou outras coisas |
+| `wiki_tags.py list \| add "Grupo" tag` | mostra a lista de tags e o uso de cada uma; `add` é o único jeito de criar tag nova: confere o formato, recusa tag repetida ou parecida com uma da lista e registra no `log.md` |
 | `wiki_ligar.py [--apply]` | diz se o wiki está ligado às instruções globais do Claude; com `--apply`, acrescenta a seção Wiki de texto fixo (versão com ou sem o cérebro), sem mexer no resto |
 | `wiki_config.py --domain "..." --tags "Grupo: a, b; ..."` | grava o assunto e as tags num wiki recém-criado; confere as tags (10 a 20, minúsculas, sem acento, sem repetição) e recusa wiki já configurado |
 | `fetch_source.py URL --name nome` | captura uma URL em `raw/` pelo caminho mais fiel e carimba o hash; recusa URL com credencial ou endereço interno |
@@ -151,8 +152,9 @@ corrija o que ele disse e rode de novo.
    concretas, ligadas ao assunto, e diga como mandar: "guarda isso no wiki: <link>". No Obsidian, a pasta
    abre como vault.
 
-Mudar o assunto ou as tags de um wiki que já está `pronto` é decisão da pessoa: proponha a mudança no
-`SCHEMA.md` e só aplique com o sim dela, registrando `update` no `log.md`.
+Acrescentar uma tag nova é automático, pelo `wiki_tags.py add` (ver Ingest ④). Mudar o assunto, ou tirar,
+renomear e juntar tags de um wiki que já está `pronto`, é decisão da pessoa: proponha a mudança e só
+aplique com o sim dela, nas páginas e no `SCHEMA.md`, registrando `update` no `log.md`.
 
 Se a pessoa pedir para ligar o wiki às instruções do Claude depois ("liga o wiki às minhas instruções"),
 rode `wiki_ligar.py`, mostre o que ele diz, peça o sim e só então rode `wiki_ligar.py --apply`.
@@ -215,7 +217,11 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
    - **Links:** toda página nova ou alterada aponta para pelo menos 2 outras com `[[nome-do-arquivo]]`,
      e as páginas antigas apontam de volta quando fizer sentido. Use só nomes de arquivo que existem ou
      que você está criando nesta ingestão.
-   - **Tags:** só da taxonomia do SCHEMA. Tag nova entra primeiro no SCHEMA.
+   - **Tags:** de 1 a 3 por página, só da lista do SCHEMA (`wiki_tags.py list` mostra a lista e quantas
+     páginas usam cada uma). Se nenhuma da lista serve para um assunto que vai voltar, crie a tag com
+     `python3 "$S/wiki_tags.py" add "Grupo" tag`, de preferência num grupo que já existe. **Nunca edite a
+     lista à mão.** Se o script recusar porque a tag é parecida com uma da lista, use a da lista. Assunto
+     de passagem não ganha tag.
    - **summary:** toda página tem uma linha de `summary:` no frontmatter (vira a linha do índice).
    - **Proveniência:** em páginas que juntam 3 ou mais fontes, cite com as linhas de `raw_hash.py numbered`:
      `^[raw/articles/fonte.md:12-18]`. Regras da citação:
@@ -240,7 +246,8 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
    - Rode `wiki_lint.py` e corrija os erros que esta ingestão criou (link quebrado, citação solta, página
      fora do índice, frontmatter incompleto) antes de dizer que terminou.
    - `wiki_commit.py "ingest: <título da fonte>"` (salva no histórico; ver "Histórico").
-   - Liste ao usuário cada arquivo criado ou alterado.
+   - Liste ao usuário cada arquivo criado ou alterado e cada tag nova, com o grupo ("criei a tag `3d` no
+     grupo Criação"); se a pessoa não quiser a tag, tire-a da lista e das páginas e registre `update` no `log.md`.
 
 Uma fonte costuma mexer em 5 a 15 páginas. Isso é normal e desejado: é o efeito cumulativo.
 **Se for mexer em 10 ou mais páginas que já existiam, mostre o plano e espere o OK** (em sessão sem

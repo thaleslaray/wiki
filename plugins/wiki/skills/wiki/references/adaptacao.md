@@ -205,3 +205,16 @@ O Hermes também não cria `AGENTS.md` para o wiki:
   falar do wiki continua indo para o cérebro; a versão simples vale para quem não tem o cérebro.
   Só acrescenta no fim, confere e nunca edita a seção do cérebro.
 - O pedido de permissão vai na mesma pergunta das tags, e o SKILL.md proíbe editar o `CLAUDE.md` à mão.
+
+## 1.0.2: tag nova entra sozinha, por script (2026-12-17)
+
+- O SKILL.md tinha duas regras que brigavam: "tag nova entra primeiro no SCHEMA" (o modelo edita sozinho)
+  e "mudar as tags é decisão da pessoa". E o limite de 10 a 20 só era conferido na criação.
+- No comparativo: o Hermes original deixa o modelo acrescentar à mão (a lista nasceu com 33 tags, contra a
+  regra de 10 a 20); o Lipowczan usa tags livres (70 tags diferentes para 27 notas); o Build It For Me não
+  usa tags.
+- Agora `wiki_tags.py add "Grupo" tag` é o único jeito de criar tag nova: confere o formato, recusa tag
+  repetida ou parecida com uma da lista (`claudecode`, `agente`, `videos`, `copywritting`), nunca mexe no
+  grupo Meta e registra `update | Tag nova` no `log.md`. A tag nova aparece no resumo do ingest.
+- `wiki_tags.py list` mostra quantas páginas usam cada tag. A verificação pede para juntar tags quando a
+  lista passa de 30. Tirar, renomear ou juntar tags continua sendo decisão da pessoa.

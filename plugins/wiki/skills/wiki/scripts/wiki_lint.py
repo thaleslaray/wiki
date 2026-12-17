@@ -78,6 +78,11 @@ def main() -> int:
     taxonomy = W.parse_taxonomy(schema_text)
     if schema_text and taxonomy is None:
         add("warn", "schema", "SCHEMA.md", "não achei a lista de tags no SCHEMA.md (seção '## Tag Taxonomy'); as tags não foram conferidas")
+    if taxonomy and W.is_configured(schema_text):
+        n_tags = len(taxonomy - set(W.META_GROUP[1]))
+        if n_tags > W.TAGS_WARN:
+            add("review", "tags", "SCHEMA.md", f"a lista tem {n_tags} tags (mais de {W.TAGS_WARN}): vale juntar as parecidas "
+                "ou as pouco usadas", "rode wiki_tags.py list para ver quantas páginas usam cada uma")
     relations_schema = W.parse_relations_table(schema_text)
     for f in ("index.md", "log.md"):
         if not (root / f).exists():

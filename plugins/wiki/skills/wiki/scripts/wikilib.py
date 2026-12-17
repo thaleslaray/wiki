@@ -33,6 +33,7 @@ PENDING_DOMAIN = "(ainda não definido: o /wiki pergunta o assunto e as tags no 
 PENDING_TAGS = "- (tags ainda não definidas)"
 META_GROUP = ("Meta", ("comparison", "timeline", "controversy", "prediction"))
 TAGS_MIN, TAGS_MAX = 10, 20
+TAGS_WARN = 30  # the lint asks the owner to merge tags past this
 TAG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 

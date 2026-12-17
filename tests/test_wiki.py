@@ -711,5 +711,62 @@ class TestLinkToClaude(unittest.TestCase):
         self.assertIn("sem linha final\n\n\n## Wiki", self.md.read_text())
 
 
+
+class TestNewTags(unittest.TestCase):
+    """wiki_tags.py add: the only way a tag enters the list after creation."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = self.tmp.name
+        run("wiki_init.py", "--wiki", self.root, "--domain", "Estudos", "--tags", TAGS, "--today", TODAY, check=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def add(self, group, tag):
+        return run("wiki_tags.py", "add", group, tag, "--wiki", self.root, "--today", TODAY)
+
+    def schema(self):
+        return (Path(self.root) / "SCHEMA.md").read_text()
+
+    def test_80_add_to_existing_group(self):
+        r = self.add("Criação", "3d")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("- Criação: design, video, conteudo, 3d", self.schema())
+        self.assertIn("update | Tag nova: 3d (Criação)", (Path(self.root) / "log.md").read_text())
+
+    def test_81_new_group_goes_before_meta(self):
+        self.assertEqual(self.add("Viagens", "milhas").returncode, 0)
+        s = self.schema()
+        self.assertLess(s.index("- Viagens: milhas"), s.index("- Meta:"))
+        self.assertIn("milhas", W.parse_taxonomy(s))
+
+    def test_82_refusals_change_nothing(self):
+        before = (self.schema(), (Path(self.root) / "log.md").read_text())
+        cases = {("IA", "ia"): "já está", ("IA", "claudes"): "parecida com 'claude'",
+                 ("IA", "agente"): "parecida com 'agentes'", ("Criação", "videos"): "parecida com 'video'",
+                 ("Marketing", "copywritting"): "parecida com 'copywriting'", ("IA", "Seo"): "fora do formato",
+                 ("IA", "vídeo"): "fora do formato", ("Meta", "x"): "Meta é fixo"}
+        for (g, tag), why in cases.items():
+            r = self.add(g, tag)
+            self.assertEqual(r.returncode, 2, (g, tag))
+            self.assertIn(why, r.stderr)
+        self.assertEqual((self.schema(), (Path(self.root) / "log.md").read_text()), before)
+
+    def test_83_added_tag_passes_lint(self):
+        self.add("Criação", "3d")
+        alpha = Path(self.root) / "concepts" / "blender.md"
+        alpha.write_text("---\ntitle: Blender\ncreated: 2026-12-17\nupdated: 2026-12-17\ntype: concept\n"
+                         "tags: [3d]\nsources: []\nsummary: Blender.\n---\nTexto.\n")
+        d = json.loads(run("wiki_lint.py", "--wiki", self.root, "--json").stdout)
+        self.assertFalse([f for f in d["findings"] if f["check"] == "tags"], d["findings"])
+
+    def test_84_lint_asks_to_merge_past_30(self):
+        for n in range(21):
+            self.assertEqual(self.add("Extra", f"assunto-numero-{chr(97 + n)}{chr(97 + n)}x").returncode, 0)
+        d = json.loads(run("wiki_lint.py", "--wiki", self.root, "--json").stdout)
+        self.assertTrue(any(f["check"] == "tags" and "mais de 30" in f["message"] for f in d["findings"]))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

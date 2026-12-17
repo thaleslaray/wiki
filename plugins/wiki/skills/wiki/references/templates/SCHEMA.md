@@ -62,7 +62,7 @@ sha256: <hash do corpo, calculado pelo script>
 ## Tag Taxonomy
 
 <!-- 10 a 20 tags do domínio, em minúsculas, sem acento. Formato: "- Grupo: tag1, tag2".
-     Toda tag usada numa página precisa estar aqui. Para criar tag nova, adicione aqui primeiro. -->
+     Toda tag usada numa página precisa estar aqui. Tag nova entra só pelo scripts/wiki_tags.py add. -->
 
 {{TAGS}}
 
