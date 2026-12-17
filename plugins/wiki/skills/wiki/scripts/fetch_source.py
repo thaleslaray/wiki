@@ -6,6 +6,8 @@ usage: fetch_source.py URL [URL...] [--lista ARQUIVO|-] [--jobs 6] [--wiki PATH]
 With several URLs, or --lista with a pasted list (every link in it), downloads them in parallel
 and prints one summary: total, ok, falhas and one result per link, in the same order. One bad
 link never stops the others. Exit 5 when some failed.
+A link already captured (same source_url in raw/) is not downloaded again: the result points to
+the existing file with "ja_existia": true. --de-novo downloads it again.
 
 Picks the most faithful route for each kind of URL, in this order:
   0. A post on X, Instagram, TikTok or YouTube, when SCRAPECREATORS_API_KEY is set
@@ -502,9 +504,28 @@ def default_name(url: str, title: str = "") -> str:
 
 
 # ---------------------------------------------------------------- main
-def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool = False) -> tuple[int, dict]:
+def already_in(root: Path, url: str) -> Path | None:
+    """The raw source already captured from this URL (same source_url), if any."""
+    want = url.strip().rstrip("/")
+    for f in sorted((root / "raw").rglob("*")):
+        if f.suffix not in (".md", ".txt") or not f.is_file():
+            continue
+        head = f.read_text(encoding="utf-8", errors="replace")[:1000]
+        m = re.search(r"^source_url:\s*(\S+)\s*$", head, re.M)
+        if m and m.group(1).rstrip("/") == want:
+            return f
+    return None
+
+
+def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool = False,
+              again: bool = False) -> tuple[int, dict]:
     """Capture one URL. Returns (exit code, JSON summary); never prints."""
     url = url.strip()
+    if not again:
+        old = already_in(root, url)
+        if old:  # do not download (or pay for) the same link twice
+            return 0, {"ok": True, "method": "já estava no wiki", "path": str(old), "url": url,
+                       "ja_existia": True}
     method, text, title, pdf_bytes = None, None, "", None
 
     refused = secret_in_url(url) or host_problem(url)
@@ -632,6 +653,8 @@ def main() -> int:
     ap.add_argument("--wiki")
     ap.add_argument("--name")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--de-novo", action="store_true",
+                    help="download again even if the link is already in raw/ (to compare versions)")
     a = ap.parse_args()
     root = W.wiki_root(a.wiki)
     urls = list(a.urls)
@@ -642,7 +665,7 @@ def main() -> int:
         print(json.dumps({"ok": False, "error": "nenhum link para baixar"}, ensure_ascii=False))
         return 2
     if len(urls) == 1 and not a.lista:
-        code, summary = fetch_one(urls[0], root, a.name, a.dry_run)
+        code, summary = fetch_one(urls[0], root, a.name, a.dry_run, a.de_novo)
         print(json.dumps(summary, ensure_ascii=False, indent=2 if summary.get("ok") else None))
         return code
     if a.name:
@@ -652,7 +675,7 @@ def main() -> int:
 
     def one(u):
         try:
-            code, s = fetch_one(u, root, None, a.dry_run)
+            code, s = fetch_one(u, root, None, a.dry_run, a.de_novo)
         except Exception as e:  # one bad link never stops the batch
             code, s = 2, {"ok": False, "error": f"falha inesperada: {e}"}
         s.setdefault("url", u)

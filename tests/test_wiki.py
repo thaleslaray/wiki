@@ -933,5 +933,21 @@ class TestBatchFetch(unittest.TestCase):
         self.assertIn("--name vale só para um link", r.stdout)
 
 
+    def test_113_link_already_in_wiki_is_not_downloaded_again(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t) / "wiki"
+            run("wiki_init.py", "--wiki", str(root), "--today", TODAY, check=True)
+            src = Path(t) / "nota.md"
+            src.write_text("# Nota\n" + "conteúdo de teste com texto suficiente. " * 5)
+            url = f"file://{src}"
+            first = json.loads(run("fetch_source.py", url, "--wiki", str(root), check=True).stdout)
+            again = json.loads(run("fetch_source.py", url, "--wiki", str(root), check=True).stdout)
+            self.assertTrue(again.get("ja_existia"))
+            self.assertEqual(again["path"], first["path"])
+            self.assertEqual(len([f for f in (root / "raw" / "articles").iterdir() if f.name != ".gitkeep"]), 1)
+            forced = json.loads(run("fetch_source.py", url, "--wiki", str(root), "--de-novo", check=True).stdout)
+            self.assertNotEqual(forced["path"], first["path"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

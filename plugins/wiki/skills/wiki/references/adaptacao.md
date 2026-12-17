@@ -250,3 +250,9 @@ O Hermes também não cria `AGENTS.md` para o wiki:
 - Agora: lista de links = lote; `fetch_source.py --lista` baixa tudo em paralelo (6 por vez, com trava
   na hora de escolher o nome do arquivo); subagentes só leem; a sessão principal escreve numa passada;
   teto de 100 créditos sem perguntar; nunca descartar link sem a pessoa pedir.
+
+## 1.0.6: link repetido não é baixado de novo (2026-12-17)
+
+- A sessão do lote de 50 links foi interrompida depois de baixar 46 fontes e antes de escrever as páginas.
+  Pedir de novo baixaria tudo outra vez (o script nunca sobrescreve, então criaria `nome-2.md`) e gastaria
+  os créditos de novo. Agora o script procura o mesmo `source_url` em `raw/` antes de baixar.

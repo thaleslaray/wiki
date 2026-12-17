@@ -4,7 +4,7 @@
 
 **Um wiki de estudo que o Claude escreve e mantém para você: você manda as fontes, ele guarda o original, liga as páginas e responde dizendo de onde veio cada coisa.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.5-blue)](CHANGELOG.md)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.6-blue)](CHANGELOG.md)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](#instalação-manual)
 [![Python](https://img.shields.io/badge/python-3-3776ab)](https://www.python.org)
 [![Sistemas](https://img.shields.io/badge/testado%20no-macOS-lightgrey)](#compatibilidade)
@@ -87,7 +87,7 @@ o que eu salvei sobre agentes?
 verifica o wiki
 ```
 
-Uma lista de links é processada inteira: cada link vira uma fonte, baixada em paralelo, e no fim ele diz quais entraram e quais falharam.
+Uma lista de links é processada inteira: cada link vira uma fonte, baixada em paralelo, e no fim ele diz quais entraram e quais falharam. Link que já está no wiki não é baixado de novo.
 
 Na primeira vez, ele cria a pasta `~/workspace/wiki`, propõe o assunto do wiki e as tags e pergunta se pode gravar e ligar o wiki às suas instruções do Claude. Também dá para chamar direto com `/wiki`.
 
@@ -101,7 +101,7 @@ abre o wiki no Obsidian
 
 | Teste | O que prova |
 |---|---|
-| 99 testes automáticos (`bash tests/run_tests.sh`) | Mesmas respostas criam o mesmo wiki, byte a byte, já com a configuração do Obsidian; tags fora da regra são recusadas; posts de redes sociais viram texto com autor, data e transcrição (com a API simulada); a verificação acusa link quebrado, citação solta, pasta faltando e ação errada no registro; a captura de fontes recusa endereço com senha ou chave e endereço interno; a ligação ao `CLAUDE.md` só acrescenta e nunca duplica |
+| 100 testes automáticos (`bash tests/run_tests.sh`) | Mesmas respostas criam o mesmo wiki, byte a byte, já com a configuração do Obsidian; tags fora da regra são recusadas; posts de redes sociais viram texto com autor, data e transcrição (com a API simulada); a verificação acusa link quebrado, citação solta, pasta faltando e ação errada no registro; a captura de fontes recusa endereço com senha ou chave e endereço interno; a ligação ao `CLAUDE.md` só acrescenta e nunca duplica |
 | Os mesmos testes a cada versão | O workflow de release roda os testes e confere se a versão da marca bate com a do plugin antes de publicar |
 | Instalação real do zero (17/12/2026) | Plugin instalado deste repositório, wiki criado numa conversa nova e conferido arquivo por arquivo contra um wiki recriado com as mesmas respostas |
 

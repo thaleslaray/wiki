@@ -180,7 +180,9 @@ No `log.md`, use só as ações da lista: create, ingest, update, query, lint, m
 Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
 
 ① **Capture a fonte bruta, inteira e literal** em `raw/`:
-   - **Reingestão primeiro:** se a URL já pode estar no wiki, rode `raw_hash.py check "$W/raw" --url URL`.
+   - **Reingestão primeiro:** o `fetch_source.py` não baixa de novo um link que já está em `raw/` (devolve
+     `"ja_existia": true`). Para saber se a fonte mudou, baixe com `--de-novo` e compare com
+     `raw_hash.py check "$W/raw" --url URL`.
      `new`: siga. `unchanged`: baixe de novo para `/tmp` e compare; se for igual, não processe nada e
      registre no log. `changed`: capture a versão nova num arquivo novo (raw é imutável), reingira e diga
      ao usuário o que mudou.
@@ -340,6 +342,9 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    wiki) e rode `python3 "$S/fetch_source.py" --lista /caminho/da/lista.txt` (ou passe os links como
    argumentos). Ele tira todos os links, sem repetir, baixa em paralelo e devolve `total`, `ok`, `falhas`
    e um resultado por link. Um link que falha não para os outros.
+   Link que já estava no wiki (mesmo `source_url` em `raw/`) não é baixado de novo: volta com
+   `"ja_existia": true` e o caminho do arquivo. Se essa fonte ainda não tem página (a verificação lista como
+   "fonte sem uso"), processe-a como as outras.
 2. **Créditos do ScrapeCreators:** cada post de rede social custa de 1 a 2. Siga sem perguntar até 100
    créditos estimados no lote (até 50 posts). Acima disso, diga a estimativa em uma linha e pergunte uma
    vez. Se a pessoa já disse que o custo não importa, não pergunte.

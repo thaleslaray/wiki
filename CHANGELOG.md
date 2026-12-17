@@ -2,6 +2,9 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.0.6 (17/12/2026)
+- **Sem fonte repetida:** um link que já está em `raw/` (mesmo `source_url`) não é baixado de novo nem gasta crédito; o resultado aponta para o arquivo que já existe. `--de-novo` baixa outra vez, para comparar versões.
+
 ## 1.0.5 (17/12/2026)
 - **Lista de links é lote:** "guarda isso no wiki" com vários links processa cada link como fonte, em vez de guardar a lista. `fetch_source.py` aceita vários links ou `--lista` (um arquivo ou o texto colado), baixa em paralelo, ignora repetidos e devolve um resultado por link; um link que falha não para os outros.
 - **Escrita numa passada só:** subagentes só leem as fontes; páginas, índice, registro e histórico ficam com a sessão principal.
