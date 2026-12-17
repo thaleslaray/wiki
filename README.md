@@ -1,58 +1,139 @@
+<div align="center">
+
 # wiki
 
-Um wiki de estudo que o Claude escreve e mantém para você, no padrão
-[LLM Wiki de Andrej Karpathy](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f).
+**Um wiki de estudo que o Claude escreve e mantém para você: você manda as fontes, ele guarda o original, liga as páginas e responde dizendo de onde veio cada coisa.**
 
-Você manda as fontes (links, PDFs, transcrições de aula, posts). O Claude guarda o original, escreve
-páginas sobre cada ferramenta, pessoa e conceito, liga as páginas entre si e anota quando duas fontes
-discordam. Depois você pergunta "o que eu salvei sobre X?" e ele responde a partir do que você leu, citando
-de onde veio cada coisa.
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.0.2-blue)](CHANGELOG.md)
+[![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](#instalação-manual)
+[![Python](https://img.shields.io/badge/python-3-3776ab)](https://www.python.org)
+[![Sistemas](https://img.shields.io/badge/testado%20no-macOS-lightgrey)](#compatibilidade)
+[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)](LICENSE)
 
-Tudo fica em arquivos markdown na pasta `~/workspace/wiki`, no seu computador. Abre no Obsidian. Nada é
-enviado para fora: o histórico de mudanças fica num git local.
+<img src="docs/fluxo.svg" alt="Você manda um link, PDF ou aula; o /wiki guarda o original e escreve as páginas; tudo fica em ~/workspace/wiki; você pergunta e a resposta vem com a fonte e a linha" width="760">
 
-## Instalar
+</div>
+
+<details>
+<summary>Sumário</summary>
+
+- [Por que usar](#por-que-usar)
+- [Aviso de risco](#aviso-de-risco)
+- [Instalar com um prompt](#instalar-com-um-prompt)
+- [Uso](#uso)
+- [Como é testado](#como-é-testado)
+- [Compatibilidade](#compatibilidade)
+- [Instalação manual](#instalação-manual)
+- [Estrutura do repositório](#estrutura-do-repositório)
+- [Limites conhecidos](#limites-conhecidos)
+- [Contribuindo](#contribuindo)
+
+</details>
+
+## Por que usar
+
+O que você lê vira conhecimento que fica. Em vez de favoritos e anotações soltas, cada artigo, PDF ou aula que você manda entra num wiki em markdown no seu computador. O Claude escreve uma página para cada ferramenta, pessoa e conceito, liga as páginas entre si e anota quando duas fontes discordam. Quando você pergunta "o que eu salvei sobre X?", ele responde a partir do que você leu, e não do que ele acha. É o padrão [LLM Wiki de Andrej Karpathy](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f), pronto para o Claude Code.
+
+- **A estrutura sai sempre igual.** Pastas, regras e tags são criadas por scripts a partir de modelos fixos, não pelo modelo de IA. Mesmas respostas, mesmo wiki, arquivo por arquivo.
+- **Cada afirmação aponta para a linha da fonte.** O original fica guardado sem alteração, e as páginas citam as linhas de onde tiraram cada fato, para você conferir.
+- **Tudo fica com você.** Os arquivos ficam em `~/workspace/wiki`, abrem no Obsidian e têm histórico num git local. Nada é enviado para repositório nenhum.
+
+## Aviso de risco
+
+> [!WARNING]
+> As páginas são escritas por um modelo de IA e podem ter erro. Antes de uma decisão que custa dinheiro, abra a fonte guardada e confira a linha citada. Para baixar uma página da web, o wiki pode usar serviços de fora (context.dev, Firecrawl ou o Exa gratuito): o endereço da página passa por eles. No primeiro uso, com a sua permissão, ele acrescenta uma seção no fim do seu `~/.claude/CLAUDE.md`.
+
+## Instalar com um prompt
+
+Abra o **Claude Desktop** na aba **Code** (ou o Claude Code no terminal), cole o texto abaixo e envie:
+
+```text
+Instale o plugin wiki seguindo o guia
+https://raw.githubusercontent.com/thaleslaray/wiki/main/INSTALL.md
+Leia o guia inteiro antes de rodar qualquer comando e me diga o que vai fazer.
+```
+
+> [!NOTE]
+> Precisa do Claude Code ou do Claude Desktop (aba Code), com Python 3 e git. No Mac, se faltar algum dos dois, o próprio sistema oferece instalar. Enquanto o repositório for privado, a sua conta do GitHub precisa ter acesso a ele. Prefere fazer à mão? Veja [Instalação manual](#instalação-manual).
+
+## Uso
+
+Depois de instalar, abra uma conversa **nova** e peça em linguagem normal:
+
+```text
+cria minha wiki
+```
+
+```text
+guarda isso no wiki: https://example.com/artigo
+```
+
+```text
+o que eu salvei sobre agentes?
+```
+
+```text
+verifica o wiki
+```
+
+Na primeira vez, ele cria a pasta `~/workspace/wiki`, propõe o assunto do wiki e as tags e pergunta se pode gravar e ligar o wiki às suas instruções do Claude. Também dá para chamar direto com `/wiki`.
+
+## Como é testado
+
+| Teste | O que prova |
+|---|---|
+| 86 testes automáticos (`bash tests/run_tests.sh`) | Mesmas respostas criam o mesmo wiki, byte a byte; tags fora da regra são recusadas; a verificação acusa link quebrado, citação solta, pasta faltando e ação errada no registro; a captura de fontes recusa endereço com senha ou chave e endereço interno; a ligação ao `CLAUDE.md` só acrescenta e nunca duplica |
+| Os mesmos testes a cada versão | O workflow de release roda os testes e confere se a versão da marca bate com a do plugin antes de publicar |
+| Instalação real do zero (17/12/2026) | Plugin instalado deste repositório, wiki criado numa conversa nova e conferido arquivo por arquivo contra um wiki recriado com as mesmas respostas |
+
+Os testes ficam em [`tests/`](tests/).
+
+## Compatibilidade
+
+Claude Code e Claude Desktop (aba Code), no macOS. Linux e Windows ainda não foram testados.
+
+## Instalação manual
 
 Numa conversa do Claude Code, digite:
 
-```
+```text
 /plugin marketplace add thaleslaray/wiki
 /plugin install wiki@thaleslaray-wiki
 ```
 
-Depois abra uma conversa **nova** e digite `/wiki`. Na primeira vez ele:
+Abra uma conversa nova: a skill aparece como `/wiki` (ou `/wiki:wiki`). Para receber as atualizações sozinho, ligue em `/plugin` > **Marketplaces** > `thaleslaray-wiki` > **auto-update**. Para atualizar na hora: `/plugin` > **Installed** > `wiki` > **Update now**. Atualizar o plugin nunca mexe no seu wiki.
 
-1. cria a pasta `~/workspace/wiki`, sempre com a mesma estrutura;
-2. pergunta o assunto do seu wiki e propõe as tags;
-3. pede permissão para avisar as instruções do Claude de que o wiki existe, para ele consultar o wiki em
-   qualquer pasta.
+## Estrutura do repositório
 
-A partir daí é só usar: "guarda isso no wiki: <link>", "o que eu tenho sobre X?", "verifica o wiki".
+```text
+.claude-plugin/marketplace.json     o catálogo que o /plugin lê
+plugins/wiki/                       o plugin
+  .claude-plugin/plugin.json        nome e versão
+  skills/wiki/SKILL.md              instruções que o Claude segue
+  skills/wiki/scripts/              scripts que criam o wiki, guardam fontes e verificam
+  skills/wiki/references/templates/ os modelos fixos de onde sai todo wiki novo
+  skills/wiki/references/           leitura sob demanda (adaptação, Obsidian, grafo)
+tests/                              os testes automáticos
+docs/fluxo.svg                      o diagrama do topo
+INSTALL.md                          guia que o agente segue no "Instalar com um prompt"
+```
 
-## Receber as atualizações
+## Limites conhecidos
 
-Plugins de fora da loja oficial não se atualizam sozinhos. Para ligar a atualização automática:
-`/plugin` → aba **Marketplaces** → `thaleslaray-wiki` → ligar **auto-update**.
+- Testado só no macOS.
+- A atualização automática vem desligada: é preciso ligar uma vez em `/plugin`, ou atualizar à mão.
+- PDF escaneado (só imagem) não é lido: precisa de OCR antes.
+- Página que pede login não é capturada.
+- O assunto e as tags do primeiro uso são uma proposta do modelo. Os scripts conferem as regras, mas a escolha é sua.
+- A nota da verificação mede a organização, não se o conteúdo está certo.
+- Sem busca semântica: em wikis grandes, a busca é pelo índice e por texto.
 
-Para atualizar na hora: `/plugin` → aba **Installed** → `wiki` → **Update now**.
+## Contribuindo
 
-Atualizar o plugin nunca mexe no seu wiki: só troca as instruções e os scripts.
+Veja [CONTRIBUTING.md](CONTRIBUTING.md). Mudanças estão em [CHANGELOG.md](CHANGELOG.md). Para avisar de uma falha de segurança, veja [SECURITY.md](SECURITY.md).
 
-## Precisa ter
+Adaptado da skill `llm-wiki` do [Hermes Agent](https://github.com/NousResearch/hermes-agent) (MIT). O que mudou para o Claude Code está em [`adaptacao.md`](plugins/wiki/skills/wiki/references/adaptacao.md).
 
-- Claude Code.
-- Python 3 e git. No Mac, se faltar, o próprio sistema oferece instalar quando o comando roda
-  (ou rode `xcode-select --install` no Terminal).
+## Licença
 
-## O que tem aqui
-
-- `plugins/wiki/skills/wiki/SKILL.md`: as instruções que o Claude segue.
-- `plugins/wiki/skills/wiki/scripts/`: os scripts que criam o wiki, guardam as fontes, montam o índice e
-  verificam a organização. Só usam a biblioteca padrão do Python.
-- `plugins/wiki/skills/wiki/references/templates/`: os modelos fixos de onde sai todo wiki novo.
-- `tests/`: a bateria de testes (`bash tests/run_tests.sh`).
-
-## Origem
-
-Adaptado da skill `llm-wiki` do [Hermes Agent](https://github.com/NousResearch/hermes-agent) (MIT), com
-o que mudou para o Claude Code descrito em `plugins/wiki/skills/wiki/references/adaptacao.md`.
+[MIT](LICENSE), Thales Laray.
