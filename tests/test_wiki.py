@@ -2410,5 +2410,47 @@ class TestAfirmacaoSuperada(unittest.TestCase):
             self.assertIn("[!superada]", f.read_text(), f)
 
 
+class TestEscopoDaLeitura(unittest.TestCase):
+    """Nunca dizer que leu tudo quando leu só uma parte: o resumo lista o que ficou sem ler."""
+
+    def setUp(self):
+        self.w = Wiki()
+        self.f = self.w.root / "raw/articles/longa.md"
+        self.w.write("raw/articles/longa.md", "".join(f"linha {i} da fonte\n" for i in range(1, 11)))
+        run("raw_hash.py", "stamp", str(self.f), "--url", "https://x.test/longa", "--date", "2026-12-01", check=True)
+        self.inicio = self.f.read_text().splitlines().index("linha 1 da fonte") + 1  # depois do cabeçalho
+
+    def ler(self, a, b):
+        run("raw_hash.py", "numbered", str(self.f), "--from", str(a), "--to", str(b), check=True)
+
+    def escopo(self):
+        return run("raw_hash.py", "escopo", str(self.f), check=True).stdout
+
+    def test_tomtom_20_lista_o_trecho_que_ficou_sem_ler(self):
+        i = self.inicio
+        self.ler(1, i + 3)  # o cabeçalho e as linhas 1 a 4 da fonte
+        out = self.escopo()
+        self.assertIn("raw/articles/longa.md", out)
+        self.assertIn("4 de 10 linhas", out)
+        self.assertIn(f"sem ler: {i + 4}-{i + 9}", out)
+
+    def test_tomtom_21_leitura_em_pedacos_ate_o_fim_conta_como_inteira(self):
+        i = self.inicio
+        self.ler(i, i + 4)
+        self.ler(i + 5, i + 9)
+        out = self.escopo()
+        self.assertIn("lida inteira", out)
+        self.assertNotIn("sem ler", out)
+
+    def test_tomtom_22_fonte_nunca_aberta_fica_toda_sem_ler(self):
+        i = self.inicio
+        self.assertIn(f"sem ler: {i}-{i + 9}", self.escopo())
+
+    def test_tomtom_23_skill_manda_dizer_o_que_ficou_sem_ler(self):
+        text = (SKILL / "SKILL.md").read_text()
+        self.assertIn("raw_hash.py escopo", text)
+        self.assertIn("Sem ler:", text)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

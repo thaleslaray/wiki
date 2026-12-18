@@ -72,6 +72,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `raw_hash.py check DIR --url URL` | antes de reingerir: diz `new`, `unchanged` ou `changed` |
 | `raw_diff.py DIR --url URL` (ou `ANTES DEPOIS`) | compara a captura nova de uma fonte com a anterior, em blocos: o que entrou, saiu, mudou e mudou de lugar, com as linhas |
 | `raw_hash.py numbered ARQ [--from N --to M]` | mostra a fonte com o número de cada linha, para citar com `[^n]: raw/...:N-M` |
+| `raw_hash.py escopo ARQ...` | diz quanto de cada fonte o `numbered` mostrou e as linhas que ficaram sem ler |
 | `wiki_citations.py PAGINA... \| --sample 10` | põe cada afirmação citada ao lado das linhas que ela cita, para conferir |
 | `wiki_interesses.py` | domínio, o que entrou por último, tags e páginas recentes: a base do "Para você" |
 | `wiki_revisao.py [--semana]` | monta a revisão da manhã (testes em aberto, até 10 fontes novas, as que voltam, temas que cresceram) e grava os números em `.wiki/`; com `--semana`, o placar dos últimos 7 dias |
@@ -383,6 +384,11 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      acrescente às páginas o que importa, com citação. Se o resto de fato não interessa (instalação,
      licença, código), ponha a fonte em `fontes_por_cima: [raw/...]` no cabeçalho da página que a usa e
      diga o porquê no `log.md`. Toda fonte que está em `sources:` precisa de pelo menos uma frase que a cite.
+   - **Diga o escopo exato:** `raw_hash.py escopo <as fontes desta ingestão>` mostra as linhas que o `numbered`
+     não mostrou. Nunca diga que leu tudo quando leu só uma parte. No relatório ao usuário e na entrada do
+     `log.md`, ponha uma linha `Sem ler:` com cada trecho que ficou sem ler (e o que não foi aberto: links de
+     uma lista, pastas de um repositório), ou `Sem ler: nada`; na página de estudo, isso vai em
+     `## O que ficou de fora`, com o porquê.
    - Rode `wiki_lint.py` e corrija os erros que esta ingestão criou (link quebrado, citação solta, página
      fora do índice, frontmatter incompleto) antes de dizer que terminou.
    - `wiki_commit.py "ingest: <título da fonte>"` (salva no histórico; ver "Histórico").
