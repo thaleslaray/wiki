@@ -2308,6 +2308,150 @@ class TestDocsEspelho(unittest.TestCase):
         self.assertEqual(self.got, [self.URL])
 
 
+class TestDiffEntreCapturas(unittest.TestCase):
+    """Reingestão: a captura nova de uma fonte que mudou é comparada com a anterior, em blocos."""
+
+    ANTES = ("# Ferramenta X\n\nInstale com pip install x.\n\n## Limites\n\nO plano grátis tem 10 GB.\n\n"
+             "## Uso\n\nRode x init na pasta.\n\n## Licença\n\nMIT.\n")
+    DEPOIS = ("# Ferramenta X\n\nInstale com pip install x.\n\n## Licença\n\nMIT.\n\n## Limites\n\n"
+              "O plano grátis tem 5 GB.\n\n## Novidades\n\nAgora tem modo offline.\n")
+
+    def setUp(self):
+        self.w = Wiki()
+        self.w.write("raw/articles/x-readme.md", self.ANTES)
+        self.w.write("raw/articles/x-readme-2.md", self.DEPOIS)
+        for n, d in (("x-readme.md", "2026-12-01"), ("x-readme-2.md", "2026-12-17")):
+            run("raw_hash.py", "stamp", str(self.w.root / "raw/articles" / n), "--url", "https://x.test/readme",
+                "--date", d, check=True)
+
+    def diff(self, *args):
+        r = run("raw_diff.py", *args, check=True)
+        return r.stdout
+
+    def test_tomtom_01_mostra_o_que_entrou_saiu_e_mudou(self):
+        a, b = self.w.root / "raw/articles/x-readme.md", self.w.root / "raw/articles/x-readme-2.md"
+        out = json.loads(self.diff(str(a), str(b), "--json"))
+        tipos = sorted(x["tipo"] for x in out["blocos"])
+        self.assertEqual(tipos, ["entrou", "mudou", "mudou-de-lugar", "saiu"], out)
+        mudou = next(x for x in out["blocos"] if x["tipo"] == "mudou")
+        self.assertIn("10 GB", mudou["antes"]["texto"])
+        self.assertIn("5 GB", mudou["depois"]["texto"])
+        entrou = next(x for x in out["blocos"] if x["tipo"] == "entrou")
+        self.assertIn("modo offline", entrou["depois"]["texto"])
+        saiu = next(x for x in out["blocos"] if x["tipo"] == "saiu")
+        self.assertIn("x init", saiu["antes"]["texto"])
+
+    def test_tomtom_02_linhas_batem_com_o_arquivo_para_citar(self):
+        b = self.w.root / "raw/articles/x-readme-2.md"
+        out = json.loads(self.diff(str(self.w.root / "raw/articles/x-readme.md"), str(b), "--json"))
+        entrou = next(x for x in out["blocos"] if x["tipo"] == "entrou")
+        linhas = b.read_text().splitlines()
+        ini, fim = entrou["depois"]["linhas"]
+        self.assertIn("modo offline", "\n".join(linhas[ini - 1:fim]))
+
+    def test_tomtom_03_acha_as_duas_capturas_pela_url(self):
+        out = self.diff(str(self.w.root / "raw"), "--url", "https://x.test/readme")
+        self.assertIn("raw/articles/x-readme.md", out)
+        self.assertIn("raw/articles/x-readme-2.md", out)
+        self.assertIn("mudou", out)
+        self.assertIn("+ O plano grátis tem 5 GB.", out)
+        self.assertIn("- O plano grátis tem 10 GB.", out)
+
+    def test_tomtom_04_captura_igual_diz_que_nada_mudou(self):
+        self.w.write("raw/articles/x-readme-3.md", self.DEPOIS)
+        out = self.diff(str(self.w.root / "raw/articles/x-readme-2.md"), str(self.w.root / "raw/articles/x-readme-3.md"))
+        self.assertIn("nenhuma mudança no texto", out)
+
+    def test_tomtom_05_skill_manda_classificar_cada_bloco(self):
+        text = (SKILL / "SKILL.md").read_text()
+        self.assertIn("raw_diff.py", text)
+        for classe in ("**novo**", "**aprofunda**", "**reorganiza**", "**supera**", "**não muda**"):
+            self.assertIn(classe, text)
+
+
+class TestAfirmacaoSuperada(unittest.TestCase):
+    """A afirmação superada fica na página, marcada, com a data, a substituta e a fonte."""
+
+    BOA = ("Texto da página sobre Alpha, que liga [[beta]] e [[gamma]].\n\n"
+           "> [!superada] 2026-12-17\n"
+           "> Antes: o plano grátis da ferramenta tem 10 GB.[^1]\n"
+           "> Agora: o plano grátis da ferramenta tem 5 GB.[^2]\n\n"
+           "[^1]: raw/articles/src.md:1\n[^2]: raw/articles/src.md:2\n")
+
+    def superadas(self, body):
+        w = Wiki()
+        w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], body)
+        return [f for f in w.checks() if f[0] == "superada"]
+
+    def test_tomtom_10_formato_completo_passa(self):
+        self.assertEqual(self.superadas(self.BOA), [])
+
+    def test_tomtom_11_sem_a_substituta_o_lint_acusa(self):
+        body = self.BOA.replace("> Agora: o plano grátis da ferramenta tem 5 GB.[^2]\n", "")
+        achados = self.superadas(body)
+        self.assertEqual(len(achados), 1, achados)
+        self.assertEqual(achados[0][1], "error")
+        self.assertIn("sem a substituta", achados[0][3])
+
+    def test_tomtom_12_substituta_sem_fonte_o_lint_acusa(self):
+        body = self.BOA.replace("5 GB.[^2]", "5 GB.")
+        achados = self.superadas(body)
+        self.assertEqual(len(achados), 1, achados)
+        self.assertIn("fonte", achados[0][3])
+
+    def test_tomtom_13_sem_data_ou_sem_a_antiga_o_lint_acusa(self):
+        sem_data = self.superadas(self.BOA.replace("[!superada] 2026-12-17", "[!superada]"))
+        self.assertTrue(any("data" in f[3] for f in sem_data), sem_data)
+        sem_antes = self.superadas(self.BOA.replace("> Antes: o plano grátis da ferramenta tem 10 GB.[^1]\n", ""))
+        self.assertTrue(any("antiga" in f[3] for f in sem_antes), sem_antes)
+
+    def test_tomtom_14_schema_e_skill_explicam_o_formato(self):
+        for f in (SKILL / "references" / "templates" / "SCHEMA.md", SKILL / "SKILL.md"):
+            self.assertIn("[!superada]", f.read_text(), f)
+
+
+class TestEscopoDaLeitura(unittest.TestCase):
+    """Nunca dizer que leu tudo quando leu só uma parte: o resumo lista o que ficou sem ler."""
+
+    def setUp(self):
+        self.w = Wiki()
+        self.f = self.w.root / "raw/articles/longa.md"
+        self.w.write("raw/articles/longa.md", "".join(f"linha {i} da fonte\n" for i in range(1, 11)))
+        run("raw_hash.py", "stamp", str(self.f), "--url", "https://x.test/longa", "--date", "2026-12-01", check=True)
+        self.inicio = self.f.read_text().splitlines().index("linha 1 da fonte") + 1  # depois do cabeçalho
+
+    def ler(self, a, b):
+        run("raw_hash.py", "numbered", str(self.f), "--from", str(a), "--to", str(b), check=True)
+
+    def escopo(self):
+        return run("raw_hash.py", "escopo", str(self.f), check=True).stdout
+
+    def test_tomtom_20_lista_o_trecho_que_ficou_sem_ler(self):
+        i = self.inicio
+        self.ler(1, i + 3)  # o cabeçalho e as linhas 1 a 4 da fonte
+        out = self.escopo()
+        self.assertIn("raw/articles/longa.md", out)
+        self.assertIn("4 de 10 linhas", out)
+        self.assertIn(f"sem ler: {i + 4}-{i + 9}", out)
+
+    def test_tomtom_21_leitura_em_pedacos_ate_o_fim_conta_como_inteira(self):
+        i = self.inicio
+        self.ler(i, i + 4)
+        self.ler(i + 5, i + 9)
+        out = self.escopo()
+        self.assertIn("lida inteira", out)
+        self.assertNotIn("sem ler", out)
+
+    def test_tomtom_22_fonte_nunca_aberta_fica_toda_sem_ler(self):
+        i = self.inicio
+        self.assertIn(f"sem ler: {i}-{i + 9}", self.escopo())
+
+    def test_tomtom_23_skill_manda_dizer_o_que_ficou_sem_ler(self):
+        text = (SKILL / "SKILL.md").read_text()
+        self.assertIn("raw_hash.py escopo", text)
+        self.assertIn("Sem ler:", text)
+
+
 class TestRaso(unittest.TestCase):
     """Frente raso: regras que empurravam as páginas para o raso."""
 
