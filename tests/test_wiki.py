@@ -1234,6 +1234,83 @@ class TestFrontmatterWriter(unittest.TestCase):
         self.assertEqual(W.parse_frontmatter(n)[0]["teste"], {"o_que": "novo: sim", "como_saber": "ver"})
 
 
+class TestNaoLeitura(unittest.TestCase):
+    """Tarefa 02: leitor que devolve 200 com página de erro, login ou só o menu não vira fonte."""
+
+    ARTIGO = ("O texto fala de servidores e de como o erro 404 Not Found aparece quando a rota some. "
+              "Também cita o 403 Forbidden e quem precisa fazer sign in antes de ler. ") * 40
+
+    def test_200_error_pages_refused(self):
+        for text in ["# 404\n\nPage not found. The page you are looking for does not exist.\n[Home](/)",
+                     "404 Not Found\n\nnginx",
+                     "# 403 Forbidden\n\nYou don't have permission to access this resource.",
+                     "Access denied\n\nYou do not have access to this page. Reference #18.2f",
+                     "Just a moment...\n\nEnable JavaScript and cookies to continue",
+                     "Verify you are human by completing the action below.\n\nexample.com needs to review"]:
+            motivo = F.nao_leitura(text)
+            self.assertIsNotNone(motivo, text)
+            self.assertIn("erro", motivo, text)
+
+    def test_201_long_article_mentioning_errors_passes(self):
+        self.assertIsNone(F.nao_leitura(self.ARTIGO))
+        self.assertIsNone(F.nao_leitura("Lançamento com 404.3k views e 1.1k likes. " * 60))
+
+    def test_202_login_page_refused(self):
+        motivo = F.nao_leitura("Sign in\nCreate account\nContinue with Google")
+        self.assertIn("login", motivo)
+
+    def test_203_menu_or_empty_shell_refused(self):
+        menu = "\n".join(f"- [Item {i}](https://ex.com/{i})" for i in range(40)) + "\n\n© 2026 Ex"
+        casca = "# Paste the post. Get the file.\n\nUnlocks after the two steps above.\n\n[Continue](/next)"
+        for text in (menu, casca):
+            motivo = F.nao_leitura(text)
+            self.assertIsNotNone(motivo, text)
+            self.assertIn("menu", motivo)
+
+    def test_204_short_real_text_passes(self):
+        nota = ("Uma nota curta, mas de verdade: o autor explica em três frases por que trocou de editor. "
+                "Diz que o antigo travava com arquivos grandes e que o novo abre tudo na hora. "
+                "Termina recomendando testar antes de migrar o projeto inteiro.")
+        self.assertIsNone(F.nao_leitura(nota))
+        self.assertIsNone(F.nao_leitura(self.ARTIGO + "\n" + "\n".join(f"- [L{i}](/{i})" for i in range(30))))
+
+    def _fetch_with_reader(self, reader_text):
+        """fetch_one in this process: the page is HTML, the web reader answers with reader_text. No network."""
+        names = ("http_get", "via_context_dev", "via_firecrawl", "via_exa_keyless", "via_scrapecreators")
+        saved = {n: getattr(F, n) for n in names}
+        html = b"<html><head><title>Guia</title></head><body><p>texto</p></body></html>"
+        F.http_get = lambda url: (html, "text/html; charset=utf-8", url)
+        F.via_scrapecreators = lambda url: None
+        F.via_context_dev = lambda url: None
+        F.via_firecrawl = lambda url: reader_text
+        F.via_exa_keyless = lambda url: self.fail("o Exa não deve ser chamado")
+        try:
+            with tempfile.TemporaryDirectory() as t:
+                root = Path(t)
+                (root / "raw" / "articles").mkdir(parents=True)
+                code, out = F.fetch_one("https://docs.example.com/guia", root)
+                return code, out, sorted(p.name for p in (root / "raw").rglob("*") if p.is_file())
+        finally:
+            for n, f in saved.items():
+                setattr(F, n, f)
+
+    def test_205_fetch_refuses_error_and_menu_from_reader(self):
+        menu = "\n".join(f"- [Seção {i}](https://docs.example.com/{i})" for i in range(30))
+        for text, palavra in (("# 404\n\nPage not found. The page you are looking for does not exist.\n\n[Voltar ao início](/)", "erro"), (menu, "menu")):
+            code, out, files = self._fetch_with_reader(text)
+            self.assertEqual(code, 3, out)
+            self.assertFalse(out["ok"])
+            self.assertIn(palavra, out["error"])
+            self.assertEqual(out["method"], "firecrawl")
+            self.assertEqual(files, [])
+
+    def test_206_fetch_keeps_long_article_from_reader(self):
+        code, out, files = self._fetch_with_reader(self.ARTIGO)
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out["ok"])
+        self.assertEqual(len(files), 1)
+
+
 class TestRevisao(unittest.TestCase):
     """Fila de decisão: revisão da manhã, decisões e placar."""
     HOJE = "2026-12-18"

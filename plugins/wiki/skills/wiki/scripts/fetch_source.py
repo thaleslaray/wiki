@@ -538,6 +538,49 @@ def looks_like_login_wall(text: str) -> bool:
     return sum(1 for f in fam if re.search(f, visible, re.I)) >= 2
 
 
+# Phrases that only an error, block or bot-check page says. They only count in a short text: a long
+# article that cites "404 Not Found" or a "404.3k" view counter is still a real reading.
+_ERRO_RE = re.compile(
+    r"^#{1,3}\s*(404|403|410|500)\b|\b(404|403|410)\s*[-:–]?\s*(not found|forbidden|gone)\b|"
+    r"\bpage (was )?not found\b|\bp[áa]gina n[ãa]o (encontrada|existe)\b|\b403 forbidden\b|"
+    r"\baccess (is )?denied\b|\bacesso negado\b|\bjust a moment\.\.\.|"
+    r"\benable javascript and cookies\b|\bverify you are human\b|\bchecking your browser\b|"
+    r"\battention required\b",
+    re.I | re.M)
+# Methods whose text came from a web reader or the HTML converter (not a file, a repo or an API).
+WEB_READERS = {"context-dev", "firecrawl", "exa (grátis)", "stdlib-html"}
+_CURTO = 2000  # visible characters; error and shell pages are short, articles are not
+
+
+def nao_leitura(text: str) -> str | None:
+    """Why the text a reader returned is not a reading of the page (error, login, menu), or None.
+
+    Readers answer 200 with the text of an error page, a login page or only the site menu. None of it
+    may be cited, so the caller refuses it with this reason."""
+    visible = re.sub(r"\s+", " ", text).strip()
+    if len(visible) < _CURTO and _ERRO_RE.search(text):
+        return "parece uma página de erro (não encontrada, bloqueada ou checagem de robô), não o conteúdo."
+    if looks_like_login_wall(text):
+        return "parece uma página de login, não o conteúdo."
+    if _palavras_de_prosa(text) < _PROSA_MINIMA:
+        return "parece só o menu do site ou uma página vazia (quase nada de texto corrido), não o conteúdo."
+    return None
+
+
+_PROSA_MINIMA = 30  # words of running text outside headings and links
+
+
+def _palavras_de_prosa(text: str) -> int:
+    """Words of running text: link markup, bare URLs, headings and image tags do not count."""
+    n = 0
+    for line in text.splitlines():
+        if re.match(r"\s*#", line):
+            continue
+        line = re.sub(r"!?\[[^\]]*\]\([^)]*\)|https?://\S+|\[IMAGE:[^\]]*\]", " ", line)
+        n += len(re.findall(r"[^\W\d_]{2,}", line))
+    return n
+
+
 class _Text(HTMLParser):
     SKIP = {"script", "style", "nav", "footer", "header", "aside", "form", "noscript", "svg"}
     BLOCK = {"p", "div", "section", "article", "br", "tr", "table", "blockquote"}
@@ -759,6 +802,9 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
                    "veio; nada foi guardado.", "method": method}
     if method not in ("scrapecreators", "git-clone") and looks_like_login_wall(text):
         return 3, {"ok": False, "error": "parece uma página de login, não o conteúdo." + hint, "method": method}
+    motivo = nao_leitura(text) if method in WEB_READERS else None
+    if motivo:
+        return 3, {"ok": False, "error": motivo + hint, "method": method}
 
     text = wrap_long_lines(strip_base64_images(text.replace("\r\n", "\n")))
     # sources that are not clean markdown must not be .md (Obsidian would parse their [[...]])
