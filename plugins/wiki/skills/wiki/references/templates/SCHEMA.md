@@ -156,6 +156,8 @@ Com 3 fontes ou mais, e o sim do dono, a página ganha a síntese completa, nest
 5. `## Lacunas`: o que o wiki ainda não sabe sobre o tema.
 6. `## Fontes`: a lista das fontes, com `[[nome]]` da página de estudo.
 
+A página com a síntese completa leva `sintese: completa` no cabeçalho (cor própria no grafo do Obsidian).
+
 O "Entendimento atual" só muda quando o efeito não é "não muda". Confiança do conceito: `high` só quando
 várias fontes concordam e pelo menos uma tem `confiabilidade: alta` na ficha (documentação, artigo, repositório);
 `low` com uma fonte só ou só redes sociais; contradição aberta acrescenta `contested: true`. Várias

@@ -531,6 +531,7 @@ Quando o dono disser "sintetiza o que eu tenho sobre X" ou aceitar a proposta da
    quais contam como a mesma origem, as contradições e as lacunas que achou.
 ③ Com o OK, escreva as seis seções da síntese (Concept Pages no SCHEMA; num wiki antigo, em
    `references/templates/SCHEMA.md`), com nota de rodapé em cada fato.
+   Grave `sintese: completa` no cabeçalho da página: é o que dá a ela uma cor própria no grafo do Obsidian.
    O que já estava na página não se perde: vai para "Por fonte" como o primeiro bloco de acréscimos, e a tabela ou
    a lista do que existe (ferramentas, opções, números) vai também, completa e com todos os dados, para o quadro
    atual do "Entendimento atual".

@@ -800,7 +800,8 @@ class TestObsidian(unittest.TestCase):
             self.assertEqual(json.loads((self.root / ".obsidian" / name).read_text()), self.tpl(name))
         g = self.tpl("graph.json")
         self.assertIn("-path:raw", g["search"])
-        self.assertEqual({c["query"] for c in g["colorGroups"]}, {"path:" + d for d in W.WIKI_DIRS})
+        self.assertEqual({c["query"] for c in g["colorGroups"]}, {"path:" + d for d in W.WIKI_DIRS} | {W.SINTESE_QUERY})
+        self.assertEqual(g["colorGroups"][0]["query"], W.SINTESE_QUERY)  # a síntese vem antes da cor da pasta
         self.assertEqual(self.tpl("app.json")["attachmentFolderPath"], "raw/assets")
         self.assertNotIn("falta", run("wiki_obsidian.py", "conferir", "--wiki", str(self.root), check=True).stdout)
 
@@ -820,6 +821,34 @@ class TestObsidian(unittest.TestCase):
         a = json.loads(app.read_text())
         self.assertEqual((a["attachmentFolderPath"], a["theme"], a["alwaysUpdateLinks"]), ("anexos", "mine", True))
         self.assertEqual(json.loads((self.root / ".obsidian" / "graph.json").read_text()), self.tpl("graph.json"))
+
+    def test_94_aplicar_adds_the_new_color_groups_in_front(self):
+        run("wiki_init.py", "--wiki", str(self.root), "--today", TODAY, check=True)
+        g = self.root / ".obsidian" / "graph.json"
+        d = json.loads(g.read_text())
+        meu = {"query": "tag:#minha", "color": {"a": 1, "rgb": 1}}
+        d["colorGroups"] = [c for c in d["colorGroups"] if c["query"] != W.SINTESE_QUERY] + [meu]
+        g.write_text(json.dumps(d))
+        out = run("wiki_obsidian.py", "conferir", "--wiki", str(self.root), check=True).stdout
+        self.assertIn(W.SINTESE_QUERY, out)
+        run("wiki_obsidian.py", "aplicar", "--wiki", str(self.root), check=True)
+        qs = [c["query"] for c in json.loads(g.read_text())["colorGroups"]]
+        self.assertEqual(qs[0], W.SINTESE_QUERY)
+        self.assertIn("tag:#minha", qs)
+        self.assertEqual(len(qs), len(set(qs)))
+
+    def test_95_lint_asks_for_the_synthesis_mark(self):
+        w = Wiki()
+        try:
+            corpo = "Liga [[beta]] e [[gamma]].\n" + "".join(f"## {x}\ntexto\n" for x in R.SECOES_SINTESE)
+            w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], corpo,
+                   sources="[raw/articles/src.md, raw/articles/src.md, raw/articles/src.md]")
+            self.assertTrue(w.has("sintese", "sintese: completa"))
+            w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], corpo, extra="sintese: completa\n",
+                   sources="[raw/articles/src.md, raw/articles/src.md, raw/articles/src.md]")
+            self.assertFalse(w.has("sintese", "sintese: completa"))
+        finally:
+            w.tmp.cleanup()
 
     def test_93_grafo_padrao_keeps_old_graph(self):
         run("wiki_init.py", "--wiki", str(self.root), "--today", TODAY, check=True)

@@ -2,6 +2,9 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.4.2 (18/12/2026)
+- **Síntese com cor própria no grafo:** a página com a síntese completa grava `sintese: completa` no cabeçalho, e o grafo do Obsidian a pinta de amarelo, na frente da cor da pasta. `wiki_obsidian.py aplicar` acrescenta a cor nova a um grafo que já existe, sem mexer nas outras; a verificação avisa a síntese sem a marca.
+
 ## 1.4.1 (18/12/2026)
 - **Seguir os links da fonte sempre, com teto:** aprofundar vale para toda fonte do pedido, também a que já estava em `raw/` ("não baixe de novo" fala só da própria fonte). Só um pedido que fala dos links proíbe segui-los. `wiki_destinos.py` lê os links de cada post, tira os que já estão no wiki e aplica o teto (5 por fonte, um post-lista abre todos, 30 por lote); de um destino grande, o agente lê README, documentação e skills até umas 1.500 linhas. "Sem ler" só com motivo. Na 1.4.0, uma rodada do benchmark não seguiu nenhum link e a outra custou US$ 17.
 

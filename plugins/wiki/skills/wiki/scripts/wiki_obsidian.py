@@ -54,13 +54,23 @@ def obsidian_running() -> bool:
         ["pgrep", "-x", "Obsidian"], capture_output=True).returncode == 0
 
 
+def missing_groups(have: dict, want: dict) -> list[str]:
+    """Colour groups of the template that the graph lacks, only when the graph still uses the template's
+    colours (an emptied or wholly replaced list was the owner's choice and stays as it is)."""
+    mine = [c.get("query") for c in have.get("colorGroups") or []]
+    theirs = [c["query"] for c in want.get("colorGroups") or []]
+    if not set(mine) & set(theirs):
+        return []
+    return [q for q in theirs if q not in mine]
+
+
 def cmd_conferir(root: Path) -> int:
     for name in W.OBSIDIAN_FILES:
         have, want = current(root, name), template(name)
         if have is None:
             print(f"{name}: falta")
             continue
-        missing = [k for k in want if k not in have]
+        missing = [k for k in want if k not in have] + [f"a cor {q}" for q in missing_groups(have, want)]
         print(f"{name}: " + ("completo" if not missing else "faltam " + ", ".join(missing)))
     return 0
 
@@ -81,6 +91,12 @@ def cmd_aplicar(root: Path, grafo_padrao: bool) -> int:
         added = [k for k in want if k not in have]
         if added:
             have.update({k: want[k] for k in added})
+        groups = missing_groups(have, want)
+        if groups:  # a colour the template gained later (the synthesis): in front, so it wins over the folder colour
+            new = [c for c in want["colorGroups"] if c["query"] in groups]
+            have["colorGroups"] = new + have["colorGroups"]
+            added += [f"a cor {q}" for q in groups]
+        if added:
             path.write_text(json.dumps(have, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             print(f"{name}: acrescentei {', '.join(added)}; o resto ficou como estava")
         else:

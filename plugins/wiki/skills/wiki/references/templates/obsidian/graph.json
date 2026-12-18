@@ -7,11 +7,48 @@
   "showOrphans": true,
   "collapse-color-groups": false,
   "colorGroups": [
-    {"query": "path:sources", "color": {"a": 1, "rgb": 15105570}},
-    {"query": "path:concepts", "color": {"a": 1, "rgb": 4886745}},
-    {"query": "path:entities", "color": {"a": 1, "rgb": 3055683}},
-    {"query": "path:comparisons", "color": {"a": 1, "rgb": 14911035}},
-    {"query": "path:queries", "color": {"a": 1, "rgb": 9000933}}
+    {
+      "query": "[sintese:completa]",
+      "color": {
+        "a": 1,
+        "rgb": 15844367
+      }
+    },
+    {
+      "query": "path:sources",
+      "color": {
+        "a": 1,
+        "rgb": 15105570
+      }
+    },
+    {
+      "query": "path:concepts",
+      "color": {
+        "a": 1,
+        "rgb": 4886745
+      }
+    },
+    {
+      "query": "path:entities",
+      "color": {
+        "a": 1,
+        "rgb": 3055683
+      }
+    },
+    {
+      "query": "path:comparisons",
+      "color": {
+        "a": 1,
+        "rgb": 14911035
+      }
+    },
+    {
+      "query": "path:queries",
+      "color": {
+        "a": 1,
+        "rgb": 9000933
+      }
+    }
   ],
   "collapse-display": true,
   "showArrow": true,

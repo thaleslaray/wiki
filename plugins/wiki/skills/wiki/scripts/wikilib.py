@@ -39,6 +39,7 @@ PENDING_DOMAIN = "(ainda não definido: o /wiki pergunta o assunto e as tags no 
 PENDING_TAGS = "- (tags ainda não definidas)"
 META_GROUP = ("Meta", ("comparison", "timeline", "controversy", "prediction"))
 TAGS_MIN, TAGS_MAX = 10, 20
+SINTESE_QUERY = "[sintese:completa]"  # graph colour of concept pages with the full synthesis
 REGRA = "1.4"  # version of the page-writing rule; each page records it as `regra:` (changes only when the rule does)
 TAGS_WARN = 30  # the lint asks the owner to merge tags past this
 TAG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")

@@ -294,6 +294,9 @@ def main() -> int:
         if rp.startswith("concepts/") and len(srcs) >= R.SINTESE_MIN:
             falta = R.secoes_faltando(body)
             sintese_completa = not falta
+            if sintese_completa and str(data.get("sintese", "")).strip() != "completa":
+                add("info", "sintese", rp, "síntese completa sem a marca sintese: completa no cabeçalho (é ela que dá a cor no grafo)",
+                    "acrescente sintese: completa no cabeçalho da página")
             if len(falta) < len(R.SECOES_SINTESE) - 1 and falta:  # começou a síntese e ficou pela metade
                 add("warn", "sintese", rp, "síntese incompleta; faltam as seções: " + ", ".join(falta))
             elif falta:
