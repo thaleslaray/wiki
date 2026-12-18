@@ -345,6 +345,8 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      `^[raw/...]` no meio da frase em página nova; os scripts leem as duas formas. Regras da citação:
      - a nota fecha a frase que ela sustenta, na mesma linha; nunca sozinha numa linha nem acima de uma
        tabela ou bloco de código (o lint acusa "citação solta");
+     - cite a menor faixa de linhas que sustenta a frase: faixa larga não prova nada, e acima de ~15 linhas o
+       lint avisa ("citação larga");
      - as linhas citadas precisam dizer o que a frase diz; se a frase junta fatos de lugares diferentes,
        divida a frase ou use uma nota para cada fato (`[^2][^3]`), ou uma nota com os dois trechos:
        `[^2]: raw/a.md:10-12, raw/a.md:40`;
@@ -413,8 +415,8 @@ Quando o usuário pedir lint, health-check ou auditoria:
 
 ① Rode `wiki_lint.py`. Ele cobre: links quebrados (ignora `[[...]]` dentro de código), páginas com o
    mesmo nome em pastas diferentes, órfãs, páginas fora do índice ou índice apontando para o nada,
-   frontmatter incompleto, tags fora da taxonomia, fontes inexistentes, citações malformadas ou fora do
-   arquivo, mudança no conteúdo de `raw/` (sha256), páginas velhas, contradições e baixa confiança,
+   frontmatter incompleto, tags fora da taxonomia, fontes inexistentes, citações malformadas, fora do
+   arquivo ou largas demais, mudança no conteúdo de `raw/` (sha256), páginas velhas, contradições e baixa confiança,
    tamanho acima de 200 linhas, mínimo de links de saída, marcadores de proveniência, log acima de 500
    entradas e, no modo grafo, as relações. Ele também dá uma nota de organização de 0 a 100, que mede a
    forma do wiki, não se o conteúdo está certo.

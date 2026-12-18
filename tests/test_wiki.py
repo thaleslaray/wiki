@@ -2327,6 +2327,19 @@ class TestRaso(unittest.TestCase):
         self.assertIn("Divida, nunca encurte", skill)
         self.assertNotIn("Não encurte para caber", skill)
 
+    def test_raso_02_wide_citation_is_flagged(self):
+        self.w.write("raw/articles/longa.md", "linha\n" * 40)
+        corpo = "[[beta]] [[gamma]]\n\nFrase que cita uma faixa larga demais. [^1]\n\nFrase com a faixa certa. [^2]\n\n"
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"],
+                    corpo + "[^1]: raw/articles/longa.md:1-20\n[^2]: raw/articles/longa.md:21-35\n",
+                    sources="[raw/articles/longa.md]")
+        hits = [(s, m) for c, s, _, m in self.w.checks() if c == "citation-wide"]
+        self.assertEqual(len(hits), 1, hits)
+        self.assertEqual(hits[0][0], "warn")
+        self.assertIn("1-20", hits[0][1])
+        self.assertIn("20 linhas", hits[0][1])
+        self.assertIn("menor faixa", (SKILL / "SKILL.md").read_text())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -35,6 +35,7 @@ LABEL = {
     "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura", "citation-lines": "citação sem linha",
     "shallow": "lida por cima", "listed-not-cited": "fonte só listada", "fila": "fila de decisão", "sintese": "síntese",
     "raw-ficha": "fonte sem ficha", "raw-incompleta": "fonte incompleta",
+    "citation-wide": "citação larga",
 }
 
 SEVERITY = [
@@ -62,6 +63,7 @@ def main() -> int:
     ap.add_argument("--stale-days", type=int, default=90)
     ap.add_argument("--max-lines", type=int, default=200)
     ap.add_argument("--min-links", type=int, default=2)
+    ap.add_argument("--max-cite-lines", type=int, default=15)
     a = ap.parse_args()
 
     root = W.wiki_root(a.wiki)
@@ -193,6 +195,10 @@ def main() -> int:
                     n = W.read(cp).count("\n") + 1
                     if start < 1 or end < start or end > n:
                         add("error", "citation", rp, f"intervalo fora do arquivo: {entry} (o arquivo tem {n} linhas)")
+                    elif end - start + 1 > a.max_cite_lines:
+                        add("warn", "citation-wide", rp, f"citação larga na linha {cit['line']}: {entry.strip()} cobre "
+                            f"{end - start + 1} linhas (teto ~{a.max_cite_lines}); faixa larga não prova a frase",
+                            "cite a menor faixa que sustenta a frase, ou divida a frase e dê uma nota a cada parte")
 
         # provenance markers on pages synthesizing 3+ sources
         if len(srcs) >= 3 and not cits:

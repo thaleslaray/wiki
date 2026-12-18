@@ -24,6 +24,7 @@ de obras ficam no original. Fontes em outro idioma são resumidas em português.
   de uma fonte específica com uma nota de rodapé, `[^1]`, e ponha no fim da página
   `[^1]: raw/articles/arquivo.md:INÍCIO-FIM` (linhas do arquivo, contadas com `scripts/raw_hash.py numbered`).
   A forma antiga, `^[raw/articles/arquivo.md:INÍCIO-FIM]` no meio do texto, ainda vale, mas atrapalha a leitura.
+  Cite a menor faixa que sustenta a frase; o lint avisa citação acima de ~15 linhas.
   Em página de fonte única, o campo `sources:` basta, menos na página de estudo de uma fonte (`sources/`),
   que cita cada parágrafo com as linhas.
 
