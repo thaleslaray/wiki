@@ -544,8 +544,15 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    - **Material fechado** (login, drive privado, curso pago): não insista; diga no resumo final o que ficou
      de fora e por quê.
    Faça tudo isso sem perguntar: aprofundar é o padrão.
-5. **Leia.** Para muitas fontes, delegue a leitura a subagentes, um grupo de fontes para cada, e peça a
-   cada um só a lista de entidades e conceitos com as linhas de cada afirmação (`raw_hash.py numbered`).
+5. **Leia.** Para muitas fontes, delegue a leitura a subagentes, um grupo de fontes para cada. Cada um lê a
+   fonte inteira (`raw_hash.py numbered`) e devolve o **inventário de blocos**, não uma lista de entidades:
+   os blocos da fonte em ordem, do começo ao fim, cada um com as linhas e a função. Funções: afirmação,
+   definição, mecanismo, exemplo, evidência, ressalva, comercial, instalação ou sem-uso. Peça neste formato,
+   um arquivo JSON por subagente:
+   `[{"fonte": "raw/articles/x.md", "blocos": [{"linhas": "12-40", "funcao": "mecanismo", "resumo": "..."}]}]`.
+   Confira com `python3 "$S/wiki_lote.py" inventario ARQ.json`: reprova bloco fora de ordem, função fora da
+   lista e linha do corpo sem bloco. Reprovou: devolva ao subagente o que o script disse. A página de estudo
+   (passo ③b) sai do inventário: cada bloco vira um ponto da página ou entra em "O que ficou de fora".
    **Subagente não escreve no wiki:** nem página, nem índice, nem registro. Assim dois agentes nunca
    escrevem a mesma página ao mesmo tempo.
 6. Escreva a página de estudo de cada fonte (passo ③b da Ingestão), uma por vez, lendo a fonte inteira, sem

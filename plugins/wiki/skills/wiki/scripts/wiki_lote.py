@@ -5,6 +5,7 @@ uso:
   wiki_lote.py fila --de RESULTADO.json | FONTE...   monta (ou estende) a fila em raw/_fila.md
   wiki_lote.py proxima [--json]                       a rodada a fazer agora (o ponto de retomada)
   wiki_lote.py marcar FONTE --feita PAG | --juntada PAG | --adiada "motivo"
+  wiki_lote.py inventario ARQ.json                    confere o inventário de blocos que o subagente devolveu
 
 A fila é escrita só por este script. Cada rodada tem no máximo 10 fontes profundas; as fontes
 leves (post ou texto curto, menos de 40 linhas) seguem direto, na primeira rodada aberta, sem contar
@@ -30,6 +31,9 @@ LEVE_MAX = 40                       # linhas: abaixo disso, post ou texto colado
 TIPOS_LEVES = ("post", "texto-colado")
 ESTADOS = ("feita", "juntada", "adiada")
 ITEM_RE = re.compile(r"^- \[([ x])\] (\S+) \((leve|profunda), (\d+) linhas\)(?: (feita|juntada|adiada): (.+))?\s*$")
+FUNCOES = ("afirmacao", "definicao", "mecanismo", "exemplo", "evidencia", "ressalva", "comercial",
+           "instalacao", "sem-uso")
+LINHAS_RE = re.compile(r"^\s*(\d+)\s*(?:-\s*(\d+))?\s*$")
 RODADA_RE = re.compile(r"^## Rodada (\d+)\s*$")
 
 
@@ -188,6 +192,69 @@ def cmd_marcar(root: Path, a) -> int:
     return 0
 
 
+def faixas(nums: list[int]) -> str:
+    out, ini = [], None
+    for k, n in enumerate(nums):
+        if ini is None:
+            ini = n
+        if k + 1 == len(nums) or nums[k + 1] != n + 1:
+            out.append(f"{ini}-{n}" if n != ini else str(n))
+            ini = None
+    return ", ".join(out)
+
+
+def conferir_inventario(root: Path, inv: dict) -> tuple[list[str], int]:
+    """Problems of one source's inventory: blocks in order, a known job, lines inside the body,
+    and every non-blank body line in some block."""
+    rel = str(inv.get("fonte") or "")
+    if not rel or not (root / rel).is_file():
+        return [f"{rel or '(sem fonte)'}: a fonte não existe"], 0
+    text = W.read(root / rel)
+    linhas = text.splitlines()
+    fm, body = W.split_frontmatter(text)
+    ini = len(linhas) - len(body.splitlines()) + 1
+    probs, cobertas, fim_ant = [], set(), 0
+    blocos = inv.get("blocos") or []
+    if not blocos:
+        return [f"{rel}: inventário sem blocos"], 0
+    for k, b in enumerate(blocos, 1):
+        m = LINHAS_RE.match(str(b.get("linhas", "")))
+        if not m:
+            probs.append(f"{rel}: bloco {k} sem linhas no formato N-M")
+            continue
+        a, z = int(m.group(1)), int(m.group(2) or m.group(1))
+        funcao = W.slugify(str(b.get("funcao", "")))
+        if funcao not in FUNCOES:
+            probs.append(f"{rel}: bloco {k} ({a}-{z}) com função '{b.get('funcao')}'; use uma de: {', '.join(FUNCOES)}")
+        if z < a or a < ini:
+            probs.append(f"{rel}: bloco {k} com linhas {a}-{z} fora do corpo (o corpo começa na linha {ini})")
+        if z > len(linhas):
+            probs.append(f"{rel}: bloco {k} ({a}-{z}) passa do fim da fonte (linha {len(linhas)})")
+        if a <= fim_ant:
+            probs.append(f"{rel}: bloco {k} ({a}-{z}) fora de ordem ou por cima do anterior (que vai até {fim_ant})")
+        fim_ant = max(fim_ant, z)
+        cobertas.update(range(a, z + 1))
+    sem = [n for n in range(ini, len(linhas) + 1) if linhas[n - 1].strip() and n not in cobertas]
+    if sem:
+        probs.append(f"{rel}: linhas {faixas(sem)} sem bloco")
+    return probs, len(blocos)
+
+
+def cmd_inventario(root: Path, a) -> int:
+    d = json.loads(Path(a.arquivo).read_text(encoding="utf-8"))
+    invs = d if isinstance(d, list) else [d]
+    falhou = False
+    for inv in invs:
+        probs, n = conferir_inventario(root, inv)
+        if probs:
+            falhou = True
+            for p in probs:
+                print(f"REPROVA {p}")
+        else:
+            print(f"ok {inv['fonte']}: {n} blocos cobrem a fonte inteira")
+    return 1 if falhou else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--wiki")
@@ -203,7 +270,9 @@ def main() -> int:
     g = m.add_mutually_exclusive_group(required=True)
     for e in ESTADOS:
         g.add_argument(f"--{e}")
-    for s in (f, p, m):
+    i = sub.add_parser("inventario")
+    i.add_argument("arquivo")
+    for s in (f, p, m, i):
         s.add_argument("--wiki", default=argparse.SUPPRESS)
         s.add_argument("--today", default=argparse.SUPPRESS)
     a = ap.parse_args()
@@ -211,7 +280,7 @@ def main() -> int:
     if not W.is_wiki(root):
         print(f"não há wiki em {root}", file=sys.stderr)
         return 1
-    return {"fila": cmd_fila, "proxima": cmd_proxima, "marcar": cmd_marcar}[a.cmd](root, a)
+    return {"fila": cmd_fila, "proxima": cmd_proxima, "marcar": cmd_marcar, "inventario": cmd_inventario}[a.cmd](root, a)
 
 
 if __name__ == "__main__":

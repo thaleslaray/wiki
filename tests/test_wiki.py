@@ -2378,5 +2378,43 @@ class TestFilaDoLote(unittest.TestCase):
         self.assertFalse([c for c in self.w.checks() if "_fila" in (c[2] or "") + c[3]])
 
 
+class TestInventarioDeBlocos(unittest.TestCase):
+    """C2: for a big batch, the subagent returns the source's blocks in order, with the job and the lines of each."""
+
+    def setUp(self):
+        self.w = Wiki()
+        self.rel = fonte_raw(self.w, "longa", 80)
+        total = len(W.read(self.w.root / self.rel).splitlines())
+        self.ini, self.fim = total - 79, total  # the 80 body lines, after the header
+
+    def conferir(self, blocos, fonte=None):
+        p = self.w.root.parent / f"{self.w.root.name}-inventario.json"
+        p.write_text(json.dumps([{"fonte": fonte or self.rel, "blocos": blocos}], ensure_ascii=False))
+        self.addCleanup(p.unlink)
+        return lote(self.w, "inventario", str(p), check=False)
+
+    def test_c06_inventario_completo_passa(self):
+        a, b = self.ini, self.fim
+        r = self.conferir([{"linhas": f"{a}-{a + 29}", "funcao": "afirmação", "resumo": "a tese"},
+                           {"linhas": f"{a + 30}-{a + 59}", "funcao": "mecanismo", "resumo": "como faz"},
+                           {"linhas": f"{a + 60}-{b}", "funcao": "instalacao", "resumo": "passos"}])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("3 blocos", r.stdout)
+
+    def test_c07_inventario_com_buraco_funcao_errada_ou_fora_de_ordem_reprova(self):
+        a, b = self.ini, self.fim
+        r = self.conferir([{"linhas": f"{a + 30}-{a + 59}", "funcao": "mecanismo"},
+                           {"linhas": f"{a}-{a + 20}", "funcao": "entidade"},
+                           {"linhas": f"{a + 60}-{b + 5}", "funcao": "exemplo"}])
+        self.assertEqual(r.returncode, 1)
+        for trecho in ("fora de ordem", "entidade", "sem bloco", "passa do fim"):
+            self.assertIn(trecho, r.stdout)
+
+    def test_c08_inventario_de_fonte_inexistente_reprova(self):
+        r = self.conferir([{"linhas": "1-2", "funcao": "exemplo"}], fonte="raw/articles/nao-existe.md")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("não existe", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
