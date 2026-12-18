@@ -1178,5 +1178,43 @@ class TestStudyPage(unittest.TestCase):
             w.tmp.cleanup()
 
 
+class TestFootnoteCitations(unittest.TestCase):
+    """Citação em nota de rodapé ([^n] + [^n]: raw/...) vale igual à forma ^[raw/...]."""
+
+    def setUp(self):
+        self.w = Wiki()
+        self.w.write("raw/articles/longa.md", "".join(f"linha {i} da fonte\n" for i in range(1, 41)))
+        run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/longa.md"), "--url", "https://x.test/l", check=True)
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def pagina(self, corpo):
+        self.w.page("sources/longa.md", "Estudo", "summary", ["rag"], "Liga [[alpha]] e [[beta]].\n\n" + corpo,
+                    sources="[raw/articles/longa.md]")
+        self.w.reindex()
+
+    def test_150_footnote_is_read_as_citation(self):
+        self.pagina("A fonte diz uma coisa importante aqui. [^1]\n\n[^1]: raw/articles/longa.md:3-4\n")
+        d = json.loads(run("wiki_cobertura.py", "--json", "--wiki", str(self.w.root), check=True).stdout)
+        longa = next(r for r in d["fontes"] if r["fonte"] == "raw/articles/longa.md")
+        self.assertEqual((longa["citacoes"], longa["linhas_citadas"]), (1, 2))
+        self.assertFalse([c for c in self.w.checks() if c[0] == "citation"])
+
+    def test_151_footnote_out_of_range_is_error(self):
+        self.pagina("Uma frase longa o bastante para valer. [^x]\n\n[^x]: raw/articles/longa.md:30-99\n")
+        self.assertTrue(self.w.has("citation", "intervalo fora do arquivo"))
+
+    def test_152_common_footnote_is_not_a_citation(self):
+        self.pagina("Uma frase com uma nota comum. [^n]\n\n[^n]: só um comentário, não é fonte\n")
+        self.assertFalse([c for c in self.w.checks() if c[0] == "citation"])
+
+    def test_153_viewer_pairs_footnote_claim_and_lines(self):
+        self.pagina("A frase que a nota comprova fica aqui. [^1]\n\n[^1]: raw/articles/longa.md:20-20\n")
+        out = run("wiki_citations.py", str(self.w.root / "sources/longa.md"), "--wiki", str(self.w.root), check=True).stdout
+        self.assertIn("A frase que a nota comprova", out)
+        self.assertIn("20| linha", out)  # a fonte carimbada ganha cabeçalho, então a linha 20 é um "linha N da fonte"
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

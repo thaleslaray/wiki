@@ -68,7 +68,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `fetch_source.py URL [URL...] \| --lista ARQ` | captura uma ou várias URLs em `raw/` pelo caminho mais fiel, em paralelo, e carimba o hash; posts de X, Instagram, TikTok e YouTube vão pelo ScrapeCreators quando há a chave; recusa URL com credencial ou endereço interno |
 | `raw_hash.py stamp ARQ [--url URL]` | grava `source_url`, `ingested` e `sha256` no frontmatter de uma fonte em `raw/` |
 | `raw_hash.py check DIR --url URL` | antes de reingerir: diz `new`, `unchanged` ou `changed` |
-| `raw_hash.py numbered ARQ [--from N --to M]` | mostra a fonte com o número de cada linha, para citar `^[raw/...:N-M]` |
+| `raw_hash.py numbered ARQ [--from N --to M]` | mostra a fonte com o número de cada linha, para citar com `[^n]: raw/...:N-M` |
 | `wiki_citations.py PAGINA... \| --sample 10` | põe cada afirmação citada ao lado das linhas que ela cita, para conferir |
 | `wiki_interesses.py` | domínio, o que entrou por último, tags e páginas recentes: a base do "Para você" |
 | `wiki_index.py` | reconstrói o `index.md` a partir do `summary:` das páginas (`--check` só confere) |
@@ -236,13 +236,27 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      ou armadilha que importa vira um parágrafo ou uma seção própria, com o porquê e as condições, não só o
      nome do tema. Uma lista de temas com uma frase cada não é estudo, mesmo que tudo esteja certo e citado.
    - **Estrutura:**
-     - `## Para você` (sempre primeiro; ver abaixo);
-     - `## Em uma frase`: o que é e que problema resolve;
+     - `## O que é, de fato` (sempre primeiro; ver abaixo);
+     - `## Para você` (ver abaixo);
      - os pontos da fonte, na ordem dela;
      - `## Como usar e armadilhas`, quando houver;
      - `## Limites e ressalvas`;
      - `## O que ficou de fora`: os trechos sem conteúdo reutilizável, com as linhas e o porquê.
-   - **`## Para você`:** o que a fonte significa para o dono, tirado só do próprio wiki. Antes de escrever,
+   - **`## O que é, de fato`:** o seu entendimento da fonte, em 3 a 5 frases suas, para o dono saber do que se
+     trata sem ler o resto. Diga:
+     - o que a coisa faz de fato;
+     - como faz, no essencial;
+     - para quê, ou que problema resolve;
+     - o que tem de diferente do que já existe.
+
+     Escreva só depois de ler a fonte inteira e, se ela aponta para um repositório ou artigo guardado, depois de
+     ler esse destino também: o post costuma ser o anúncio, o destino é o produto. Quando a fonte se descreve como
+     uma junção ("X encontra Y e Z", "o A do B"), explique o que cada parte é e o que a junção entrega, em vez de
+     repetir a analogia. Esta seção é a sua leitura da fonte: fica sem nota de citação, porque junta vários fatos
+     numa frase só e uma nota não daria conta de todos; os fatos que ela resume são citados um a um nas seções
+     de baixo.
+   - **`## Para você`:** o que a fonte significa para o dono, tirado só do próprio wiki, e partindo do que está em
+     "O que é, de fato" (um veredito sem entender o produto erra). Antes de escrever,
      rode uma vez por sessão `python3 "$S/wiki_interesses.py"`, que mostra o domínio, o que entrou por último e
      as tags e páginas mais recentes. Depois procure no `index.md` e com Grep as páginas que tocam o assunto
      da fonte, e leia as que importam. Não consulte nada fora do wiki para saber quem é o dono.
@@ -260,7 +274,8 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      Esta seção é leitura do wiki, não da fonte: abra com `> Leitura deste wiki para você, não afirmação da
      fonte.` e cite a fonte só no que vier dela. Se o veredito depende de algo que o wiki não mostra, escreva
      no condicional. Seja honesto: se a fonte é hype ou repete o que já está no wiki, diga.
-   - Cite cada parágrafo com as linhas (`^[raw/...:N-M]`), mesmo sendo página de uma fonte só.
+   - Cite cada parágrafo com as linhas, mesmo sendo página de uma fonte só, no formato de nota de rodapé
+     (ver Proveniência).
    - **O tamanho acompanha a fonte:** post curto rende poucas linhas; fonte longa, quantas seções precisar. A
      regra de dividir acima de 200 linhas não vale para esta página. Não encurte para caber.
    - **Repositório:** a pessoa não deve precisar abrir o repositório para saber o que ele é, como funciona,
@@ -280,12 +295,15 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      lista à mão.** Se o script recusar porque a tag é parecida com uma da lista, use a da lista. Assunto
      de passagem não ganha tag.
    - **summary:** toda página tem uma linha de `summary:` no frontmatter (vira a linha do índice).
-   - **Proveniência:** em páginas que juntam 3 ou mais fontes, cite com as linhas de `raw_hash.py numbered`:
-     `^[raw/articles/fonte.md:12-18]`. Regras da citação:
-     - o marcador fecha a frase que ele sustenta, na mesma linha; nunca sozinho numa linha nem acima de uma
+   - **Proveniência:** em páginas que juntam 3 ou mais fontes, cite com as linhas de `raw_hash.py numbered`, em
+     **nota de rodapé**, para o texto ficar limpo de ler: `[^1]` no fim da frase e, no fim da página, uma linha por
+     nota, `[^1]: raw/articles/fonte.md:12-18`. Numere as notas na ordem em que aparecem. Não use a forma antiga
+     `^[raw/...]` no meio da frase em página nova; os scripts leem as duas formas. Regras da citação:
+     - a nota fecha a frase que ela sustenta, na mesma linha; nunca sozinha numa linha nem acima de uma
        tabela ou bloco de código (o lint acusa "citação solta");
      - as linhas citadas precisam dizer o que a frase diz; se a frase junta fatos de lugares diferentes,
-       divida a frase ou cite as linhas de cada fato: `^[raw/a.md:10-12, raw/a.md:40]`;
+       divida a frase ou use uma nota para cada fato (`[^2][^3]`), ou uma nota com os dois trechos:
+       `[^2]: raw/a.md:10-12, raw/a.md:40`;
      - o que é conclusão sua, e não da fonte, fica sem citação e dito como tal ("leitura deste wiki").
    - **Confiança:** tema opinativo, que muda rápido, ou de uma fonte só: `confidence: medium` ou `low`.
      `high` só com apoio de várias fontes.
@@ -434,7 +452,7 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    deixar as do fim mais curtas. Depois, junte as entidades e conceitos de todas as fontes e verifique o que
    já existe numa passada só. Espere todos os subagentes voltarem antes de escrever.
 7. Crie e atualize as páginas numa passada, você mesmo (evita atualizar a mesma página várias vezes).
-   **Toda citação leva as linhas**: `^[raw/articles/fonte.md:12-18]`. A verificação lista as que ficaram
+   **Toda citação leva as linhas**: `[^n]` com `[^n]: raw/articles/fonte.md:12-18` no fim da página. A verificação lista as que ficaram
    sem linha.
 8. `wiki_index.py` uma vez no fim, uma entrada de log para o lote inteiro e um `wiki_commit.py` só.
 9. Rode `wiki_cobertura.py` com as fontes do lote e trate as "POR CIMA" como no passo ⑥ da Ingestão.

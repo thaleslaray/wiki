@@ -351,12 +351,24 @@ def link_key(target: str) -> str:
 
 
 CITE_RE = re.compile(r"\^\[([^\]]+)\]")
+FOOTDEF_RE = re.compile(r"^\[\^([^\]\s]+)\]:[ \t]*(raw/\S.*?)[ \t]*$", re.M)
+
+
+def expand_footnotes(body: str) -> str:
+    """Citations can also be footnotes, easier to read: 'claim. [^1]' with '[^1]: raw/x.md:10-20' at the
+    end of the page. Turn each one into the inline form ^[raw/x.md:10-20] and blank the definition lines
+    (keeping the line count), so every check reads both forms the same way."""
+    defs = {m.group(1): m.group(2) for m in FOOTDEF_RE.finditer(body)}
+    if not defs:
+        return body
+    body = FOOTDEF_RE.sub("", body)
+    return re.sub(r"\[\^([^\]\s]+)\](?!:)", lambda m: f"^[{defs[m.group(1)]}]" if m.group(1) in defs else m.group(0), body)
 
 
 def extract_citations(body: str) -> list[dict]:
-    """Every ^[...] marker outside code, with the claim it closes: the text
-    between the previous marker (or blank line) and this marker."""
-    clean = strip_code(body)
+    """Every ^[...] marker (or [^n] footnote pointing to raw/) outside code, with the claim it closes:
+    the text between the previous marker (or blank line) and this marker."""
+    clean = strip_code(expand_footnotes(body))
     out = []
     prev_end = None
     for m in CITE_RE.finditer(clean):

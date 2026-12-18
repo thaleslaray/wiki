@@ -40,7 +40,7 @@ def main() -> int:
     a = ap.parse_args()
     root = W.wiki_root(a.wiki)
     if a.pages:
-        pages = [Path(p) if Path(p).is_absolute() else (root / p) for p in a.pages]
+        pages = [(Path(p) if Path(p).is_absolute() else (root / p)).resolve() for p in a.pages]
     else:
         pages = W.wiki_pages(root)
     items = collect(root, pages)

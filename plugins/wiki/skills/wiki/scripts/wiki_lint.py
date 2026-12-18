@@ -180,7 +180,7 @@ def main() -> int:
             for entry in re.split(r",\s*(?=[^\d\s])", cit["marker"]):
                 parsed = W.parse_citation_entry(entry)
                 if not parsed:
-                    add("error", "citation", rp, f"citação malformada: ^[{cit['marker']}]", "use o formato ^[raw/pasta/arquivo.md:INÍCIO-FIM]")
+                    add("error", "citation", rp, f"citação malformada: {cit['marker']}", "use [^n] no fim da frase e, no fim da página, [^n]: raw/pasta/arquivo.md:INÍCIO-FIM")
                     continue
                 cpath, start, end = parsed
                 cp = root / cpath
@@ -193,7 +193,7 @@ def main() -> int:
                         add("error", "citation", rp, f"intervalo fora do arquivo: {entry} (o arquivo tem {n} linhas)")
 
         # provenance markers on pages synthesizing 3+ sources
-        if len(srcs) >= 3 and not re.search(r"\^\[raw/[^\]]+\]", body):
+        if len(srcs) >= 3 and not cits:
             add("review", "provenance", rp, f"junta {len(srcs)} fontes e não diz de qual fonte vem cada parágrafo (marcas ^[raw/...])")
 
         # quality signals

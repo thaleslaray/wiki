@@ -21,8 +21,9 @@ de obras ficam no original. Fontes em outro idioma são resumidas em português.
 - `index.md` é gerado por `scripts/wiki_index.py` a partir do `summary:`. Não edite à mão.
 - Toda ação entra no `log.md`.
 - **Proveniência:** em páginas que juntam 3 ou mais fontes, termine cada parágrafo que vem
-  de uma fonte específica com `^[raw/articles/arquivo.md:INÍCIO-FIM]` (linhas do arquivo,
-  contadas com `scripts/raw_hash.py numbered`). Sem intervalo, `^[raw/articles/arquivo.md]` também vale.
+  de uma fonte específica com uma nota de rodapé, `[^1]`, e ponha no fim da página
+  `[^1]: raw/articles/arquivo.md:INÍCIO-FIM` (linhas do arquivo, contadas com `scripts/raw_hash.py numbered`).
+  A forma antiga, `^[raw/articles/arquivo.md:INÍCIO-FIM]` no meio do texto, ainda vale, mas atrapalha a leitura.
   Em página de fonte única, o campo `sources:` basta, menos na página de estudo de uma fonte (`sources/`),
   que cita cada parágrafo com as linhas.
 

@@ -306,4 +306,16 @@ O Hermes também não cria `AGENTS.md` para o wiki:
   o "trace" de uma fábrica de conteúdo, que está no corpo da skill e não na descrição. O dono decidiu tirar: esquecer
   as skills que tem é um problema maior que o wiki, para resolver à parte (um catálogo de skills). O script ficou
   guardado no benchmark.
+- **"O que é, de fato" e nota de rodapé:**
+  - **O que motivou:** o dono leu a página do Glide e reclamou de duas coisas. Os `^[raw/...]` no meio do texto
+    atrapalhavam a leitura. E a página não dizia o que o produto faz: tratou como "mais um clone do Skydive", sem
+    explicar que ele junta um agente de tela local, o controle do Mac pelo iPhone via Tailscale e os comandos pelo
+    Raycast.
+  - **O resultado no benchmark com histórico:**
+    - o entendimento na abertura foi de 70% para 86%, e o Glide foi de 57% para 93%;
+    - a legibilidade ficou "boa" em 12 de 12 aberturas, contra 1 de 12 antes;
+    - a utilidade (85%) e a fidelidade (97%) se mantiveram.
+  - **As citações certas na amostra caíram de 13,5 para 11.** As parciais vinham do próprio parágrafo de
+    entendimento, que juntava vários fatos com uma nota só. A correção foi deixar essa seção sem nota, como leitura
+    do wiki.
 
