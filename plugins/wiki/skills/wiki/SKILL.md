@@ -507,9 +507,12 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
      "Links no post" da fonte. Um nível só: não siga os links de dentro do destino.
    - **Post que é uma lista** (13 repositórios, 8 skills, 5 ferramentas): baixe cada item.
    - **Repositório do GitHub:** o script faz uma cópia rasa numa pasta temporária, guarda o README, a
-     documentação, os SKILL/AGENTS/CLAUDE.md, o changelog e os manifestos num texto só, com o commit, e
-     apaga a cópia. Leia esse texto inteiro, não só o começo. README com HTML sai como `.txt`: é o script
-     que decide; nunca renomeie uma fonte guardada.
+     documentação, os SKILL/AGENTS/CLAUDE.md e os manifestos num texto só, com o commit, e apaga a cópia.
+     Changelog, LICENSE e docs de versões antigas entram por último e curtos; a seção "Ficou de fora" diz
+     o que não entrou e por quê. Leia esse texto inteiro, não só o começo. Se o clone falha, o script
+     recusa: página do GitHub nunca vai ao leitor web (traria a interface do site); issue, PR, release e
+     perfil também são recusados. README com HTML sai como `.txt`: é o script que decide; nunca renomeie
+     uma fonte guardada.
    - **Imagem** (seção "Imagens" da fonte, ou link de imagem): baixe; o script guarda em `raw/assets/`.
      Abra com o Read. Gráfico, diagrama ou foto de produto fica como imagem e entra na página com
      `![[nome.png]]`. **Imagem de texto** (print de prompt, de tela, de slide): escreva o texto que está nela

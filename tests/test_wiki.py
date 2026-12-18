@@ -1554,5 +1554,92 @@ class TestExaCorte(unittest.TestCase):
         self.assertNotIn("Showing characters", body)
 
 
+class TestRepoClone(unittest.TestCase):
+    """Tarefa 04: repositório sempre pelo clone; changelog, LICENSE e docs antigos por último, com limite e lista do que ficou de fora."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.t = Path(self.tmp.name)
+        self.root = self.t / "wiki"
+        run("wiki_init.py", "--wiki", str(self.root), "--domain", "Estudos", "--tags", TAGS, "--today", TODAY, check=True)
+        self.saved = (F.via_repo, F.http_get, F.via_firecrawl, F.via_context_dev, F.via_exa_keyless,
+                      F.REPO_TOTAL_LIMIT)
+
+    def tearDown(self):
+        (F.via_repo, F.http_get, F.via_firecrawl, F.via_context_dev, F.via_exa_keyless,
+         F.REPO_TOTAL_LIMIT) = self.saved
+        self.tmp.cleanup()
+
+    def repo(self):
+        repo = self.t / "projeto"
+        for d in ("docs/changelog", "docs/v1", "releases"):
+            (repo / d).mkdir(parents=True)
+        (repo / "README.md").write_text("# Projeto\nfaz uma coisa útil\n")
+        (repo / "CHANGELOG.md").write_text("# Changelog\n" + "- versão antiga corrigiu um detalhe\n" * 5000)
+        (repo / "LICENSE").write_text("MIT License\nPermission is hereby granted\n")
+        (repo / "docs" / "guia.md").write_text("# Guia\npasso a passo\n")
+        (repo / "docs" / "changelog" / "0.1.0.md").write_text("# 0.1.0\nprimeira versão\n")
+        (repo / "docs" / "v1" / "antigo.md").write_text("# Docs da v1\njeito antigo\n")
+        (repo / "releases" / "notas.md").write_text("# Notas\nlançamento\n")
+        for cmd in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "a"]):
+            subprocess.run(["git", "-C", str(repo), *cmd], check=True, capture_output=True)
+        return repo
+
+    def no_web(self, *a, **kw):
+        raise AssertionError("página do GitHub não pode ir ao leitor web")
+
+    def test_440_changelog_license_and_old_docs_come_last(self):
+        text, _ = F.via_repo(str(self.repo()), "https://github.com/ana/projeto")
+        guia = text.index("## Arquivo: docs/guia.md")
+        for low in ("CHANGELOG.md", "LICENSE", "docs/changelog/0.1.0.md", "docs/v1/antigo.md", "releases/notas.md"):
+            self.assertIn(f"## Arquivo: {low}", text, low)
+            self.assertLess(guia, text.index(f"## Arquivo: {low}"), low)
+
+    def test_441_low_weight_file_has_a_smaller_limit_and_is_listed(self):
+        text, _ = F.via_repo(str(self.repo()), "https://github.com/ana/projeto")
+        changelog = text.split("## Arquivo: CHANGELOG.md", 1)[1].split("## Arquivo:", 1)[0]
+        self.assertLess(len(changelog), 20_000)  # o arquivo tem ~175 mil caracteres
+        fora = text.split("## Ficou de fora", 1)[1]
+        self.assertRegex(fora, r"- CHANGELOG\.md: cortado em [\d.]+ de [\d.]+ caracteres")
+
+    def test_442_total_limit_lists_what_was_left_out(self):
+        F.REPO_TOTAL_LIMIT = 30  # só o README (28 caracteres) cabe
+        text, _ = F.via_repo(str(self.repo()), "https://github.com/ana/projeto")
+        self.assertIn("## Arquivo: README.md", text)
+        fora = text.split("## Ficou de fora", 1)[1]
+        self.assertIn("- LICENSE: limite total do repositório", fora)
+        self.assertIn("- docs/guia.md: limite total do repositório", fora)
+        self.assertNotIn("\n- Arquivos lidos:", text)  # a lista longa numa linha só saiu do cabeçalho
+        self.assertIn("## Arquivos lidos\n\n- README.md", text)
+
+    def test_443_clone_failure_is_refused_not_sent_to_the_web(self):
+        F.via_repo = lambda *a: None
+        F.http_get = F.via_firecrawl = F.via_context_dev = F.via_exa_keyless = self.no_web
+        code, d = F.fetch_one("https://github.com/ana/projeto", self.root)
+        self.assertEqual(code, 2)
+        self.assertFalse(d["ok"])
+        self.assertIn("não consegui clonar", d["error"])
+        self.assertEqual(list((self.root / "raw").rglob("*.md")), [])
+
+    def test_444_other_github_pages_never_reach_the_web_reader(self):
+        F.http_get = F.via_firecrawl = F.via_context_dev = F.via_exa_keyless = self.no_web
+        for u in ("https://github.com/ana/projeto/issues/1", "https://github.com/ana",
+                  "https://github.com/ana/projeto/releases"):
+            code, d = F.fetch_one(u, self.root)
+            self.assertEqual(code, 4, u)
+            self.assertIn("GitHub", d["error"], u)
+
+    def test_445_real_clone_through_fetch_one(self):
+        repo = self.repo()
+        F.http_get = F.via_firecrawl = F.via_context_dev = F.via_exa_keyless = self.no_web
+        real = self.saved[0]
+        F.via_repo = lambda clone, url: real(str(repo), url)
+        code, d = F.fetch_one("https://github.com/ana/projeto", self.root)
+        self.assertEqual((code, d["method"]), (0, "git-clone"), d)
+        body = Path(d["path"]).read_text()
+        self.assertNotIn("You must be signed in", body)
+        self.assertIn("## Ficou de fora", body)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
