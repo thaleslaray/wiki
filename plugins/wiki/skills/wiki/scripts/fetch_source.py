@@ -7,12 +7,18 @@ With several URLs, or --lista with a pasted list (every link in it), downloads t
 and prints one summary: total, ok, falhas and one result per link, in the same order. One bad
 link never stops the others. Exit 5 when some failed.
 A link already captured (same source_url in raw/) is not downloaded again: the result points to
-the existing file with "ja_existia": true. --de-novo downloads it again.
+the existing file with "ja_existia": true. The same goes for the same content reached by another
+URL (compared without the URL lines the capture adds): "ja_existia": true and "duplicata_de" with
+the existing file. --de-novo downloads and saves it again.
 
 Picks the most faithful route for each kind of URL, in this order:
   0a. A GitHub repository (root or /tree/...) -> shallow clone in a temporary folder; the README,
                                         docs, SKILL/AGENTS/CLAUDE.md, changelog and manifests are joined
                                         into one text with the commit id; the clone is deleted
+  0c. A GitHub issue, PR, release or profile -> `gh api` (body and comments; title and notes; data
+                                        and profile README) as clean markdown, method "gh-api"; a wiki
+                                        page from the <repo>.wiki.git repository. Without gh: refused,
+                                        saying how to fix it. Never the web reader.
   0b. An image (image/*)               -> saved as it is in raw/assets/
   0. A post on X, Instagram, TikTok or YouTube, when SCRAPECREATORS_API_KEY is set
                                      -> the ScrapeCreators API: author, date, numbers, the full
@@ -39,16 +45,19 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import html
 import ipaddress
 import json
 import os
+import queue
 import re
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import threading
@@ -205,21 +214,58 @@ def parse_mcp_text(body: str) -> str | None:
     return None
 
 
-def via_exa_keyless(url: str) -> str | None:
-    """Exa's free public MCP endpoint (the same keyless route Hermes uses). No key, rate limited.
-    Sends only the URL. Off with LLM_WIKI_NO_KEYLESS=1."""
-    if os.environ.get("LLM_WIKI_NO_KEYLESS"):
-        return None
+EXA_CUT_RE = re.compile(r"\n*\[Showing characters (\d+) to (\d+)\. Call web_fetch_exa with this URL "
+                        r"and offset=(\d+) to read more\.\]\s*$")
+EXA_MAX_PAGES = 20
+
+
+def exa_cortado(text: str | None) -> int | None:
+    """Offset where the rest starts when the text ends with Exa's cut marker (from any reader); else None."""
+    m = EXA_CUT_RE.search(text or "")
+    return int(m.group(3)) if m else None
+
+
+def _exa_call(url: str, offset: int = 0) -> str | None:
+    """One POST to Exa's free MCP endpoint; the text of the answer or None."""
+    args = {"urls": [url]}
+    if offset:
+        args["offset"] = offset
     payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                          "params": {"name": "web_fetch_exa", "arguments": {"urls": [url]}}}).encode()
+                          "params": {"name": "web_fetch_exa", "arguments": args}}).encode()
     req = urllib.request.Request(EXA_MCP_URL, data=payload, method="POST", headers={
         "Content-Type": "application/json", "Accept": "application/json, text/event-stream", "User-Agent": UA})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
-            text = parse_mcp_text(r.read().decode("utf-8", errors="replace"))
+            return parse_mcp_text(r.read().decode("utf-8", errors="replace"))
     except Exception:
         return None
-    return text if text and len(text.strip()) > 200 else None
+
+
+def _exa_strip_header(text: str, url: str) -> str:
+    """A continuation page may repeat Exa's '# title / URL: ...' header; drop it when it does."""
+    m = re.match(r"(?:#[^\n]*\n)?URL: *(\S+)[ \t]*\n\n?", text)
+    return text[m.end():] if m and m.group(1).rstrip("/") == url.rstrip("/") else text
+
+
+def via_exa_keyless(url: str) -> str | None:
+    """Exa's free public MCP endpoint (the same keyless route Hermes uses). No key, rate limited.
+    Sends only the URL. Off with LLM_WIKI_NO_KEYLESS=1. Long pages come cut with a marker at the end:
+    asks for the rest by offset. If a page fails or the page limit is hit, the text keeps the marker,
+    so fetch_one refuses it as cut instead of saving it as whole."""
+    if os.environ.get("LLM_WIKI_NO_KEYLESS"):
+        return None
+    text = _exa_call(url)
+    if not text or len(text.strip()) <= 200:
+        return None
+    for _ in range(EXA_MAX_PAGES - 1):
+        offset = exa_cortado(text)
+        if offset is None:
+            break
+        more = _exa_call(url, offset)
+        if not more or not more.strip():
+            break
+        text = EXA_CUT_RE.sub("", text) + _exa_strip_header(more, url)
+    return text
 
 
 _WRITE_LOCK = threading.Lock()
@@ -256,6 +302,158 @@ def sc_get(path: str, **params: str) -> dict | None:
     return data if isinstance(data, dict) and data.get("success") is not False else None
 
 
+# ---------------------------------------------------------------- t.co, artigo do X, pasta do Drive
+_TCO_RE = re.compile(r"https?://t\.co/[A-Za-z0-9]+")
+_TCO_CACHE: dict[str, tuple[str | None, str | None]] = {}
+TCO_MAX_HOPS = 5
+TCO_MAX_IN_TEXT = 40
+TCO_TEMPO_TOTAL = 15.0  # seconds to expand every t.co link of one source; what does not fit stays as it is
+TCO_THREADS = 4
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None  # keep the 30x: we only want its Location
+
+
+def tco_lookup(url: str) -> str | None:
+    """Where one t.co link points (its Location, or the page's meta refresh), without following it."""
+    opener = urllib.request.build_opener(_NoRedirect)
+    req = urllib.request.Request(url, headers={"User-Agent": "curl/8", "Accept": "*/*"})
+    try:
+        with opener.open(req, timeout=20) as r:
+            body = r.read(20000).decode("utf-8", errors="replace")
+            loc = r.headers.get("Location")
+    except urllib.error.HTTPError as e:
+        loc, body = e.headers.get("Location"), ""
+    except Exception:
+        return None
+    if not loc:
+        m = re.search(r"URL=([^\"'>\s]+)", body, re.I) or re.search(r"location\.replace\([\"']([^\"']+)", body)
+        loc = m.group(1).replace("\\/", "/") if m else None
+    return urllib.parse.urljoin(url, loc) if loc else None
+
+
+def expand_tco(url: str, deadline: float | None = None) -> tuple[str | None, str | None]:
+    """(real address, None) or (None, reason). Every hop passes the same checks as a download.
+    With a deadline (time.monotonic()), no new hop starts after it, and that answer is not kept."""
+    if url in _TCO_CACHE:
+        return _TCO_CACHE[url]
+    cur, out = url, (None, "o t.co redireciona demais")
+    for _ in range(TCO_MAX_HOPS):
+        if deadline is not None and time.monotonic() >= deadline:
+            return None, "o tempo para expandir o t.co acabou"
+        nxt = tco_lookup(cur)
+        if not nxt:
+            out = (None, "o t.co não devolveu o endereço")
+            break
+        scheme = urllib.parse.urlsplit(nxt).scheme
+        problem = (None if scheme in ("http", "https") else f"esquema '{scheme}' não é permitido") \
+            or secret_in_url(nxt) or host_problem(nxt)
+        if problem:
+            out = (None, problem)
+            break
+        if not _TCO_RE.fullmatch(nxt.split("?")[0]):
+            out = (nxt, None)
+            break
+        cur = nxt
+    _TCO_CACHE[url] = out
+    return out
+
+
+def expand_tco_in_text(text: str) -> str:
+    """Swap each t.co link in the text for its real address; refused or dead ones stay as they are.
+
+    The lookups run in a few threads and all of them share TCO_TEMPO_TOTAL seconds: the links not
+    expanded by then stay short. The threads are daemons and start no new hop after the deadline,
+    so a slow t.co never holds the capture (nor the end of the program)."""
+    shorts = list(dict.fromkeys(_TCO_RE.findall(text or "")))[:TCO_MAX_IN_TEXT]
+    if not shorts:
+        return text
+    deadline = time.monotonic() + TCO_TEMPO_TOTAL
+    todo: queue.SimpleQueue = queue.SimpleQueue()
+    for short in shorts:
+        todo.put(short)
+    found: dict[str, str] = {}
+    lock = threading.Lock()
+
+    def worker():
+        while time.monotonic() < deadline:
+            try:
+                short = todo.get_nowait()
+            except queue.Empty:
+                return
+            real, _ = expand_tco(short, deadline)
+            if real:
+                with lock:
+                    found[short] = real
+    threads = [threading.Thread(target=worker, daemon=True) for _ in range(min(TCO_THREADS, len(shorts)))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(max(0.0, deadline - time.monotonic()))
+    with lock:
+        got = dict(found)
+    for short in shorts:  # in the text's order, so the result does not depend on which thread ended first
+        if short in got:
+            text = re.sub(re.escape(short) + r"(?![A-Za-z0-9])", lambda _m, r=got[short]: r, text)
+    return text
+
+
+def x_article(url: str) -> bool:
+    u = urllib.parse.urlsplit(url)
+    host = re.sub(r"^(www|mobile)\.", "", u.netloc.lower())
+    return host in ("x.com", "twitter.com") and bool(re.match(r"^/i/article/\d+", u.path))
+
+
+DRIVE_DOWNLOAD = "https://drive.google.com/uc?export=download&id="
+
+
+def drive_folder_id(url: str) -> str | None:
+    u = urllib.parse.urlsplit(url)
+    if u.netloc.lower() != "drive.google.com":
+        return None
+    m = re.match(r"^/drive/(?:u/\d+/)?folders/([A-Za-z0-9_-]+)", u.path)
+    return m.group(1) if m else None
+
+
+def drive_folder_files(page_bytes: bytes) -> list[tuple[str, str]]:
+    """(id, name) of each file listed in a public Drive folder page (rows <tr data-id=... data-target="doc">)."""
+    page = page_bytes.decode("utf-8", errors="replace")
+    out = []
+    for m in re.finditer(r"<tr\b[^>]*>", page):
+        tag = m.group(0)
+        fid = re.search(r'\bdata-id="([A-Za-z0-9_-]{10,})"', tag)
+        if not fid or 'data-target="doc"' not in tag:
+            continue
+        rest = page[m.end():m.end() + 20000]
+        name = re.search(r'<strong class="DNoYtb">([^<]+)</strong>', rest)
+        name = html.unescape(name.group(1)).strip() if name else fid.group(1)
+        if (fid.group(1), name) not in out:
+            out.append((fid.group(1), name))
+    return out
+
+
+def _drive_folder(url: str, root: Path, dry_run: bool, again: bool) -> tuple[int, dict]:
+    """Each file of a public Drive folder becomes its own source (veio_de: the folder)."""
+    try:
+        body, _, _ = http_get(url)
+    except Exception as e:
+        return 2, {"ok": False, "error": f"falha ao abrir a pasta do Drive: {e}", "url": url}
+    files = drive_folder_files(body)
+    if not files:
+        return 3, {"ok": False, "error": "nenhum arquivo encontrado na pasta do Drive (pasta vazia, privada, "
+                   "só com subpastas, ou a página mudou de formato).", "url": url, "method": "drive-pasta"}
+    results = []
+    for fid, name in files:
+        stem = name.rsplit(".", 1)[0] if "." in name else name
+        code, res = fetch_one(DRIVE_DOWNLOAD + fid, root, name_arg=stem, dry_run=dry_run, again=again, veio_de=url)
+        res.update({"veio_de": url, "arquivo": name})
+        results.append(res)
+    ok = all(r.get("ok") for r in results)
+    return (0 if ok else 5), {"ok": ok, "method": "drive-pasta", "url": url, "arquivos": results}
+
+
 def _num(n) -> str:
     try:
         return f"{int(n):,}".replace(",", ".")
@@ -276,6 +474,7 @@ def _post_md(title: str, url: str, author: str, when: str, numbers: dict, text: 
     shown = ", ".join(f"{k}: {v}" for k, v in numbers.items() if v)
     if shown:
         lines.append(f"- Números na captura: {shown}")
+    text = expand_tco_in_text(text or "")
     lines += ["", "## Texto", "", (text or "(sem texto)").strip()]
     links = [u for u in URL_RE.findall(text or "") if "t.co/" not in u]
     if links:
@@ -386,8 +585,14 @@ def via_scrapecreators(url: str):
 
 
 REPO_TEXT_LIMIT = 60_000      # characters kept from one file
+REPO_LOW_LIMIT = 8_000        # characters kept from one low-weight file (changelog, license, old docs)
+REPO_LOW_TOTAL = 30_000       # characters kept from all low-weight files together
 REPO_TOTAL_LIMIT = 600_000    # characters kept from one repository
 REPO_TREE_LIMIT = 300         # paths listed in the structure section
+_LOW_NAMES = ("changelog", "changes", "history", "news", "license", "licence", "copying", "notice", "authors")
+_LOW_DIRS = {"changelog", "changelogs", "changes", "releases", "release-notes", "release_notes", "versioned_docs",
+             "versioned_sidebars", "archive", "archived", "legacy", "old"}
+_TEXT_SUFFIXES = (".md", ".mdx", ".txt", ".rst", "")
 
 
 def repo_url(url: str) -> str | None:
@@ -401,19 +606,266 @@ def repo_url(url: str) -> str | None:
     return None
 
 
+def github_page(url: str) -> bool:
+    """A github.com page that is not a repository nor a file (issue, PR, release, wiki, profile...)."""
+    u = urllib.parse.urlparse(url)
+    return (u.netloc.lower() in ("github.com", "www.github.com") and not repo_url(url)
+            and "/blob/" not in u.path and "/raw/" not in u.path)
+
+
+# ---------------------------------------------------------------- issue, PR, release, wiki e perfil do GitHub
+class GhErro(Exception):
+    """`gh api` answered with an error (404, no permission, not signed in...)."""
+
+
+class GhAusente(GhErro):
+    """The GitHub CLI is not installed."""
+
+
+def gh_api(path: str, accept: str | None = None):
+    """The answer of `gh api <path>`: parsed JSON, or the text itself when `accept` asks for a raw body."""
+    if not shutil.which("gh"):
+        raise GhAusente("o gh (GitHub CLI) não está instalado")
+    cmd = ["gh", "api", path] + (["-H", f"Accept: {accept}"] if accept else [])
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1"))
+    except subprocess.TimeoutExpired:
+        raise GhErro("o gh api não respondeu em 60 s")
+    if r.returncode != 0:
+        msg = (r.stderr or r.stdout).strip().splitlines()
+        raise GhErro(msg[0] if msg else f"gh api saiu com o código {r.returncode}")
+    return r.stdout if accept else json.loads(r.stdout or "null")
+
+
+def _clonar(clone: str, dest: Path) -> bool:
+    """Shallow clone of a git repository into dest. False on any failure."""
+    if not shutil.which("git"):
+        return False
+    try:
+        r = subprocess.run(["git", "clone", "--depth", "1", "--quiet", clone, str(dest)], capture_output=True,
+                           text=True, timeout=240, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+    except subprocess.TimeoutExpired:
+        return False
+    return r.returncode == 0
+
+
+_GH_NOME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+# first path segments of github.com that are pages of the site, not a user or an organization
+_GH_SITE = {"about", "apps", "collections", "contact", "codespaces", "customer-stories", "dashboard", "discussions",
+            "education", "enterprise", "events", "explore", "features", "home", "issues", "join", "login",
+            "logout", "marketplace", "mobile", "new", "nonprofit", "notifications", "orgs", "organizations",
+            "pricing", "pulls", "readme", "resources", "search", "security", "sessions", "settings", "signup",
+            "site", "solutions", "sponsors", "stars", "team", "topics", "trending", "users", "watching",
+            "why-github", "copilot", "premium-support"}
+_GH_POR_PAGINA = 100
+_GH_MAX_PAGINAS = 10  # up to 1.000 comments per list
+
+
+def github_alvo(url: str) -> tuple[str, ...] | None:
+    """What a github.com page is, read from its path: ("issue"|"pull", owner, repo, n), ("release", owner,
+    repo, tag or "" for the list or "latest"), ("wiki", owner, repo, page), ("perfil", owner); None when
+    it is none of these (the site's own pages, discussions, actions...)."""
+    parts = [urllib.parse.unquote(p) for p in urllib.parse.urlparse(url).path.split("/") if p]
+    if not parts or not all(_GH_NOME.fullmatch(p) for p in parts[:2]) or ".." in parts[:2]:
+        return None
+    if len(parts) == 1:
+        return None if parts[0].lower() in _GH_SITE else ("perfil", parts[0])
+    owner, repo, rest = parts[0], parts[1].removesuffix(".git"), parts[2:]
+    if owner.lower() in _GH_SITE:
+        return None
+    if len(rest) >= 2 and rest[0] in ("issues", "pull") and rest[1].isdigit():
+        return ("issue" if rest[0] == "issues" else "pull", owner, repo, rest[1])
+    if rest and rest[0] == "releases":
+        if len(rest) == 1:
+            return ("release", owner, repo, "")
+        if rest[1] == "latest" and len(rest) == 2:
+            return ("release", owner, repo, "latest")
+        if rest[1] == "tag" and len(rest) >= 3:
+            return ("release", owner, repo, "/".join(rest[2:]))
+        return None
+    if rest and rest[0] == "wiki":
+        if len(rest) == 1:
+            return ("wiki", owner, repo, "Home")
+        return ("wiki", owner, repo, rest[1]) if len(rest) == 2 and not rest[1].startswith("_") else None
+    return None
+
+
+def _gh_lista(path: str) -> list:
+    """Every item of a paged list of the API (comments), up to _GH_MAX_PAGINAS pages."""
+    out = []
+    for page in range(1, _GH_MAX_PAGINAS + 1):
+        sep = "&" if "?" in path else "?"
+        got = gh_api(f"{path}{sep}per_page={_GH_POR_PAGINA}&page={page}") or []
+        out += got
+        if len(got) < _GH_POR_PAGINA:
+            break
+    return out
+
+
+def _gh_quem(d: dict | None) -> str:
+    return "@" + ((d or {}).get("user") or (d or {}).get("author") or {}).get("login", "?")
+
+
+def _gh_dia(ts: str | None) -> str:
+    return (ts or "")[:10] or "?"
+
+
+def _gh_corpo(body: str | None) -> str:
+    return (body or "").replace("\r\n", "\n").strip() or "(sem texto)"
+
+
+def _gh_comentarios(titulo: str, itens: list, com_arquivo: bool = False) -> str:
+    if not itens:
+        return f"## {titulo}\n\nNenhum.\n"
+    blocos = []
+    for c in itens:
+        onde = f", em `{c.get('path')}`" if com_arquivo and c.get("path") else ""
+        blocos.append(f"### {_gh_quem(c)}, {_gh_dia(c.get('created_at'))}{onde}\n\n{_gh_corpo(c.get('body'))}\n")
+    return f"## {titulo} ({len(itens)})\n\n" + "\n".join(blocos)
+
+
+def _gh_issue(kind: str, owner: str, repo: str, n: str, url: str) -> tuple[str, str]:
+    if kind == "pull":
+        d = gh_api(f"repos/{owner}/{repo}/pulls/{n}")
+        estado = "mesclado" if d.get("merged") else d.get("state", "?")
+        head = (f"# Pull request #{n}: {d.get('title', '')}\n\n- Link: {url}\n- Repositório: {owner}/{repo}\n"
+                f"- Estado: {estado}\n- Autor: {_gh_quem(d)}\n- Aberto em: {_gh_dia(d.get('created_at'))}\n"
+                f"- Ramos: {(d.get('head') or {}).get('ref', '?')} → {(d.get('base') or {}).get('ref', '?')}\n")
+        extra = "\n" + _gh_comentarios("Comentários de revisão no código",
+                                         _gh_lista(f"repos/{owner}/{repo}/pulls/{n}/comments"), com_arquivo=True)
+    else:
+        d = gh_api(f"repos/{owner}/{repo}/issues/{n}")
+        rotulos = ", ".join(l.get("name", "") for l in d.get("labels") or []) or "nenhum"
+        head = (f"# Issue #{n}: {d.get('title', '')}\n\n- Link: {url}\n- Repositório: {owner}/{repo}\n"
+                f"- Estado: {d.get('state', '?')}\n- Autor: {_gh_quem(d)}\n- Aberta em: {_gh_dia(d.get('created_at'))}\n"
+                f"- Rótulos: {rotulos}\n")
+        extra = ""
+    comentarios = _gh_comentarios("Comentários", _gh_lista(f"repos/{owner}/{repo}/issues/{n}/comments"))
+    text = f"{head}\n## Descrição\n\n{_gh_corpo(d.get('body'))}\n\n{comentarios}{extra}"
+    nome = "issue" if kind == "issue" else "pr"
+    return text, f"github-{owner}-{repo}-{nome}-{n}-{d.get('title', '')}"
+
+
+def _gh_release(owner: str, repo: str, tag: str, url: str) -> tuple[str, str]:
+    def uma(r: dict, nivel: str) -> str:
+        return (f"{nivel} {r.get('name') or r.get('tag_name', '')}\n\n- Tag: {r.get('tag_name', '?')}\n"
+                f"- Publicada em: {_gh_dia(r.get('published_at'))}\n\n{_gh_corpo(r.get('body'))}\n")
+    if tag:
+        path = (f"repos/{owner}/{repo}/releases/latest" if tag == "latest"
+                else f"repos/{owner}/{repo}/releases/tags/{urllib.parse.quote(tag, safe='')}")
+        r = gh_api(path)
+        titulo = r.get("name") or r.get("tag_name", "")
+        return (f"# Release de {owner}/{repo}: {titulo}\n\n- Link: {url}\n- Autor: {_gh_quem(r)}\n\n"
+                + uma(r, "##"), f"github-{owner}-{repo}-release-{r.get('tag_name') or titulo}")
+    rs = gh_api(f"repos/{owner}/{repo}/releases?per_page=30") or []
+    corpo = "\n".join(uma(r, "##") for r in rs) or "Nenhuma release publicada.\n"
+    return (f"# Releases de {owner}/{repo}\n\n- Link: {url}\n- Mostradas: as {len(rs)} mais recentes\n\n"
+            + corpo, f"github-{owner}-{repo}-releases")
+
+
+def _gh_perfil(owner: str, url: str) -> tuple[str, str]:
+    d = gh_api(f"users/{owner}")
+    login = d.get("login", owner)
+    linhas = [f"- {rot}: {d[k]}" for rot, k in (("Tipo", "type"), ("Bio", "bio"), ("Empresa", "company"),
+                                                 ("Local", "location"), ("Site", "blog"),
+                                                 ("Repositórios públicos", "public_repos"),
+                                                 ("Seguidores", "followers")) if d.get(k) not in (None, "")]
+    readme = None
+    caminhos = [f"repos/{login}/{login}/readme"]
+    if d.get("type") == "Organization":
+        caminhos.insert(0, f"repos/{login}/.github/contents/profile/README.md")
+    for c in caminhos:
+        try:
+            readme = gh_api(c, accept="application/vnd.github.raw")
+            break
+        except GhAusente:
+            raise
+        except GhErro:
+            continue
+    nome = f"{d['name']} (@{login})" if d.get("name") else f"@{login}"
+    text = (f"# Perfil do GitHub: {nome}\n\n- Link: {url}\n" + "\n".join(linhas) + "\n\n## README do perfil\n\n"
+            + ((readme or "").strip() or "O perfil não tem README.") + "\n")
+    return text, f"github-perfil-{login}"
+
+
+_WIKI_EXT = (".md", ".markdown", ".mediawiki", ".wiki", ".textile", ".rst", ".asciidoc", ".adoc", ".org",
+             ".creole", ".pod", ".rdoc", ".txt")
+
+
+def _gh_wiki(owner: str, repo: str, page: str, url: str) -> tuple[str, str]:
+    clone = f"https://github.com/{owner}/{repo}.wiki.git"
+    with tempfile.TemporaryDirectory() as td:
+        dest = Path(td) / "wiki"
+        if not _clonar(clone, dest):
+            raise GhErro(f"não consegui clonar a wiki pelo repositório {clone} (wiki vazia, privada, inexistente, "
+                         "sem git ou sem rede)")
+        want = page.replace(" ", "-").lower()
+        files = [f for f in dest.rglob("*") if f.is_file() and ".git" not in f.relative_to(dest).parts
+                 and f.suffix.lower() in _WIKI_EXT]
+        hit = next((f for f in files if f.stem.replace(" ", "-").lower() == want), None)
+        if not hit:
+            nomes = ", ".join(sorted(f.stem for f in files)[:20]) or "nenhuma"
+            raise GhErro(f"a página '{page}' não está no repositório {clone} (páginas: {nomes})")
+        body = hit.read_text(encoding="utf-8", errors="replace").strip()
+    return (f"# Wiki de {owner}/{repo}: {page.replace('-', ' ')}\n\n- Link: {url}\n- Arquivo: {hit.name}\n\n"
+            f"{body}\n", f"github-{owner}-{repo}-wiki-{page}")
+
+
+def via_github_page(url: str) -> tuple[int, str, str, str]:
+    """A github.com page other than a repository or a file, through `gh api` (the wiki through its own
+    repository), as clean markdown without the site's interface. (0, text, name, method) or
+    (code, "", reason, method). Never goes to the web reader."""
+    alvo = github_alvo(url)
+    if not alvo:
+        return 4, "", ("URL recusada: página do GitHub que não sei ler pela API (só repositório, arquivo, issue, "
+                       "PR, release, wiki e perfil); o leitor web traria a interface do site. Mande o link do "
+                       "repositório, do arquivo ou cole o texto."), "gh-api"
+    method = "git-clone (wiki)" if alvo[0] == "wiki" else "gh-api"
+    try:
+        if alvo[0] in ("issue", "pull"):
+            text, name = _gh_issue(*alvo, url)
+        elif alvo[0] == "release":
+            text, name = _gh_release(*alvo[1:], url)
+        elif alvo[0] == "wiki":
+            text, name = _gh_wiki(*alvo[1:], url)
+        else:
+            text, name = _gh_perfil(alvo[1], url)
+    except GhAusente:
+        return 2, "", ("esta página do GitHub é lida pelo gh (GitHub CLI), que não está instalado: instale "
+                       "(brew install gh) e entre com `gh auth login`, ou cole o texto da página."), method
+    except GhErro as e:
+        dica = " Se o gh não estiver conectado, rode `gh auth login`." if method == "gh-api" else ""
+        return 2, "", f"não consegui ler a página do GitHub: {e}.{dica}", method
+    except (ValueError, AttributeError, TypeError) as e:  # an answer of an unexpected shape
+        return 2, "", f"o gh api devolveu uma resposta inesperada ({e}).", method
+    return 0, text, name, method
+
+
+def _repo_low(rel: Path) -> bool:
+    """Changelog, license and docs of old versions: read last, with a smaller limit."""
+    name = rel.name.lower()
+    if name.startswith(_LOW_NAMES) or name.endswith(".license.txt"):
+        return True
+    return any(d.lower() in _LOW_DIRS or re.fullmatch(r"v?\d+(\.(\d+|x))*", d.lower()) for d in rel.parts[:-1])
+
+
 def _repo_pick(root: Path) -> list[Path]:
-    """README first, then the files that explain the project: docs, SKILL/AGENTS/CLAUDE, changelog, manifests."""
+    """README first, then the files that explain the project: docs, SKILL/AGENTS/CLAUDE, manifests;
+    changelog, license and old docs last (weight 6)."""
     files = [f for f in root.rglob("*") if f.is_file() and ".git" not in f.relative_to(root).parts]
     def rank(f: Path):
         rel = f.relative_to(root)
         name = f.name.lower()
         if len(rel.parts) == 1 and name.startswith("readme"):
             return 0
+        if _repo_low(rel):
+            return 6 if f.suffix.lower() in _TEXT_SUFFIXES else None
         if name in ("skill.md", "agents.md", "claude.md"):
             return 1
         if rel.parts[0].lower() in ("docs", "doc", "documentation") and f.suffix.lower() in (".md", ".mdx", ".txt", ".rst"):
             return 2
-        if len(rel.parts) == 1 and (name.startswith(("changelog", "install", "usage")) or f.suffix.lower() in (".md", ".rst")):
+        if len(rel.parts) == 1 and (name.startswith(("install", "usage")) or f.suffix.lower() in (".md", ".rst")):
             return 3
         if len(rel.parts) == 1 and name in ("package.json", "pyproject.toml", "cargo.toml", "plugin.json"):
             return 4
@@ -424,9 +876,14 @@ def _repo_pick(root: Path) -> list[Path]:
     return [f for r, _, f in sorted(x for x in picked if x[0] is not None)]
 
 
+def _n(x: int) -> str:
+    return f"{x:,}".replace(",", ".")
+
+
 def via_repo(clone: str, url: str):
     """(text, name) for a GitHub repository: a shallow clone in a temporary folder, the files that
-    explain it joined into one text with the commit id, then the clone is deleted. None on failure."""
+    explain it joined into one text with the commit id, the list of what was read and of what was
+    left out (and why), then the clone is deleted. None on failure."""
     if not shutil.which("git"):
         return None
     with tempfile.TemporaryDirectory() as td:
@@ -439,22 +896,41 @@ def via_repo(clone: str, url: str):
         sha = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
         all_files = sorted(str(f.relative_to(dest)) for f in dest.rglob("*")
                            if f.is_file() and ".git" not in f.relative_to(dest).parts)
-        parts, total, read = [], 0, []
+        parts, total, low_total, read, out = [], 0, 0, [], []
         for f in _repo_pick(dest):
+            rel = str(f.relative_to(dest))
+            low = _repo_low(f.relative_to(dest))
+            if total >= REPO_TOTAL_LIMIT:
+                out.append(f"{rel}: limite total do repositório ({_n(REPO_TOTAL_LIMIT)} caracteres)")
+                continue
+            if low and low_total >= REPO_LOW_TOTAL:
+                out.append(f"{rel}: peso baixo (changelog, licença ou docs antigos), "
+                           f"acima de {_n(REPO_LOW_TOTAL)} caracteres desse tipo")
+                continue
             body = f.read_text(encoding="utf-8", errors="replace")
             if "\x00" in body[:2000]:
+                out.append(f"{rel}: binário")
                 continue
-            cut = body[:REPO_TEXT_LIMIT]
-            if total + len(cut) > REPO_TOTAL_LIMIT:
-                break
-            rel = str(f.relative_to(dest))
-            read.append(rel + ("" if len(body) <= REPO_TEXT_LIMIT else " (cortado)"))
+            limit = min(REPO_LOW_LIMIT if low else REPO_TEXT_LIMIT, REPO_TOTAL_LIMIT - total)
+            if low:
+                limit = min(limit, REPO_LOW_TOTAL - low_total)
+            if limit <= 0 or (len(body) > limit and limit < 200):
+                out.append(f"{rel}: limite total do repositório ({_n(REPO_TOTAL_LIMIT)} caracteres)")
+                continue
+            cut = body[:limit]
+            if len(body) > limit:
+                out.append(f"{rel}: cortado em {_n(limit)} de {_n(len(body))} caracteres")
+            read.append(rel)
             parts.append(f"## Arquivo: {rel}\n\n{cut.strip()}\n")
             total += len(cut)
+            if low:
+                low_total += len(cut)
     owner_repo = clone.removeprefix("https://github.com/").removesuffix(".git")
     tree = "\n".join(all_files[:REPO_TREE_LIMIT]) + ("\n…" if len(all_files) > REPO_TREE_LIMIT else "")
+    listed = lambda xs: "\n".join(f"- {x}" for x in xs) or "- nada"
     head = (f"# Repositório {owner_repo}\n\n- Link: {url}\n- Commit: {sha}\n- Arquivos no repositório: {len(all_files)}\n"
-            f"- Arquivos lidos: {', '.join(read) or 'nenhum'}\n\n## Estrutura\n\n```text\n{tree}\n```\n\n")
+            f"- Lidos: {len(read)}\n\n## Arquivos lidos\n\n{listed(read)}\n\n"
+            f"## Ficou de fora\n\n{listed(out)}\n\n## Estrutura\n\n```text\n{tree}\n```\n\n")
     return head + "\n".join(parts), "repo-" + W.slugify(owner_repo.replace("/", "-"))
 
 
@@ -499,6 +975,148 @@ def looks_like_login_wall(text: str) -> bool:
            r"\b(sign ?up|create (an )?account|criar conta|cadastre-se)\b",
            r"\b(continue with (google|apple|facebook)|continuar com)\b"]
     return sum(1 for f in fam if re.search(f, visible, re.I)) >= 2
+
+
+# Phrases that only an error, block or bot-check page says. They only count in a short text: a long
+# article that cites "404 Not Found" or a "404.3k" view counter is still a real reading.
+_ERRO_RE = re.compile(
+    r"^#{1,3}\s*(404|403|410|500)\b|\b(404|403|410)\s*[-:–]?\s*(not found|forbidden|gone)\b|"
+    r"\bpage (was )?not found\b|\bp[áa]gina n[ãa]o (encontrada|existe)\b|\b403 forbidden\b|"
+    r"\baccess (is )?denied\b|\bacesso negado\b|\bjust a moment\.\.\.|"
+    r"\benable javascript and cookies\b|\bverify you are human\b|\bchecking your browser\b|"
+    r"\battention required\b",
+    re.I | re.M)
+# Methods whose text came from a web reader or the HTML converter (not a file, a repo or an API).
+WEB_READERS = {"context-dev", "firecrawl", "exa (grátis)", "stdlib-html"}
+_CURTO = 2000  # visible characters; error and shell pages are short, articles are not
+
+
+def nao_leitura(text: str) -> str | None:
+    """Why the text a reader returned is not a reading of the page (error, login, menu), or None.
+
+    Readers answer 200 with the text of an error page, a login page or only the site menu. None of it
+    may be cited, so the caller refuses it with this reason."""
+    visible = re.sub(r"\s+", " ", text).strip()
+    if len(visible) < _CURTO and _ERRO_RE.search(text):
+        return "parece uma página de erro (não encontrada, bloqueada ou checagem de robô), não o conteúdo."
+    if looks_like_login_wall(text):
+        return "parece uma página de login, não o conteúdo."
+    prosa = _palavras_de_prosa(text)
+    if prosa < _PROSA_VAZIA or (prosa < _PROSA_MINIMA and _sinal_de_menu(text, prosa)):
+        return "parece só o menu do site ou uma página vazia (quase nada de texto corrido), não o conteúdo."
+    return None
+
+
+def _espelho_baixar(url: str, indice: bool = False) -> tuple[str | None, str]:
+    """Download one mirror candidate. (text, "") when it is a whole markdown reading, else (None, why).
+
+    An index (llms.txt) is only a list of links, so it is not held to the reading test."""
+    refused = secret_in_url(url) or host_problem(url)
+    if refused:
+        return None, f"recusado: {refused}"
+    try:
+        body, ctype, _ = http_get(url)
+    except Exception as e:  # 404, timeout, refused redirect: just not a mirror
+        return None, f"falhou ({e})"
+    text = body.decode("utf-8", errors="replace")
+    if not re.search(r"text/(plain|markdown)", ctype, re.I) or re.match(r"\s*<(!doctype|html)", text, re.I):
+        return None, "não é markdown"
+    if not indice and (exa_cortado(text) is not None or nao_leitura(text)):
+        return None, "não serve (vazio, erro ou cortado)"
+    return text, ""
+
+
+def _sem_md(path: str) -> str:
+    path = re.sub(r"\.md$", "", path)
+    return re.sub(r"/index$", "", path).rstrip("/") or "/"
+
+
+def _llms_link(indice: str, indice_url: str, page: str) -> str | None:
+    """The link in an llms.txt index that points to this same page (same site and path, as .md)."""
+    want = urllib.parse.urlsplit(page)
+    for raw in re.findall(r"\]\(\s*([^)\s]+)", indice) + re.findall(r"(?<!\()https?://[^\s)\]>]+", indice):
+        link = urllib.parse.urljoin(indice_url, raw)
+        got = urllib.parse.urlsplit(link)
+        if (got.netloc == want.netloc and got.path.endswith(".md")
+                and _sem_md(got.path) == _sem_md(want.path)):
+            return urllib.parse.urlunsplit((got.scheme, got.netloc, got.path, "", ""))
+    return None
+
+
+def docs_espelho(url: str) -> tuple[str | None, str]:
+    """A documentation page in markdown when the reader brought only its menu or a cut text.
+
+    Tries <url>.md, then <origin>/llms.txt (only the link in it that points to this same page).
+    Returns (text, "") or (None, a sentence saying what was tried)."""
+    u = urllib.parse.urlsplit(url)
+    if u.scheme not in ("http", "https"):
+        return None, ""
+    page = urllib.parse.urlunsplit((u.scheme, u.netloc, u.path.rstrip("/") or "/", "", ""))
+    tried = []
+    if not page.endswith(".md") and u.path.strip("/"):
+        cand = page + ".md"
+        text, why = _espelho_baixar(cand)
+        if text:
+            return text, ""
+        tried.append(f"{cand} ({why})")
+    indice_url = f"{u.scheme}://{u.netloc}/llms.txt"
+    indice, why = _espelho_baixar(indice_url, indice=True)
+    if not indice:
+        tried.append(f"{indice_url} ({why})")
+    else:
+        link = _llms_link(indice, indice_url, page)
+        if not link:
+            tried.append(f"{indice_url} (não aponta para esta página)")
+        elif link == page + ".md":
+            pass  # already tried above
+        else:
+            text, why = _espelho_baixar(link)
+            if text:
+                return text, ""
+            tried.append(f"{link}, indicado no llms.txt ({why})")
+    return None, " Tentei o espelho em markdown: " + "; ".join(tried) + "." if tried else ""
+
+
+def _tentar_espelho(url: str, text: str | None, method: str | None) -> tuple[str | None, str | None, str]:
+    """When a web reader brought a non-reading or a cut text, swap it for the docs mirror if there is one."""
+    if method not in WEB_READERS or not text or (exa_cortado(text) is None and not nao_leitura(text)):
+        return text, method, ""
+    got, tried = docs_espelho(url)
+    return (got, "espelho-md", "") if got else (text, method, tried)
+
+
+_PROSA_MINIMA = 30  # words of running text outside headings and links; below it, a menu is refused
+_PROSA_VAZIA = 10  # below this, an empty shell: refused even without links
+_LINKS_DE_MENU = 6  # a menu has at least this many links...
+_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\([^)]*\)|(?<!\()https?://\S+")
+
+
+def _sinal_de_menu(text: str, prosa: int) -> bool:
+    """The links rule the text: at least _LINKS_DE_MENU of them and either most non-empty lines are
+    links or headings, or there is a link for every 3 words of prose (a menu laid out on one line).
+    A short real page (a title, a paragraph, a few links) has no such sign."""
+    linhas = [l for l in text.splitlines() if l.strip()]
+    links = len(_LINK_RE.findall(text))
+    if links < _LINKS_DE_MENU:
+        return False
+    def de_navegacao(l: str) -> bool:
+        if re.match(r"\s*#", l):
+            return True
+        resto = _LINK_RE.sub(" ", l)
+        return bool(_LINK_RE.search(l)) and len(re.findall(r"[^\W\d_]{2,}", resto)) < 3
+    nav = sum(1 for l in linhas if de_navegacao(l))
+    return nav * 2 > len(linhas) or links * 3 >= prosa
+
+
+def _palavras_de_prosa(text: str) -> int:
+    """Words of running text: link markup, bare URLs, headings and image tags do not count."""
+    n = 0
+    for line in text.splitlines():
+        if re.match(r"\s*#", line):
+            continue
+        line = re.sub(r"!?\[[^\]]*\]\([^)]*\)|https?://\S+|\[IMAGE:[^\]]*\]", " ", line)
+        n += len(re.findall(r"[^\W\d_]{2,}", line))
+    return n
 
 
 class _Text(HTMLParser):
@@ -548,6 +1166,34 @@ def html_to_text(raw: bytes) -> tuple[str, str]:
     text = re.sub(r"\n[ \t]+", "\n", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip() + "\n", p.title.strip()
+
+
+_HTML_MINIMO = 300  # words in the page's own text below which the HTML says nothing about size
+_FRACAO_MINIMA = 0.5  # the reader must bring at least this share of the page's words
+
+
+def _palavras(text: str) -> int:
+    return len(re.findall(r"[^\W\d_]{2,}", text))
+
+
+def fracao_do_html(text: str, html_bytes: bytes) -> float | None:
+    """Share of the page's words (stdlib text of the HTML, menus skipped) that the reader brought.
+
+    None when the HTML has too few words to judge (a JavaScript shell, a tiny page)."""
+    base = _palavras(html_to_text(html_bytes)[0])
+    if base < _HTML_MINIMO:
+        return None
+    return _palavras(text) / base
+
+
+def conferir_tamanho(text: str, html_bytes: bytes) -> dict:
+    """{"completa": bool} plus "motivo_incompleta" when the reader lost most of the page."""
+    f = fracao_do_html(text, html_bytes)
+    if f is None or f >= _FRACAO_MINIMA:
+        return {"completa": True}
+    return {"completa": False,
+            "motivo_incompleta": f"o leitor trouxe {round(f * 100)}% do texto da página (HTML); "
+                                 "o corpo pode ter ficado de fora."}
 
 
 def via_context_dev(url: str) -> str | None:
@@ -607,6 +1253,34 @@ def already_in(root: Path, url: str) -> Path | None:
     return None
 
 
+_CAPTURE_LINE = re.compile(r"^(?:URL:|- Link:)\s*\S+\s*$")  # Exa's header / the repository header
+_EXA_MORE = re.compile(r"\[Showing characters \d+ to \d+\. Call web_fetch_exa with this URL and offset=\d+ "
+                       r"to read more\.\]\s*$")
+
+
+def content_key(text: str) -> str:
+    """sha256 of what the source says, without what only the capture adds: the URL line the Exa
+    reader and the repository header put near the top, and Exa's "read more" marker at the end.
+    So the same source reached by two URLs has the same key."""
+    lines = text.replace("\r\n", "\n").strip().split("\n")
+    head = [l for l in lines[:8] if not _CAPTURE_LINE.match(l)]
+    body = _EXA_MORE.sub("", "\n".join(head + lines[8:]))
+    body = re.sub(r"\n{3,}", "\n\n", body).strip()
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def same_content_in(root: Path, text: str) -> Path | None:
+    """The raw source already captured with this same content (from another URL), if any."""
+    want = content_key(text)
+    for f in sorted((root / "raw").rglob("*")):
+        if f.suffix not in (".md", ".txt") or not f.is_file():
+            continue
+        _, body = W.split_frontmatter(f.read_text(encoding="utf-8", errors="replace"))
+        if content_key(body) == want:
+            return f
+    return None
+
+
 def _save_image(root: Path, url: str, body: bytes, ctype: str, name_arg, dry_run: bool) -> tuple[int, dict]:
     """An image goes to raw/assets/ as it is. The skill then looks at it: a chart stays as an image,
     an image of text also gets its text written out as a source."""
@@ -625,30 +1299,54 @@ def _save_image(root: Path, url: str, body: bytes, ctype: str, name_arg, dry_run
 
 
 def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool = False,
-              again: bool = False) -> tuple[int, dict]:
+              again: bool = False, veio_de: str | None = None) -> tuple[int, dict]:
     """Capture one URL. Returns (exit code, JSON summary); never prints."""
     url = url.strip()
+    if _TCO_RE.fullmatch(url.split("?")[0]):
+        real, problem = expand_tco(url)
+        if problem and not real and "não devolveu" in problem:
+            return 2, {"ok": False, "error": f"não consegui abrir o t.co: {problem}.", "url": url}
+        if not real:
+            return 4, {"ok": False, "error": f"URL recusada: o t.co leva a um endereço recusado ({problem}). "
+                       "Nada foi baixado.", "url": None}
+        url = real
     if not again:
         old = already_in(root, url)
         if old:  # do not download (or pay for) the same link twice
             return 0, {"ok": True, "method": "já estava no wiki", "path": str(old), "url": url,
                        "ja_existia": True}
     method, text, title, pdf_bytes = None, None, "", None
+    html_body = None  # the page's HTML when a web reader replaced it: its size is checked against the text
 
     refused = secret_in_url(url) or host_problem(url)
     if refused:
         return 4, {"ok": False, "error": f"URL recusada: {refused}. Nada foi baixado.", "url": None}
 
-    social = via_scrapecreators(url)
+    gh = None
+    if github_page(url):  # never the web reader: it would bring the site's interface (sign-in, stars, menus)
+        code, gtext, gname, gmethod = via_github_page(url)
+        if code:
+            return code, {"ok": False, "method": gmethod, "url": url, "error": gname + " Nada foi guardado."}
+        gh = (gtext, gname, "articles", gmethod)
+    if x_article(url):
+        return 3, {"ok": False, "error": "artigo do X (x.com/i/article/...): formato não suportado ainda. "
+                   "Cole o texto do artigo ou mande o link do post que o publicou.", "url": url}
+    if drive_folder_id(url):
+        return _drive_folder(url, root, dry_run, again)
+
+    social = gh[:3] if gh else via_scrapecreators(url)
     sub_override = None
     if not social and repo_url(url):
         got = via_repo(repo_url(url), url)
-        if got:
-            social = (got[0], got[1], "articles")
+        if not got:  # never fall back to the web reader for a GitHub page
+            return 2, {"ok": False, "method": "git-clone", "url": url,
+                       "error": f"não consegui clonar {repo_url(url)} (repositório privado, inexistente, "
+                                "sem git ou sem rede); a página do GitHub não vai ao leitor web. Nada foi guardado."}
+        social = (got[0], got[1], "articles")
     try:
         if social:
             text, title, sub_override = social
-            method = "scrapecreators" if social_kind(url) else "git-clone"
+            method = gh[3] if gh else "scrapecreators" if social_kind(url) else "git-clone"
         raw = None if social else raw_endpoint(url)
         if social:
             pass
@@ -695,8 +1393,12 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
                     return 3, {"ok": False, "error": "PDF sem camada de texto (provavelmente imagem escaneada); use OCR (context-dev parse handle --ocr) ou leia com o Read"}
             elif re.search(r"text/(plain|markdown)|application/(json|xml)", ctype, re.I):
                 text, method = body.decode("utf-8", errors="replace"), "direct"
+            elif url.startswith(DRIVE_DOWNLOAD):
+                return 3, {"ok": False, "error": "o Drive devolveu uma página em vez do arquivo (arquivo grande "
+                           "pede confirmação, ou o arquivo não é público); nada foi guardado.", "url": url}
             else:
                 _, title = html_to_text(body)
+                html_body = body
                 text = via_context_dev(url)
                 method = "context-dev"
                 if not text:
@@ -717,23 +1419,63 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
                 "vem completo. Outra saída: colar o texto do post.")
     if not text or len(text.strip()) < 50:
         return 3, {"ok": False, "error": "conteúdo vazio ou curto demais." + hint, "method": method}
-    if method not in ("scrapecreators", "git-clone") and looks_like_login_wall(text):
+    text, method, tentou = _tentar_espelho(url, text, method)
+    hint += tentou
+    if exa_cortado(text) is not None:  # never save a cut text as if it were whole
+        return 3, {"ok": False, "error": f"cortada: o leitor parou no caractere {exa_cortado(text)} e o resto não "
+                   "veio; nada foi guardado." + hint, "method": method}
+    if method not in ("scrapecreators", "git-clone", "gh-api", "git-clone (wiki)") and looks_like_login_wall(text):
         return 3, {"ok": False, "error": "parece uma página de login, não o conteúdo." + hint, "method": method}
+    motivo = nao_leitura(text) if method in WEB_READERS else None
+    if motivo:
+        return 3, {"ok": False, "error": motivo + hint, "method": method}
+    # only an HTML page read by a web reader is judged by size (not PDF, repo, raw, file, ScrapeCreators)
+    tamanho = None
+    if html_body is not None:
+        tamanho = conferir_tamanho(text, html_body) if method != "stdlib-html" else {"completa": True}
 
-    text = wrap_long_lines(strip_base64_images(text.replace("\r\n", "\n")))
+    text = wrap_long_lines(strip_base64_images(expand_tco_in_text(text.replace("\r\n", "\n"))))
     # sources that are not clean markdown must not be .md (Obsidian would parse their [[...]])
     is_wikitext = W.needs_txt(text)
     name = W.slugify(name_arg) if name_arg else (W.slugify(title)[:70] if social else default_name(url, title))
     sub = sub_override or ("papers" if pdf_bytes else "articles")
     ext = ".txt" if is_wikitext else ".md"
     with _WRITE_LOCK:  # parallel downloads must not pick the same file name
-        return _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run)
+        dup = None if again else same_content_in(root, text)
+        if dup:  # the same source reached by another URL
+            return 0, {"ok": True, "method": "já estava no wiki", "path": str(dup), "url": url,
+                       "ja_existia": True, "duplicata_de": str(dup)}
+        return _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run, tamanho, veio_de)
 
 
-def _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run) -> tuple[int, dict]:
+def tipo_da_fonte(method: str, sub: str, pdf_bytes) -> str:
+    """The ficha's tipo for a captured source (raw_hash.py stamp --tipo)."""
+    if method == "git-clone":
+        return "repositorio"
+    if sub == "transcripts":
+        return "transcricao"
+    if method == "scrapecreators":
+        return "post"
+    if pdf_bytes or "pdf" in (method or ""):
+        return "pdf"
+    return "pagina"
+
+
+def _ficha_args(method, sub, pdf_bytes, tamanho, veio_de) -> list[str]:
+    args = ["--tipo", tipo_da_fonte(method, sub, pdf_bytes)]
+    c = (tamanho or {}).get("completa")
+    args += ["--completa", "sim" if c is True else "nao" if c is False else "nao-conferido"]
+    if c is False and (tamanho or {}).get("motivo_incompleta"):
+        args += ["--motivo", tamanho["motivo_incompleta"]]
+    if veio_de:
+        args += ["--veio-de", veio_de]
+    return args
+
+
+def _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run, tamanho=None, veio_de=None) -> tuple[int, dict]:
     target = unique(root / "raw" / sub / f"{name}{ext}")
     summary = {"ok": True, "method": method, "path": str(target), "lines": text.count("\n"),
-               "chars": len(text), "url": url}
+               "chars": len(text), "url": url, **(tamanho or {})}
     if dry_run:
         summary["dry_run"] = True
         return 0, summary
@@ -744,7 +1486,7 @@ def _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run) -> tuple[
         summary["pdf"] = str(pdf_path)
     target.write_text(text, encoding="utf-8")
     subprocess.run([sys.executable, str(Path(__file__).with_name("raw_hash.py")), "stamp", str(target), "--url", url,
-                    "--date", dt.date.today().isoformat()], check=True, stdout=subprocess.DEVNULL)
+                    "--date", dt.date.today().isoformat(), *_ficha_args(method, sub, pdf_bytes, tamanho, veio_de)], check=True, stdout=subprocess.DEVNULL)
     summary["sha256"] = W.body_sha256(target.read_text(encoding="utf-8"))
     return 0, summary
 

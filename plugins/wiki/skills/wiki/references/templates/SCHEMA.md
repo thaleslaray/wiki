@@ -85,8 +85,19 @@ Gerado por `scripts/raw_hash.py stamp`, nunca à mão:
 source_url: https://exemplo.com/artigo
 ingested: AAAA-MM-DD
 sha256: <hash do corpo, calculado pelo script>
+autor: Nome do autor          # só quando a fonte diz
+publicado: AAAA-MM-DD         # a data que a fonte diz, não a de hoje
+tipo: pagina                  # pagina | post | repositorio | pdf | texto-colado | transcricao
+tamanho: 120                  # linhas do corpo, contadas pelo script
+completa: sim                 # sim | nao | nao-conferido
+motivo_incompleta: "..."      # só com completa: nao
+veio_de: https://...          # quando foi baixada a partir de outra (link do post, pasta do Drive)
 ---
 ```
+
+As linhas de `autor` em diante são a ficha da fonte; o `sha256` cobre só o corpo, então a ficha não o muda.
+Fonte antiga sem ficha continua valendo (o lint só avisa, em "Para saber"); `completa: nao` aparece no
+lint como decisão: buscar o texto inteiro ou aceitar como está.
 
 ## Tag Taxonomy
 

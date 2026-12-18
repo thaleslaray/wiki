@@ -34,6 +34,7 @@ LABEL = {
     "merge-candidate": "possível duplicata", "log": "registro", "raw-format": "formato da fonte",
     "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura", "citation-lines": "citação sem linha",
     "shallow": "lida por cima", "listed-not-cited": "fonte só listada", "fila": "fila de decisão", "sintese": "síntese",
+    "raw-ficha": "fonte sem ficha", "raw-incompleta": "fonte incompleta",
 }
 
 SEVERITY = [
@@ -308,6 +309,16 @@ def main() -> int:
             if actual != str(data["sha256"]).strip():
                 add("warn", "drift", rp, "a fonte guardada foi alterada depois de entrar no wiki (o código de conferência não bate)",
                     "fontes em raw/ não devem mudar: veja quem editou; se a fonte mudou de verdade, guarde a nova versão")
+        # the ficha (tarefa 06): missing only on sources from before it existed, so just informational
+        falta = [k for k in ("tipo", "tamanho", "completa") if data.get(k) in (None, "")]
+        if falta:
+            add("info", "raw-ficha", rp, f"fonte sem a ficha completa (falta {', '.join(falta)}); normal em fonte antiga",
+                "as fontes novas ganham a ficha ao entrar; numa antiga, raw_hash.py stamp " + rp
+                + " --tipo ... acrescenta, mas move as linhas do corpo (refaça as citações ^[...:N] a ela)")
+        if str(data.get("completa", "")).strip().lower() in ("nao", "não", "false"):
+            motivo = str(data.get("motivo_incompleta") or "sem motivo anotado")
+            add("review", "raw-incompleta", rp, f"fonte guardada incompleta: {motivo}",
+                "busque o texto inteiro (outro leitor, o PDF, colar o texto) e guarde a nova versão; ou aceite como está")
 
     # stale: page updated far older than the newest raw source mentioning it
     for rp, inf in info.items():
@@ -415,7 +426,7 @@ def main() -> int:
                     "renomeie para .txt (e ajuste sources:/citações) ou recapture em markdown")
 
     # collapse noisy informational findings
-    for check in ("confidence", "summary", "uncited-source"):
+    for check in ("confidence", "summary", "uncited-source", "raw-ficha"):
         group = [f for f in findings if f["check"] == check and f["severity"] == "info"]
         if len(group) > 8:
             findings[:] = [f for f in findings if f not in group]

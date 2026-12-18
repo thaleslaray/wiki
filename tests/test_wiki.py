@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -960,6 +961,75 @@ class TestBatchFetch(unittest.TestCase):
 
 
 
+class TestDuplicataPorConteudo(unittest.TestCase):
+    """Tarefa 07: a mesma fonte por duas URLs não é guardada duas vezes."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.t = Path(self.tmp.name)
+        self.root = self.t / "wiki"
+        run("wiki_init.py", "--wiki", str(self.root), "--today", TODAY, check=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def fontes(self):
+        return [f for f in (self.root / "raw").rglob("*") if f.is_file() and f.suffix in (".md", ".txt")
+                and f.name != ".gitkeep"]
+
+    def test_700_same_content_two_urls_saved_once(self):
+        texto = "# Nota\n" + "conteúdo de teste com texto suficiente. " * 5
+        a, b = self.t / "a" / "nota.md", self.t / "b" / "copia.md"
+        for f in (a, b):
+            f.parent.mkdir()
+            f.write_text(texto)
+        first = json.loads(run("fetch_source.py", f"file://{a}", "--wiki", str(self.root), check=True).stdout)
+        second = json.loads(run("fetch_source.py", f"file://{b}", "--wiki", str(self.root), check=True).stdout)
+        self.assertTrue(second.get("ja_existia"))
+        self.assertEqual(second["path"], first["path"])
+        self.assertEqual(second["duplicata_de"], first["path"])
+        self.assertEqual(len(self.fontes()), 1)
+
+    def test_702_different_content_or_de_novo_is_saved(self):
+        a, b = self.t / "a.md", self.t / "b.md"
+        a.write_text("# Nota A\n" + "um texto sobre a primeira coisa, longo o bastante. " * 5)
+        b.write_text("# Nota B\n" + "um texto sobre a segunda coisa, longo o bastante. " * 5)
+        run("fetch_source.py", f"file://{a}", "--wiki", str(self.root), check=True)
+        other = json.loads(run("fetch_source.py", f"file://{b}", "--wiki", str(self.root), check=True).stdout)
+        self.assertNotIn("ja_existia", other)
+        c = self.t / "c.md"
+        c.write_text(a.read_text())
+        forced = json.loads(run("fetch_source.py", f"file://{c}", "--wiki", str(self.root), "--de-novo",
+                                check=True).stdout)
+        self.assertNotIn("ja_existia", forced)
+        self.assertEqual(len(self.fontes()), 3)
+
+    def via_readers(self, pages):
+        """fetch_one in this process: the direct download fails and the Exa reader answers from pages."""
+        import urllib.error
+        saved = (F.http_get, F.via_context_dev, F.via_firecrawl, F.via_exa_keyless)
+
+        def refuse(url):
+            raise urllib.error.URLError("403")
+        F.http_get, F.via_context_dev, F.via_firecrawl = refuse, (lambda u: None), (lambda u: None)
+        F.via_exa_keyless = lambda u: pages[u]
+        try:
+            return [F.fetch_one(u, self.root)[1] for u in pages]
+        finally:
+            F.http_get, F.via_context_dev, F.via_firecrawl, F.via_exa_keyless = saved
+
+    def test_701_exa_url_line_is_not_part_of_the_content(self):
+        corpo = "Um artigo inteiro sobre captura de fontes, com texto suficiente. " * 6
+        pages = {u: f"# Artigo\nURL: {u}\n\n{corpo}\n" for u in
+                 ("https://exemplo.com/artigo", "https://exemplo.com/artigo?utm_source=x")}
+        first, second = self.via_readers(pages)
+        self.assertNotIn("ja_existia", first)
+        self.assertTrue(second.get("ja_existia"))
+        self.assertEqual(second["duplicata_de"], first["path"])
+        self.assertEqual(len(self.fontes()), 1)
+
+
+
 PNG_1PX = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
                         "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082")
 
@@ -1234,6 +1304,107 @@ class TestFrontmatterWriter(unittest.TestCase):
         self.assertEqual(W.parse_frontmatter(n)[0]["teste"], {"o_que": "novo: sim", "como_saber": "ver"})
 
 
+class TestNaoLeitura(unittest.TestCase):
+    """Tarefa 02: leitor que devolve 200 com página de erro, login ou só o menu não vira fonte."""
+
+    ARTIGO = ("O texto fala de servidores e de como o erro 404 Not Found aparece quando a rota some. "
+              "Também cita o 403 Forbidden e quem precisa fazer sign in antes de ler. ") * 40
+
+    def test_200_error_pages_refused(self):
+        for text in ["# 404\n\nPage not found. The page you are looking for does not exist.\n[Home](/)",
+                     "404 Not Found\n\nnginx",
+                     "# 403 Forbidden\n\nYou don't have permission to access this resource.",
+                     "Access denied\n\nYou do not have access to this page. Reference #18.2f",
+                     "Just a moment...\n\nEnable JavaScript and cookies to continue",
+                     "Verify you are human by completing the action below.\n\nexample.com needs to review"]:
+            motivo = F.nao_leitura(text)
+            self.assertIsNotNone(motivo, text)
+            self.assertIn("erro", motivo, text)
+
+    def test_201_long_article_mentioning_errors_passes(self):
+        self.assertIsNone(F.nao_leitura(self.ARTIGO))
+        self.assertIsNone(F.nao_leitura("Lançamento com 404.3k views e 1.1k likes. " * 60))
+
+    def test_202_login_page_refused(self):
+        motivo = F.nao_leitura("Sign in\nCreate account\nContinue with Google")
+        self.assertIn("login", motivo)
+
+    def test_203_menu_or_empty_shell_refused(self):
+        menu = "\n".join(f"- [Item {i}](https://ex.com/{i})" for i in range(40)) + "\n\n© 2026 Ex"
+        casca = "# Paste the post. Get the file.\n\nUnlocks after the two steps above.\n\n[Continue](/next)"
+        for text in (menu, casca):
+            motivo = F.nao_leitura(text)
+            self.assertIsNotNone(motivo, text)
+            self.assertIn("menu", motivo)
+
+    def test_204_short_real_text_passes(self):
+        nota = ("Uma nota curta, mas de verdade: o autor explica em três frases por que trocou de editor. "
+                "Diz que o antigo travava com arquivos grandes e que o novo abre tudo na hora. "
+                "Termina recomendando testar antes de migrar o projeto inteiro.")
+        self.assertIsNone(F.nao_leitura(nota))
+        self.assertIsNone(F.nao_leitura(self.ARTIGO + "\n" + "\n".join(f"- [L{i}](/{i})" for i in range(30))))
+
+    CURTA = ("# Planilha para Markdown\n\n"
+             "Uma biblioteca pequena que converte planilhas em tabelas de markdown, com fórmulas, "
+             "várias abas e datas no formato certo.\n\n"
+             "- [Documentação](https://planilha.dev/docs)\n- [Código](https://github.com/ana/planilha)\n"
+             "- [Exemplos](https://planilha.dev/exemplos)\n")
+
+    def test_207_short_real_page_passes(self):
+        self.assertLess(F._palavras_de_prosa(self.CURTA), 30)  # still short: the old rule refused it
+        self.assertIsNone(F.nao_leitura(self.CURTA))
+
+    def test_208_menu_with_a_little_prose_is_refused(self):
+        menu = ("Bem-vindo à documentação da ferramenta: escolha uma das seções abaixo para começar a ler.\n\n"
+                + "\n".join(f"- [Seção {i}](https://docs.example.com/{i})" for i in range(20)))
+        self.assertGreaterEqual(F._palavras_de_prosa(menu), 10)
+        self.assertIn("menu", F.nao_leitura(menu))
+        em_linha = ("Escolha uma área do site para continuar lendo sobre o produto e seus planos. "
+                    + " | ".join(f"[Área {i}](/a{i})" for i in range(12)))
+        self.assertIn("menu", F.nao_leitura(em_linha))
+
+    def test_209_fetch_saves_the_short_real_page(self):
+        code, out, files = self._fetch_with_reader(self.CURTA)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(files), 1)
+
+    def _fetch_with_reader(self, reader_text):
+        """fetch_one in this process: the page is HTML, the web reader answers with reader_text. No network."""
+        names = ("http_get", "via_context_dev", "via_firecrawl", "via_exa_keyless", "via_scrapecreators")
+        saved = {n: getattr(F, n) for n in names}
+        html = b"<html><head><title>Guia</title></head><body><p>texto</p></body></html>"
+        F.http_get = lambda url: (html, "text/html; charset=utf-8", url)
+        F.via_scrapecreators = lambda url: None
+        F.via_context_dev = lambda url: None
+        F.via_firecrawl = lambda url: reader_text
+        F.via_exa_keyless = lambda url: self.fail("o Exa não deve ser chamado")
+        try:
+            with tempfile.TemporaryDirectory() as t:
+                root = Path(t)
+                (root / "raw" / "articles").mkdir(parents=True)
+                code, out = F.fetch_one("https://docs.example.com/guia", root)
+                return code, out, sorted(p.name for p in (root / "raw").rglob("*") if p.is_file())
+        finally:
+            for n, f in saved.items():
+                setattr(F, n, f)
+
+    def test_205_fetch_refuses_error_and_menu_from_reader(self):
+        menu = "\n".join(f"- [Seção {i}](https://docs.example.com/{i})" for i in range(30))
+        for text, palavra in (("# 404\n\nPage not found. The page you are looking for does not exist.\n\n[Voltar ao início](/)", "erro"), (menu, "menu")):
+            code, out, files = self._fetch_with_reader(text)
+            self.assertEqual(code, 3, out)
+            self.assertFalse(out["ok"])
+            self.assertIn(palavra, out["error"])
+            self.assertEqual(out["method"], "firecrawl")
+            self.assertEqual(files, [])
+
+    def test_206_fetch_keeps_long_article_from_reader(self):
+        code, out, files = self._fetch_with_reader(self.ARTIGO)
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out["ok"])
+        self.assertEqual(len(files), 1)
+
+
 class TestRevisao(unittest.TestCase):
     """Fila de decisão: revisão da manhã, decisões e placar."""
     HOJE = "2026-12-18"
@@ -1387,6 +1558,733 @@ class TestRevisao(unittest.TestCase):
         self.fonte("a", "2026-12-15", "status: talvez\ndecisao: testar\n")
         self.assertTrue(self.w.has("fila", "status: 'talvez'"))
         self.assertTrue(self.w.has("fila", "sem o teste definido"))
+
+
+def _exa_marca(a, b):
+    return f"\n\n[Showing characters {a} to {b}. Call web_fetch_exa with this URL and offset={b} to read more.]"
+
+
+class TestExaCorte(unittest.TestCase):
+    """The free Exa reader cuts long pages with a marker at the end: page through it or refuse. No network."""
+
+    URL = "https://site.test/artigo"
+
+    def setUp(self):
+        self.saved = {k: getattr(F, k) for k in ("_exa_call", "http_get", "via_context_dev", "via_firecrawl",
+                                                  "via_exa_keyless", "host_problem")}
+        self.saved_env = os.environ.pop("LLM_WIKI_NO_KEYLESS", None)
+        self.pages, self.offsets = {}, []
+        F._exa_call = lambda url, offset=0: (self.offsets.append(offset), self.pages.get(offset))[1]
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "raw" / "articles").mkdir(parents=True)
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            setattr(F, k, v)
+        if self.saved_env is not None:
+            os.environ["LLM_WIKI_NO_KEYLESS"] = self.saved_env
+        self.tmp.cleanup()
+
+    def test_190_pages_are_joined_without_the_marker(self):
+        um = "# dono/repo\nURL: https://site.test/artigo\n\n" + "primeira parte da página. " * 12
+        dois = "segunda parte, o fim da página. " * 8
+        self.pages = {0: um + _exa_marca(0, len(um)), len(um): dois}
+        text = F.via_exa_keyless(self.URL)
+        self.assertEqual(self.offsets, [0, len(um)])
+        self.assertIn("primeira parte", text)
+        self.assertIn("o fim da página", text)
+        self.assertIsNone(F.exa_cortado(text))
+        self.assertNotIn("Showing characters", text)
+
+    def test_191_marker_only_counts_at_the_end(self):
+        self.assertEqual(F.exa_cortado("texto" + _exa_marca(0, 19985)), 19985)
+        self.assertEqual(F.exa_cortado("texto" + _exa_marca(0, 20000) + "\n  \n"), 20000)
+        meio = "um artigo que cita " + _exa_marca(0, 10) + " no meio\ne continua."
+        self.assertIsNone(F.exa_cortado(meio))
+        self.assertIsNone(F.exa_cortado(None))
+
+    def _fetch_html_with(self, firecrawl_text=None):
+        F.host_problem = lambda url, resolve=True: None
+        F.http_get = lambda url: (b"<html><title>Artigo</title><body><p>oi</p></body></html>", "text/html", url)
+        F.via_context_dev = lambda url: None
+        F.via_firecrawl = lambda url: firecrawl_text
+        return F.fetch_one(self.URL, self.root)
+
+    def _raw_files(self):
+        return [p for p in (self.root / "raw").rglob("*") if p.is_file()]
+
+    def test_192_exa_rest_fails_is_refused_as_cut(self):
+        um = "começo da página longa. " * 20
+        self.pages = {0: um + _exa_marca(0, len(um))}  # the second page never comes
+        code, out = self._fetch_html_with()
+        self.assertEqual(code, 3)
+        self.assertFalse(out["ok"])
+        self.assertTrue(out["error"].startswith("cortada"), out["error"])
+        self.assertEqual(out["method"], "exa (grátis)")
+        self.assertEqual(self._raw_files(), [])
+
+    def test_193_cut_text_from_another_reader_is_refused(self):
+        code, out = self._fetch_html_with("texto do firecrawl bem comprido. " * 10 + _exa_marca(0, 330))
+        self.assertEqual(code, 3)
+        self.assertTrue(out["error"].startswith("cortada"), out["error"])
+        self.assertEqual(self._raw_files(), [])
+
+    def test_194_page_limit_keeps_marker(self):
+        self.pages = {i * 300: "x" * 300 + _exa_marca(i * 300, (i + 1) * 300) for i in range(50)}
+        text = F.via_exa_keyless(self.URL)
+        self.assertEqual(len(self.offsets), F.EXA_MAX_PAGES)
+        self.assertIsNotNone(F.exa_cortado(text))
+
+    def test_195_whole_exa_page_is_saved_joined(self):
+        um = "# dono/repo\nURL: https://site.test/artigo\n\n" + "parte um, " * 30
+        dois = "# dono/repo\nURL: https://site.test/artigo\n\nparte dois e fim. " * 1 + "fim " * 20
+        self.pages = {0: um + _exa_marca(0, len(um)), len(um): dois}
+        code, out = self._fetch_html_with()
+        self.assertEqual(code, 0, out)
+        body = Path(out["path"]).read_text()
+        self.assertIn("parte um, parte dois e fim.", body)
+        self.assertEqual(body.count("URL: https://site.test/artigo"), 1)
+        self.assertNotIn("Showing characters", body)
+
+
+class TestRepoClone(unittest.TestCase):
+    """Tarefa 04: repositório sempre pelo clone; changelog, LICENSE e docs antigos por último, com limite e lista do que ficou de fora."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.t = Path(self.tmp.name)
+        self.root = self.t / "wiki"
+        run("wiki_init.py", "--wiki", str(self.root), "--domain", "Estudos", "--tags", TAGS, "--today", TODAY, check=True)
+        self.saved = (F.via_repo, F.http_get, F.via_firecrawl, F.via_context_dev, F.via_exa_keyless,
+                      F.REPO_TOTAL_LIMIT)
+
+    def tearDown(self):
+        (F.via_repo, F.http_get, F.via_firecrawl, F.via_context_dev, F.via_exa_keyless,
+         F.REPO_TOTAL_LIMIT) = self.saved
+        self.tmp.cleanup()
+
+    def repo(self):
+        repo = self.t / "projeto"
+        for d in ("docs/changelog", "docs/v1", "releases"):
+            (repo / d).mkdir(parents=True)
+        (repo / "README.md").write_text("# Projeto\nfaz uma coisa útil\n")
+        (repo / "CHANGELOG.md").write_text("# Changelog\n" + "- versão antiga corrigiu um detalhe\n" * 5000)
+        (repo / "LICENSE").write_text("MIT License\nPermission is hereby granted\n")
+        (repo / "docs" / "guia.md").write_text("# Guia\npasso a passo\n")
+        (repo / "docs" / "changelog" / "0.1.0.md").write_text("# 0.1.0\nprimeira versão\n")
+        (repo / "docs" / "v1" / "antigo.md").write_text("# Docs da v1\njeito antigo\n")
+        (repo / "releases" / "notas.md").write_text("# Notas\nlançamento\n")
+        for cmd in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "a"]):
+            subprocess.run(["git", "-C", str(repo), *cmd], check=True, capture_output=True)
+        return repo
+
+    def no_web(self, *a, **kw):
+        raise AssertionError("página do GitHub não pode ir ao leitor web")
+
+    def test_440_changelog_license_and_old_docs_come_last(self):
+        text, _ = F.via_repo(str(self.repo()), "https://github.com/ana/projeto")
+        guia = text.index("## Arquivo: docs/guia.md")
+        for low in ("CHANGELOG.md", "LICENSE", "docs/changelog/0.1.0.md", "docs/v1/antigo.md", "releases/notas.md"):
+            self.assertIn(f"## Arquivo: {low}", text, low)
+            self.assertLess(guia, text.index(f"## Arquivo: {low}"), low)
+
+    def test_441_low_weight_file_has_a_smaller_limit_and_is_listed(self):
+        text, _ = F.via_repo(str(self.repo()), "https://github.com/ana/projeto")
+        changelog = text.split("## Arquivo: CHANGELOG.md", 1)[1].split("## Arquivo:", 1)[0]
+        self.assertLess(len(changelog), 20_000)  # o arquivo tem ~175 mil caracteres
+        fora = text.split("## Ficou de fora", 1)[1]
+        self.assertRegex(fora, r"- CHANGELOG\.md: cortado em [\d.]+ de [\d.]+ caracteres")
+
+    def test_442_total_limit_lists_what_was_left_out(self):
+        F.REPO_TOTAL_LIMIT = 30  # só o README (28 caracteres) cabe
+        text, _ = F.via_repo(str(self.repo()), "https://github.com/ana/projeto")
+        self.assertIn("## Arquivo: README.md", text)
+        fora = text.split("## Ficou de fora", 1)[1]
+        self.assertIn("- LICENSE: limite total do repositório", fora)
+        self.assertIn("- docs/guia.md: limite total do repositório", fora)
+        self.assertNotIn("\n- Arquivos lidos:", text)  # a lista longa numa linha só saiu do cabeçalho
+        self.assertIn("## Arquivos lidos\n\n- README.md", text)
+
+    def test_443_clone_failure_is_refused_not_sent_to_the_web(self):
+        F.via_repo = lambda *a: None
+        F.http_get = F.via_firecrawl = F.via_context_dev = F.via_exa_keyless = self.no_web
+        code, d = F.fetch_one("https://github.com/ana/projeto", self.root)
+        self.assertEqual(code, 2)
+        self.assertFalse(d["ok"])
+        self.assertIn("não consegui clonar", d["error"])
+        self.assertEqual(list((self.root / "raw").rglob("*.md")), [])
+
+    def test_444_other_github_pages_never_reach_the_web_reader(self):
+        F.http_get = F.via_firecrawl = F.via_context_dev = F.via_exa_keyless = self.no_web
+        saved_gh = F.gh_api
+        F.gh_api = lambda *a, **kw: self.fail("estas páginas não têm leitura pela API")
+        try:
+            for u in ("https://github.com/ana/projeto/discussions/1", "https://github.com/features",
+                      "https://github.com/ana/projeto/issues", "https://github.com/ana/projeto/actions"):
+                code, d = F.fetch_one(u, self.root)
+                self.assertEqual(code, 4, u)
+                self.assertIn("GitHub", d["error"], u)
+        finally:
+            F.gh_api = saved_gh
+
+    def test_445_real_clone_through_fetch_one(self):
+        repo = self.repo()
+        F.http_get = F.via_firecrawl = F.via_context_dev = F.via_exa_keyless = self.no_web
+        real = self.saved[0]
+        F.via_repo = lambda clone, url: real(str(repo), url)
+        code, d = F.fetch_one("https://github.com/ana/projeto", self.root)
+        self.assertEqual((code, d["method"]), (0, "git-clone"), d)
+        body = Path(d["path"]).read_text()
+        self.assertNotIn("You must be signed in", body)
+        self.assertIn("## Ficou de fora", body)
+
+
+class TestGithubPaginas(unittest.TestCase):
+    """Revisão: issue, PR, release, wiki e perfil do GitHub pelo `gh api` (respostas fixas), nunca pelo leitor web."""
+
+    ISSUE = {"number": 7, "title": "Captura trava com t.co", "state": "open", "user": {"login": "ana"},
+             "created_at": "2026-12-01T10:00:00Z", "labels": [{"name": "bug"}], "comments": 2,
+             "body": "Quando o post tem muitos links curtos, a captura fica presa por minutos."}
+    COMENTARIOS = [{"user": {"login": "bia"}, "created_at": "2026-12-02T09:00:00Z",
+                    "body": "Reproduzi com 40 links: levou quase dez minutos."},
+                   {"user": {"login": "ana"}, "created_at": "2026-12-03T09:00:00Z",
+                    "body": "Vou limitar o tempo total da expansão."}]
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "raw" / "articles").mkdir(parents=True)
+        names = ("gh_api", "_clonar", "http_get", "via_context_dev", "via_firecrawl", "via_exa_keyless")
+        self.saved = {n: getattr(F, n) for n in names}
+        self.answers = {}
+        self.asked = []
+
+        def fake_gh(path, accept=None):
+            self.asked.append(path)
+            if path not in self.answers:
+                raise F.GhErro("HTTP 404: Not Found")
+            return self.answers[path]
+        F.gh_api = fake_gh
+        F.http_get = F.via_context_dev = F.via_firecrawl = F.via_exa_keyless = self.no_web
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            setattr(F, k, v)
+        self.tmp.cleanup()
+
+    def no_web(self, *a, **kw):
+        raise AssertionError("página do GitHub não pode ir ao leitor web")
+
+    def _files(self):
+        return [p for p in (self.root / "raw").rglob("*") if p.is_file()]
+
+    def _ok(self, url):
+        code, d = F.fetch_one(url, self.root)
+        self.assertEqual(code, 0, d)
+        self.assertTrue(d["ok"], d)
+        body = Path(d["path"]).read_text()
+        self.assertNotIn("Sign in", body)
+        self.assertIn(f"source_url: {url}", body)
+        return d, body
+
+    def test_450_issue_with_body_and_comments(self):
+        self.answers["repos/ana/projeto/issues/7"] = self.ISSUE
+        self.answers["repos/ana/projeto/issues/7/comments?per_page=100&page=1"] = self.COMENTARIOS
+        d, body = self._ok("https://github.com/ana/projeto/issues/7")
+        self.assertEqual(d["method"], "gh-api")
+        self.assertIn("# Issue #7: Captura trava com t.co", body)
+        self.assertIn("a captura fica presa por minutos", body)
+        self.assertIn("Reproduzi com 40 links", body)
+        self.assertIn("Vou limitar o tempo total", body)
+        self.assertIn("@bia", body)
+        self.assertLess(body.index("Reproduzi"), body.index("Vou limitar"))
+
+    def test_451_pull_request_with_body_and_comments(self):
+        self.answers["repos/ana/projeto/pulls/9"] = {
+            "number": 9, "title": "Limita a expansão do t.co", "state": "closed", "merged": True,
+            "user": {"login": "ana"}, "created_at": "2026-12-04T10:00:00Z", "body": "Fecha a #7 com um limite de 15 s.",
+            "base": {"ref": "main"}, "head": {"ref": "tco"}}
+        self.answers["repos/ana/projeto/issues/9/comments?per_page=100&page=1"] = self.COMENTARIOS[:1]
+        self.answers["repos/ana/projeto/pulls/9/comments?per_page=100&page=1"] = [
+            {"user": {"login": "bia"}, "created_at": "2026-12-05T10:00:00Z", "path": "fetch_source.py",
+             "body": "Aqui falta conferir o host de cada salto."}]
+        d, body = self._ok("https://github.com/ana/projeto/pull/9/files")
+        self.assertEqual(d["method"], "gh-api")
+        self.assertIn("# Pull request #9: Limita a expansão do t.co", body)
+        self.assertIn("Fecha a #7 com um limite de 15 s.", body)
+        self.assertIn("Reproduzi com 40 links", body)
+        self.assertIn("fetch_source.py", body)
+        self.assertIn("conferir o host de cada salto", body)
+
+    def test_452_release_title_and_notes(self):
+        self.answers["repos/ana/projeto/releases/tags/v1.2.0"] = {
+            "name": "Versão 1.2", "tag_name": "v1.2.0", "published_at": "2026-12-06T10:00:00Z",
+            "author": {"login": "ana"}, "body": "## Novidades\n\n- t.co com limite de tempo"}
+        d, body = self._ok("https://github.com/ana/projeto/releases/tag/v1.2.0")
+        self.assertEqual(d["method"], "gh-api")
+        self.assertIn("Versão 1.2", body)
+        self.assertIn("t.co com limite de tempo", body)
+        self.answers["repos/ana/projeto/releases?per_page=30"] = [
+            {"name": "Versão 1.1", "tag_name": "v1.1.0", "published_at": "2026-11-01T10:00:00Z",
+             "body": "Corrige a captura de PDFs grandes."}]
+        d, body = self._ok("https://github.com/ana/projeto/releases")
+        self.assertIn("Versão 1.1", body)
+        self.assertIn("Corrige a captura de PDFs grandes.", body)
+
+    def test_453_profile_with_readme(self):
+        self.answers["users/ana"] = {"login": "ana", "name": "Ana Souza", "type": "User",
+                                     "bio": "Escrevo ferramentas de estudo.", "public_repos": 12, "followers": 30}
+        self.answers["repos/ana/ana/readme"] = "# Oi, sou a Ana\n\nAqui estão os projetos em que trabalho agora."
+        d, body = self._ok("https://github.com/ana")
+        self.assertEqual(d["method"], "gh-api")
+        self.assertIn("Ana Souza (@ana)", body)
+        self.assertIn("Escrevo ferramentas de estudo.", body)
+        self.assertIn("os projetos em que trabalho agora", body)
+
+    def test_454_wiki_page_from_the_wiki_repository(self):
+        cloned = []
+
+        def fake_clone(clone, dest):
+            cloned.append(clone)
+            dest.mkdir(parents=True)
+            (dest / "Home.md").write_text("# Início\n\nBem-vindo à wiki do projeto, com o guia e as dúvidas comuns.\n")
+            (dest / "Guia-de-uso.md").write_text("# Guia de uso\n\nInstale, rode o script e confira a pasta raw.\n")
+            return True
+        F._clonar = fake_clone
+        d, body = self._ok("https://github.com/ana/projeto/wiki/Guia-de-uso")
+        self.assertEqual(cloned, ["https://github.com/ana/projeto.wiki.git"])
+        self.assertIn("rode o script e confira a pasta raw", body)
+        self.assertNotIn("Bem-vindo", body)
+        d, body = self._ok("https://github.com/ana/projeto/wiki")
+        self.assertIn("Bem-vindo à wiki do projeto", body)
+
+    def test_455_wiki_failure_is_refused_with_a_reason(self):
+        F._clonar = lambda clone, dest: False
+        code, d = F.fetch_one("https://github.com/ana/projeto/wiki/Guia", self.root)
+        self.assertEqual(code, 2, d)
+        self.assertIn("projeto.wiki.git", d["error"])
+        self.assertEqual(self._files(), [])
+
+    def test_456_without_gh_refuses_saying_how_to_fix(self):
+        def sem_gh(path, accept=None):
+            raise F.GhAusente("gh não instalado")
+        F.gh_api = sem_gh
+        for u in ("https://github.com/ana/projeto/issues/7", "https://github.com/ana"):
+            code, d = F.fetch_one(u, self.root)
+            self.assertEqual(code, 2, d)
+            self.assertFalse(d["ok"])
+            self.assertIn("gh auth login", d["error"])
+            self.assertIn("instale", d["error"])
+        self.assertEqual(self._files(), [])
+
+    def test_457_missing_issue_is_refused(self):
+        code, d = F.fetch_one("https://github.com/ana/projeto/issues/404", self.root)
+        self.assertEqual(code, 2, d)
+        self.assertIn("404", d["error"])
+        self.assertEqual(self._files(), [])
+
+
+class TestTcoXDrive(unittest.TestCase):
+    """t.co em todo caminho, artigo do X e pasta pública do Drive, com a rede trocada por respostas fixas."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "raw" / "articles").mkdir(parents=True)
+        self.tco = {}
+        self.pages = {}
+        self.got = []
+        self.saved = (F.tco_lookup, F.http_get, F.sc_get, F.host_problem, os.environ.get("SCRAPECREATORS_API_KEY"))
+        F.tco_lookup = lambda url: self.tco.get(url)
+        F.host_problem = lambda url, resolve=True: self.saved[3](url, resolve=False)
+
+        def fake_get(url, timeout=60):
+            self.got.append(url)
+            if url not in self.pages:
+                raise urllib.error.URLError("sem rede no teste")
+            body, ctype = self.pages[url]
+            return body, ctype, url
+        F.http_get = fake_get
+        F._TCO_CACHE.clear()
+
+    def tearDown(self):
+        F.tco_lookup, F.http_get, F.sc_get, F.host_problem = self.saved[:4]
+        if self.saved[4] is None:
+            os.environ.pop("SCRAPECREATORS_API_KEY", None)
+        else:
+            os.environ["SCRAPECREATORS_API_KEY"] = self.saved[4]
+        self.tmp.cleanup()
+
+    def test_500_expand_tco_follows_and_refuses(self):
+        self.tco = {"https://t.co/a": "https://t.co/b", "https://t.co/b": "https://example.com/fim",
+                    "https://t.co/lan": "http://192.168.0.1/admin", "https://t.co/key": "https://ex.com/?api_key=abcdefghijkl",
+                    "https://t.co/arq": "file:///etc/passwd"}
+        self.assertEqual(F.expand_tco("https://t.co/a"), ("https://example.com/fim", None))
+        for u in ("https://t.co/lan", "https://t.co/key", "https://t.co/arq"):
+            final, problem = F.expand_tco(u)
+            self.assertIsNone(final, u)
+            self.assertTrue(problem, u)
+        self.assertEqual(F.expand_tco("https://t.co/sumiu"), (None, "o t.co não devolveu o endereço"))
+
+    def test_501_fetch_tco_link_saves_the_real_address(self):
+        self.tco = {"https://t.co/Abc": "https://example.com/guia.md"}
+        self.pages = {"https://example.com/guia.md": (("# Guia\n\n" + "texto do guia " * 20).encode(), "text/markdown")}
+        code, out = F.fetch_one("https://t.co/Abc", self.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["url"], "https://example.com/guia.md")
+        self.assertIn("source_url: https://example.com/guia.md", Path(out["path"]).read_text())
+
+    def test_502_fetch_tco_to_internal_address_is_refused(self):
+        self.tco = {"https://t.co/Lan": "http://127.0.0.1:8080/"}
+        code, out = F.fetch_one("https://t.co/Lan", self.root)
+        self.assertEqual(code, 4, out)
+        self.assertIn("t.co", out["error"])
+        self.assertEqual(self.got, [])
+
+    def test_503_tco_inside_any_text_is_expanded(self):
+        self.tco = {"https://t.co/X1": "https://octoways.io/secondbrain", "https://t.co/X2": "http://10.0.0.1/"}
+        body = ("# Página\n\n" + "conteúdo comum " * 20 + "\nveja https://t.co/X1 e https://t.co/X2\n").encode()
+        self.pages = {"https://example.com/p.md": (body, "text/markdown")}
+        code, out = F.fetch_one("https://example.com/p.md", self.root)
+        self.assertEqual(code, 0, out)
+        text = Path(out["path"]).read_text()
+        self.assertIn("veja https://octoways.io/secondbrain e https://t.co/X2", text)
+
+    def test_510_tco_expansion_has_a_total_time_limit(self):
+        """40 links lentos (0,4 s por salto) um de cada vez levariam 16 s; o total fica no limite."""
+        def slow(url):
+            time.sleep(0.4)
+            return "https://example.com/" + url.rsplit("/", 1)[1]
+        F.tco_lookup = slow
+        saved = F.TCO_TEMPO_TOTAL
+        F.TCO_TEMPO_TOTAL = 1.0
+        try:
+            text = "\n".join(f"link https://t.co/Lento{i:02d} aqui" for i in range(40))
+            t0 = time.monotonic()
+            out = F.expand_tco_in_text(text)
+            elapsed = time.monotonic() - t0
+        finally:
+            F.TCO_TEMPO_TOTAL = saved
+        self.assertLess(elapsed, 1.5)
+        expanded = out.count("https://example.com/Lento")
+        self.assertGreaterEqual(expanded, 4)  # in parallel: more than the 2 that fit in 1 s one at a time
+        self.assertIn("https://t.co/Lento39", out)  # what did not fit in the time stays as it is
+        self.assertEqual(expanded + out.count("https://t.co/Lento"), 40)
+
+    def test_511_time_limit_keeps_the_checks_of_each_hop(self):
+        self.tco = {"https://t.co/A1": "https://t.co/A2", "https://t.co/A2": "http://169.254.169.254/latest",
+                    "https://t.co/B1": "https://example.com/ok"}
+        out = F.expand_tco_in_text("um https://t.co/A1 dois https://t.co/B1")
+        self.assertEqual(out, "um https://t.co/A1 dois https://example.com/ok")
+
+    def test_504_post_links_list_gets_expanded_tco(self):
+        os.environ["SCRAPECREATORS_API_KEY"] = "chave-de-teste"
+        self.tco = {"https://t.co/HckspYAe5Q": "https://octoways.io/secondbrain"}
+        F.sc_get = lambda path, **kw: {"data": {"xdt_shortcode_media": {
+            "shortcode": "abc", "is_video": False, "owner": {"username": "ana", "full_name": "Ana"},
+            "edge_media_to_caption": {"edges": [{"node": {"text": "Remerciez moi plus tard. https://t.co/HckspYAe5Q"}}]}}}}
+        md, _, _ = F.via_scrapecreators("https://www.instagram.com/p/abc/")
+        self.assertIn("Remerciez moi plus tard. https://octoways.io/secondbrain", md)
+        self.assertIn("## Links no post\n\n- https://octoways.io/secondbrain", md)
+
+    def test_505_drive_folder_listing_from_real_page(self):
+        html = (HERE / "fixtures" / "drive-pasta.html").read_bytes()
+        self.assertEqual(F.drive_folder_id("https://drive.google.com/drive/folders/1SDU0-s3NRAusCo1XRjyZm4Id6oadePVi?usp=share_link"),
+                         "1SDU0-s3NRAusCo1XRjyZm4Id6oadePVi")
+        self.assertIsNone(F.drive_folder_id("https://drive.google.com/file/d/abc/view"))
+        self.assertEqual(F.drive_folder_files(html),
+                         [("1SYU4t_UIqfYcbiA5gJ4U7feCqJjYRm3E", "Fabrica-de-Ofertas-franklim.pdf")])
+
+    def test_506_drive_folder_downloads_each_file(self):
+        folder = "https://drive.google.com/drive/folders/1SDU0-s3NRAusCo1XRjyZm4Id6oadePVi?usp=share_link"
+        dl = F.DRIVE_DOWNLOAD + "1SYU4t_UIqfYcbiA5gJ4U7feCqJjYRm3E"
+        self.pages = {folder: ((HERE / "fixtures" / "drive-pasta.html").read_bytes(), "text/html; charset=utf-8"),
+                      dl: (("texto do arquivo da pasta " * 20).encode(), "text/plain")}
+        code, out = F.fetch_one(folder, self.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["method"], "drive-pasta")
+        [one] = out["arquivos"]
+        self.assertTrue(one["ok"], one)
+        self.assertEqual(one["veio_de"], folder)
+        self.assertEqual(Path(one["path"]).name, "fabrica-de-ofertas-franklim.md")
+        ficha, _, _ = W.parse_frontmatter(Path(one["path"]).read_text())
+        self.assertEqual(ficha["veio_de"], folder)  # tarefa 06: the ficha says where it came from
+
+    def test_507_drive_answering_a_page_instead_of_the_file_is_refused(self):
+        folder = "https://drive.google.com/drive/folders/1SDU0-s3NRAusCo1XRjyZm4Id6oadePVi"
+        dl = F.DRIVE_DOWNLOAD + "1SYU4t_UIqfYcbiA5gJ4U7feCqJjYRm3E"
+        self.pages = {folder: ((HERE / "fixtures" / "drive-pasta.html").read_bytes(), "text/html"),
+                      dl: (b"<html><body>Google Drive can't scan this file for viruses" + b" x" * 100 + b"</body></html>", "text/html")}
+        code, out = F.fetch_one(folder, self.root)
+        self.assertEqual(code, 5, out)
+        self.assertFalse(out["arquivos"][0]["ok"])
+        self.assertEqual(list((self.root / "raw").rglob("*.md")), [])
+
+    def test_508_drive_folder_without_files_is_refused(self):
+        folder = "https://drive.google.com/drive/folders/vazia"
+        self.pages = {folder: (b"<html><title>x - Google Drive</title></html>", "text/html")}
+        code, out = F.fetch_one(folder, self.root)
+        self.assertEqual(code, 3, out)
+        self.assertIn("nenhum arquivo", out["error"])
+
+    def test_509_x_article_is_refused_with_clear_reason(self):
+        code, out = F.fetch_one("https://x.com/i/article/2130600751969730560", self.root)
+        self.assertEqual(code, 3, out)
+        self.assertIn("formato não suportado ainda", out["error"])
+        self.assertEqual(self.got, [])
+
+
+class TestTamanhoContraHtml(unittest.TestCase):
+    """Tarefa 03: leitura com bem menos texto que o HTML da página é marcada incompleta (não recusada)."""
+
+    def _html(self, palavras):
+        corpo = "".join(f"<p>{' '.join(['palavra'] * 50)} fim {i}.</p>" for i in range(palavras // 50))
+        return f"<html><head><title>Guia</title></head><body>{corpo}</body></html>".encode()
+
+    def _prosa(self, palavras):
+        return "\n\n".join(" ".join(["texto"] * 50) + "." for _ in range(palavras // 50)) + "\n"
+
+    def _fetch(self, url, body, ctype, reader_text, downloads):
+        names = ("http_get", "via_context_dev", "via_firecrawl", "via_exa_keyless", "via_scrapecreators")
+        saved = {n: getattr(F, n) for n in names}
+
+        def http_get(u):
+            downloads.append(u)
+            return body, ctype, u
+        F.http_get = http_get
+        F.via_scrapecreators = lambda u: None
+        F.via_context_dev = lambda u: None
+        F.via_firecrawl = lambda u: reader_text
+        F.via_exa_keyless = lambda u: None
+        try:
+            with tempfile.TemporaryDirectory() as t:
+                root = Path(t)
+                (root / "raw" / "articles").mkdir(parents=True)
+                return F.fetch_one(url, root)
+        finally:
+            for n, f in saved.items():
+                setattr(F, n, f)
+
+    def test_300_reader_with_small_fraction_marked_incomplete(self):
+        downloads = []
+        code, out = self._fetch("https://blog.example.com/post", self._html(5000), "text/html",
+                                self._prosa(300), downloads)
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out["ok"])  # not refused: saved, but flagged
+        self.assertIs(out["completa"], False)
+        self.assertIn("%", out["motivo_incompleta"])
+        self.assertEqual(downloads, ["https://blog.example.com/post"])  # the HTML is fetched once
+
+    def test_301_reader_with_most_of_the_page_is_complete(self):
+        code, out = self._fetch("https://blog.example.com/post", self._html(5000), "text/html",
+                                self._prosa(4800), [])
+        self.assertEqual(code, 0, out)
+        self.assertIs(out["completa"], True)
+        self.assertNotIn("motivo_incompleta", out)
+
+    def test_302_short_html_is_not_judged(self):
+        # a JS shell or a tiny page: the HTML says nothing about the size of the text
+        code, out = self._fetch("https://blog.example.com/post", self._html(100), "text/html",
+                                self._prosa(300), [])
+        self.assertEqual(code, 0, out)
+        self.assertIs(out["completa"], True)
+
+    def test_303_non_html_sources_not_judged_by_size(self):
+        code, out = self._fetch("https://blog.example.com/notas.txt", self._prosa(100).encode(), "text/plain",
+                                None, [])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("completa", out)
+
+    def test_305_no_reader_falls_back_to_the_html_itself(self):
+        code, out = self._fetch("https://blog.example.com/post", self._html(5000), "text/html", None, [])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["method"], "stdlib-html")
+        self.assertIs(out["completa"], True)
+
+    def test_304_fracao_pure(self):
+        self.assertAlmostEqual(F.fracao_do_html(self._prosa(300), self._html(5000)), 300 / 5000, delta=0.01)
+        self.assertIsNone(F.fracao_do_html(self._prosa(300), self._html(100)))
+
+
+class TestFichaDaFonte(unittest.TestCase):
+    """Tarefa 06: a ficha da fonte no cabeçalho de raw/, gravada por raw_hash.py stamp."""
+    CORPO = "linha um\nlinha dois\nlinha três\n"
+
+    def setUp(self):
+        self.w = Wiki()
+        self.p = self.w.root / "raw/articles/nova.md"
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def stamp(self, *args):
+        self.w.write("raw/articles/nova.md", self.CORPO)
+        run("raw_hash.py", "stamp", str(self.p), "--url", "https://x.test/n", "--date", "2026-12-15", *args, check=True)
+        data, body, _ = W.parse_frontmatter(self.p.read_text())
+        return data, body
+
+    def test_600_stamp_writes_the_ficha_without_touching_the_hash(self):
+        data, body = self.stamp("--autor", "Ana Lima", "--publicado", "2026-11-03", "--tipo", "página",
+                                "--completa", "nao", "--motivo", "o leitor trouxe 30% do texto")
+        self.assertEqual(body, self.CORPO)
+        self.assertEqual(data["sha256"], "%s" % __import__("hashlib").sha256(self.CORPO.encode()).hexdigest())
+        self.assertEqual(data["autor"], "Ana Lima")
+        self.assertEqual(data["publicado"], "2026-11-03")
+        self.assertEqual(data["tipo"], "pagina")
+        self.assertEqual(data["tamanho"], 3)
+        self.assertEqual(data["completa"], "nao")
+        self.assertEqual(data["motivo_incompleta"], "o leitor trouxe 30% do texto")
+
+    def test_601_ficha_defaults_and_veio_de(self):
+        data, _ = self.stamp("--tipo", "pdf", "--veio-de", "https://drive.google.com/drive/folders/abc")
+        self.assertEqual(data["completa"], "nao-conferido")
+        self.assertNotIn("motivo_incompleta", data)
+        self.assertNotIn("autor", data)
+        self.assertEqual(data["veio_de"], "https://drive.google.com/drive/folders/abc")
+
+    def test_602_restamp_keeps_the_ficha(self):
+        self.stamp("--tipo", "post", "--autor", "Ana", "--completa", "sim")
+        before = self.p.read_text()
+        run("raw_hash.py", "stamp", str(self.p), check=True)
+        self.assertEqual(before, self.p.read_text())
+
+    def test_603_old_source_without_ficha_is_untouched_and_hinted(self):
+        before = (self.w.root / "raw/articles/src.md").read_text()
+        run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/src.md"), check=True)
+        self.assertEqual(before, (self.w.root / "raw/articles/src.md").read_text())  # no line moves: citations stay
+        found = [f for f in self.w.lint()["findings"] if f["check"] == "raw-ficha"]
+        self.assertEqual([(f["severity"], f["path"]) for f in found], [("info", "raw/articles/src.md")])
+        self.assertEqual(self.w.lint()["counts"]["warn"], 0)
+
+    def test_604_lint_lists_incomplete_source_for_review(self):
+        self.stamp("--tipo", "pagina", "--completa", "nao", "--motivo", "o leitor trouxe 30% do texto")
+        found = [f for f in self.w.lint()["findings"] if f["path"] == "raw/articles/nova.md"]
+        self.assertIn(("review", "raw-incompleta"), [(f["severity"], f["check"]) for f in found])
+        self.assertTrue(any("30%" in f["message"] for f in found))
+        self.assertNotIn("raw-ficha", [f["check"] for f in found])
+
+    def test_605_bad_values_are_refused(self):
+        self.w.write("raw/articles/nova.md", self.CORPO)
+        for args in (("--tipo", "video-qualquer"), ("--completa", "talvez"), ("--publicado", "ontem")):
+            r = run("raw_hash.py", "stamp", str(self.p), *args)
+            self.assertNotEqual(r.returncode, 0, args)
+        self.assertEqual(self.p.read_text(), self.CORPO)
+
+    def test_606_fetch_saves_the_ficha(self):
+        names = ("http_get", "via_context_dev", "via_firecrawl", "via_exa_keyless", "via_scrapecreators")
+        saved = {n: getattr(F, n) for n in names}
+        html = TestTamanhoContraHtml()._html(5000)
+        F.http_get = lambda u: (html, "text/html", u)
+        F.via_scrapecreators = F.via_context_dev = F.via_exa_keyless = lambda u: None
+        F.via_firecrawl = lambda u: TestTamanhoContraHtml()._prosa(300)
+        try:
+            code, out = F.fetch_one("https://blog.example.com/post", self.w.root)
+        finally:
+            for n, f in saved.items():
+                setattr(F, n, f)
+        self.assertEqual(code, 0, out)
+        data, body, _ = W.parse_frontmatter(Path(out["path"]).read_text())
+        self.assertEqual((data["tipo"], data["completa"]), ("pagina", "nao"))
+        self.assertIn("%", data["motivo_incompleta"])
+        self.assertEqual(data["tamanho"], len(body.splitlines()))
+        self.assertEqual(data["sha256"], out["sha256"])
+
+
+class TestDocsEspelho(unittest.TestCase):
+    """Tarefa 08: documentação que volta como menu ou cortada é tentada pelo <url>.md e pelo /llms.txt."""
+
+    URL = "https://docs.ex.com/guia"
+    MENU = "\n".join(f"- [Seção {i}](https://docs.ex.com/{i})" for i in range(30))
+    GUIA_MD = ("# Guia\n\n" + "Este guia explica passo a passo como instalar a ferramenta e configurar o projeto. " * 8)
+
+    def setUp(self):
+        names = ("http_get", "host_problem", "via_context_dev", "via_firecrawl", "via_exa_keyless",
+                 "via_scrapecreators")
+        self.saved = {n: getattr(F, n) for n in names}
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "raw" / "articles").mkdir(parents=True)
+        self.pages = {self.URL: (b"<html><title>Guia</title><body><p>menu</p></body></html>", "text/html")}
+        self.got = []
+        self.reader = self.MENU
+
+        def fake_get(url, timeout=60):
+            self.got.append(url)
+            if url not in self.pages:
+                raise urllib.error.URLError("HTTP 404")
+            body, ctype = self.pages[url]
+            return body, ctype, url
+        F.http_get = fake_get
+        F.host_problem = lambda url, resolve=True: None
+        F.via_scrapecreators = lambda url: None
+        F.via_context_dev = lambda url: None
+        F.via_firecrawl = lambda url: self.reader
+        F.via_exa_keyless = lambda url: None
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            setattr(F, k, v)
+        self.tmp.cleanup()
+
+    def _files(self):
+        return [p for p in (self.root / "raw").rglob("*") if p.is_file()]
+
+    def test_800_menu_page_is_read_from_the_md_mirror(self):
+        self.pages[self.URL + ".md"] = (self.GUIA_MD.encode(), "text/markdown; charset=utf-8")
+        code, out = F.fetch_one(self.URL, self.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["method"], "espelho-md")
+        body = Path(out["path"]).read_text()
+        self.assertIn("instalar a ferramenta", body)
+        self.assertNotIn("Seção 3", body)
+
+    def test_801_llms_txt_link_to_the_same_page_is_used(self):
+        indice = ("# Ex Docs\n\n- [Início](https://docs.ex.com/inicio.md): começo\n"
+                  "- [Guia](/guia/index.md): o guia\n")
+        self.pages["https://docs.ex.com/llms.txt"] = (indice.encode(), "text/plain")
+        self.pages["https://docs.ex.com/guia/index.md"] = (self.GUIA_MD.encode(), "text/markdown")
+        code, out = F.fetch_one(self.URL, self.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["method"], "espelho-md")
+        body = Path(out["path"]).read_text()
+        self.assertIn("instalar a ferramenta", body)
+        self.assertNotIn("Ex Docs", body)  # the index itself is never saved
+        self.assertNotIn("https://docs.ex.com/inicio.md", self.got)
+
+    def test_802_cut_text_is_read_from_the_md_mirror(self):
+        self.reader = "começo da documentação longa, com bastante texto corrido. " * 20 + _exa_marca(0, 1200)
+        self.pages[self.URL + ".md"] = (self.GUIA_MD.encode(), "text/markdown")
+        code, out = F.fetch_one(self.URL, self.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["method"], "espelho-md")
+
+    def test_803_no_mirror_says_what_was_tried(self):
+        self.pages[self.URL + ".md"] = (b"<!DOCTYPE html><html>not found</html>", "text/html")
+        self.pages["https://docs.ex.com/llms.txt"] = (b"# Ex\n\n- [Outra](https://docs.ex.com/outra.md)\n", "text/plain")
+        code, out = F.fetch_one(self.URL, self.root)
+        self.assertEqual(code, 3, out)
+        self.assertIn("menu", out["error"])
+        self.assertIn("https://docs.ex.com/guia.md", out["error"])
+        self.assertIn("llms.txt (não aponta para esta página)", out["error"])
+        self.assertNotIn("https://docs.ex.com/outra.md", self.got)
+        self.assertEqual(self._files(), [])
+
+    def test_804_mirror_urls_pass_the_safety_checks(self):
+        F.host_problem = lambda url, resolve=True: ("'docs.ex.com' aponta para um endereço interno"
+                                                    if url != self.URL else None)
+        self.pages[self.URL + ".md"] = (self.GUIA_MD.encode(), "text/markdown")
+        code, out = F.fetch_one(self.URL, self.root)
+        self.assertEqual(code, 3, out)
+        self.assertEqual(self.got, [self.URL])  # nothing else was downloaded
+        self.assertIn("recusado", out["error"])
+
+    def test_805_whole_reading_does_not_look_for_a_mirror(self):
+        self.reader = self.GUIA_MD
+        code, out = F.fetch_one(self.URL, self.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["method"], "firecrawl")
+        self.assertEqual(self.got, [self.URL])
 
 
 if __name__ == "__main__":

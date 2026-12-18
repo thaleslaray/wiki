@@ -68,7 +68,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_ligar.py [--apply]` | diz se o wiki está ligado às instruções globais do Claude; com `--apply`, acrescenta a seção Wiki de texto fixo (versão com ou sem o cérebro), sem mexer no resto |
 | `wiki_config.py --domain "..." --tags "Grupo: a, b; ..."` | grava o assunto e as tags num wiki recém-criado; confere as tags (10 a 20, minúsculas, sem acento, sem repetição) e recusa wiki já configurado |
 | `fetch_source.py URL [URL...] \| --lista ARQ` | captura uma ou várias URLs em `raw/` pelo caminho mais fiel, em paralelo, e carimba o hash; posts de X, Instagram, TikTok e YouTube vão pelo ScrapeCreators quando há a chave; recusa URL com credencial ou endereço interno |
-| `raw_hash.py stamp ARQ [--url URL]` | grava `source_url`, `ingested` e `sha256` no frontmatter de uma fonte em `raw/` |
+| `raw_hash.py stamp ARQ [--url URL] [--autor --publicado --tipo --completa --motivo --veio-de]` | grava `source_url`, `ingested` e `sha256` no frontmatter de uma fonte em `raw/`, e a ficha (autor, data de publicação, tipo, tamanho, completa, `veio_de`) |
 | `raw_hash.py check DIR --url URL` | antes de reingerir: diz `new`, `unchanged` ou `changed` |
 | `raw_hash.py numbered ARQ [--from N --to M]` | mostra a fonte com o número de cada linha, para citar com `[^n]: raw/...:N-M` |
 | `wiki_citations.py PAGINA... \| --sample 10` | põe cada afirmação citada ao lado das linhas que ela cita, para conferir |
@@ -202,8 +202,15 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      gratuito (sem chave; desligue com `LLM_WIKI_NO_KEYLESS=1`), depois um conversor próprio. Se o site
      recusar o download direto, ele ainda tenta esses leitores. Quebra linhas longas para as citações
      funcionarem, troca imagens embutidas em base64 por `[IMAGE: ...]`, recusa página vazia ou de login e já
-     carimba o hash. Leia o JSON que ele imprime: `ok`, `path`, `method`.
-   - **Texto colado** pela pessoa (sem link) vai para `raw/articles/` como fonte, com `raw_hash.py stamp`.
+     carimba o hash e a ficha. Leia o JSON que ele imprime: `ok`, `path`, `method`; `completa: false` com
+     `motivo_incompleta` quando o leitor trouxe bem menos texto que a página (a fonte fica, com `completa: nao`
+     na ficha, e o lint a lista como decisão); `veio_de` em cada arquivo de uma pasta do Drive.
+     A ficha que o script grava: `tipo` (pagina, post, repositorio, pdf, transcricao), `tamanho` (linhas),
+     `completa` e `veio_de`. Autor e data de publicação ele não sabe: se a fonte diz, acrescente com
+     `raw_hash.py stamp ARQ --autor "Nome" --publicado AAAA-MM-DD` logo depois de baixar, antes de citar
+     (a ficha nova move as linhas do corpo só na primeira vez; o hash do corpo não muda).
+   - **Texto colado** pela pessoa (sem link) vai para `raw/articles/` como fonte, com
+     `raw_hash.py stamp ARQ --tipo texto-colado` (e `--autor`/`--publicado` se o texto disser).
      Se o texto colado é uma lista de links, siga a **Ingestão em lote**.
    - **Aprofunde também numa fonte só:** siga o material que o post aponta, abra os itens de uma lista,
      leia o repositório inteiro e trate as imagens, como está no passo 4 da **Ingestão em lote**.
@@ -219,8 +226,11 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      **Não use o WebFetch para capturar a fonte:** ele devolve um resumo feito por outro modelo, não o texto
      original, e o `raw/` precisa do texto original. Se o script falhar, diga ao usuário o motivo que ele deu.
    - **Arquivo local:** copie para a subpasta certa de `raw/` (não mova o original do usuário) e rode
-     `raw_hash.py stamp ARQ`. PDF local: `pdftotext ARQ.pdf ARQ.md` e carimbe o `.md`.
-   - **Texto colado:** grave literalmente em `raw/transcripts/` (ou `raw/articles/`) e rode `raw_hash.py stamp`.
+     `raw_hash.py stamp ARQ --tipo pdf` (ou o tipo que for). PDF local: `pdftotext ARQ.pdf ARQ.md` e carimbe o `.md`.
+     Baixou uma fonte a partir de outra (o link de um post, um item de lista)? Acrescente `--veio-de URL_DA_ORIGEM`.
+     Sabe que veio faltando um pedaço? `--completa nao --motivo "..."`; conferiu inteira, `--completa sim`.
+   - **Texto colado:** grave literalmente em `raw/transcripts/` (ou `raw/articles/`) e rode
+     `raw_hash.py stamp ARQ --tipo texto-colado` (`--tipo transcricao` para transcrição).
    - Nome descritivo, sem acento: `raw/articles/karpathy-llm-wiki-2026.md`.
    - **Fonte que não é markdown limpo** (wikitexto, HTML cru) vai com extensão `.txt`: o Obsidian
      transformaria os `[[...]]` dela em links fantasmas. O `fetch_source.py` já faz isso.
@@ -507,9 +517,15 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
      "Links no post" da fonte. Um nível só: não siga os links de dentro do destino.
    - **Post que é uma lista** (13 repositórios, 8 skills, 5 ferramentas): baixe cada item.
    - **Repositório do GitHub:** o script faz uma cópia rasa numa pasta temporária, guarda o README, a
-     documentação, os SKILL/AGENTS/CLAUDE.md, o changelog e os manifestos num texto só, com o commit, e
-     apaga a cópia. Leia esse texto inteiro, não só o começo. README com HTML sai como `.txt`: é o script
-     que decide; nunca renomeie uma fonte guardada.
+     documentação, os SKILL/AGENTS/CLAUDE.md e os manifestos num texto só, com o commit, e apaga a cópia.
+     Changelog, LICENSE e docs de versões antigas entram por último e curtos; a seção "Ficou de fora" diz
+     o que não entrou e por quê. Leia esse texto inteiro, não só o começo. Se o clone falha, o script
+     recusa: página do GitHub nunca vai ao leitor web (traria a interface do site). Issue e PR (corpo e
+     comentários), release (título e notas) e perfil (dados e README) vêm pelo `gh api`, em markdown limpo
+     (`method: "gh-api"`); página da wiki vem do repositório `<repo>.wiki.git`. Sem o `gh`, o script recusa
+     e diz como resolver (instalar e rodar `gh auth login`); outras páginas do GitHub (discussions,
+     actions, páginas do site) seguem recusadas. README com HTML sai como `.txt`: é o script que decide; nunca renomeie
+     uma fonte guardada.
    - **Imagem** (seção "Imagens" da fonte, ou link de imagem): baixe; o script guarda em `raw/assets/`.
      Abra com o Read. Gráfico, diagrama ou foto de produto fica como imagem e entra na página com
      `![[nome.png]]`. **Imagem de texto** (print de prompt, de tela, de slide): escreva o texto que está nela
