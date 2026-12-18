@@ -256,6 +256,123 @@ def sc_get(path: str, **params: str) -> dict | None:
     return data if isinstance(data, dict) and data.get("success") is not False else None
 
 
+# ---------------------------------------------------------------- t.co, artigo do X, pasta do Drive
+_TCO_RE = re.compile(r"https?://t\.co/[A-Za-z0-9]+")
+_TCO_CACHE: dict[str, tuple[str | None, str | None]] = {}
+TCO_MAX_HOPS = 5
+TCO_MAX_IN_TEXT = 40
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None  # keep the 30x: we only want its Location
+
+
+def tco_lookup(url: str) -> str | None:
+    """Where one t.co link points (its Location, or the page's meta refresh), without following it."""
+    opener = urllib.request.build_opener(_NoRedirect)
+    req = urllib.request.Request(url, headers={"User-Agent": "curl/8", "Accept": "*/*"})
+    try:
+        with opener.open(req, timeout=20) as r:
+            body = r.read(20000).decode("utf-8", errors="replace")
+            loc = r.headers.get("Location")
+    except urllib.error.HTTPError as e:
+        loc, body = e.headers.get("Location"), ""
+    except Exception:
+        return None
+    if not loc:
+        m = re.search(r"URL=([^\"'>\s]+)", body, re.I) or re.search(r"location\.replace\([\"']([^\"']+)", body)
+        loc = m.group(1).replace("\\/", "/") if m else None
+    return urllib.parse.urljoin(url, loc) if loc else None
+
+
+def expand_tco(url: str) -> tuple[str | None, str | None]:
+    """(real address, None) or (None, reason). Every hop passes the same checks as a download."""
+    if url in _TCO_CACHE:
+        return _TCO_CACHE[url]
+    cur, out = url, (None, "o t.co redireciona demais")
+    for _ in range(TCO_MAX_HOPS):
+        nxt = tco_lookup(cur)
+        if not nxt:
+            out = (None, "o t.co não devolveu o endereço")
+            break
+        scheme = urllib.parse.urlsplit(nxt).scheme
+        problem = (None if scheme in ("http", "https") else f"esquema '{scheme}' não é permitido") \
+            or secret_in_url(nxt) or host_problem(nxt)
+        if problem:
+            out = (None, problem)
+            break
+        if not _TCO_RE.fullmatch(nxt.split("?")[0]):
+            out = (nxt, None)
+            break
+        cur = nxt
+    _TCO_CACHE[url] = out
+    return out
+
+
+def expand_tco_in_text(text: str) -> str:
+    """Swap each t.co link in the text for its real address; refused or dead ones stay as they are."""
+    for short in list(dict.fromkeys(_TCO_RE.findall(text or "")))[:TCO_MAX_IN_TEXT]:
+        real, _ = expand_tco(short)
+        if real:
+            text = re.sub(re.escape(short) + r"(?![A-Za-z0-9])", lambda _m: real, text)
+    return text
+
+
+def x_article(url: str) -> bool:
+    u = urllib.parse.urlsplit(url)
+    host = re.sub(r"^(www|mobile)\.", "", u.netloc.lower())
+    return host in ("x.com", "twitter.com") and bool(re.match(r"^/i/article/\d+", u.path))
+
+
+DRIVE_DOWNLOAD = "https://drive.google.com/uc?export=download&id="
+
+
+def drive_folder_id(url: str) -> str | None:
+    u = urllib.parse.urlsplit(url)
+    if u.netloc.lower() != "drive.google.com":
+        return None
+    m = re.match(r"^/drive/(?:u/\d+/)?folders/([A-Za-z0-9_-]+)", u.path)
+    return m.group(1) if m else None
+
+
+def drive_folder_files(page_bytes: bytes) -> list[tuple[str, str]]:
+    """(id, name) of each file listed in a public Drive folder page (rows <tr data-id=... data-target="doc">)."""
+    page = page_bytes.decode("utf-8", errors="replace")
+    out = []
+    for m in re.finditer(r"<tr\b[^>]*>", page):
+        tag = m.group(0)
+        fid = re.search(r'\bdata-id="([A-Za-z0-9_-]{10,})"', tag)
+        if not fid or 'data-target="doc"' not in tag:
+            continue
+        rest = page[m.end():m.end() + 20000]
+        name = re.search(r'<strong class="DNoYtb">([^<]+)</strong>', rest)
+        name = html.unescape(name.group(1)).strip() if name else fid.group(1)
+        if (fid.group(1), name) not in out:
+            out.append((fid.group(1), name))
+    return out
+
+
+def _drive_folder(url: str, root: Path, dry_run: bool, again: bool) -> tuple[int, dict]:
+    """Each file of a public Drive folder becomes its own source (veio_de: the folder)."""
+    try:
+        body, _, _ = http_get(url)
+    except Exception as e:
+        return 2, {"ok": False, "error": f"falha ao abrir a pasta do Drive: {e}", "url": url}
+    files = drive_folder_files(body)
+    if not files:
+        return 3, {"ok": False, "error": "nenhum arquivo encontrado na pasta do Drive (pasta vazia, privada, "
+                   "só com subpastas, ou a página mudou de formato).", "url": url, "method": "drive-pasta"}
+    results = []
+    for fid, name in files:
+        stem = name.rsplit(".", 1)[0] if "." in name else name
+        code, res = fetch_one(DRIVE_DOWNLOAD + fid, root, name_arg=stem, dry_run=dry_run, again=again)
+        res.update({"veio_de": url, "arquivo": name})
+        results.append(res)
+    ok = all(r.get("ok") for r in results)
+    return (0 if ok else 5), {"ok": ok, "method": "drive-pasta", "url": url, "arquivos": results}
+
+
 def _num(n) -> str:
     try:
         return f"{int(n):,}".replace(",", ".")
@@ -276,6 +393,7 @@ def _post_md(title: str, url: str, author: str, when: str, numbers: dict, text: 
     shown = ", ".join(f"{k}: {v}" for k, v in numbers.items() if v)
     if shown:
         lines.append(f"- Números na captura: {shown}")
+    text = expand_tco_in_text(text or "")
     lines += ["", "## Texto", "", (text or "(sem texto)").strip()]
     links = [u for u in URL_RE.findall(text or "") if "t.co/" not in u]
     if links:
@@ -628,6 +746,14 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
               again: bool = False) -> tuple[int, dict]:
     """Capture one URL. Returns (exit code, JSON summary); never prints."""
     url = url.strip()
+    if _TCO_RE.fullmatch(url.split("?")[0]):
+        real, problem = expand_tco(url)
+        if problem and not real and "não devolveu" in problem:
+            return 2, {"ok": False, "error": f"não consegui abrir o t.co: {problem}.", "url": url}
+        if not real:
+            return 4, {"ok": False, "error": f"URL recusada: o t.co leva a um endereço recusado ({problem}). "
+                       "Nada foi baixado.", "url": None}
+        url = real
     if not again:
         old = already_in(root, url)
         if old:  # do not download (or pay for) the same link twice
@@ -638,6 +764,12 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
     refused = secret_in_url(url) or host_problem(url)
     if refused:
         return 4, {"ok": False, "error": f"URL recusada: {refused}. Nada foi baixado.", "url": None}
+
+    if x_article(url):
+        return 3, {"ok": False, "error": "artigo do X (x.com/i/article/...): formato não suportado ainda. "
+                   "Cole o texto do artigo ou mande o link do post que o publicou.", "url": url}
+    if drive_folder_id(url):
+        return _drive_folder(url, root, dry_run, again)
 
     social = via_scrapecreators(url)
     sub_override = None
@@ -695,6 +827,9 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
                     return 3, {"ok": False, "error": "PDF sem camada de texto (provavelmente imagem escaneada); use OCR (context-dev parse handle --ocr) ou leia com o Read"}
             elif re.search(r"text/(plain|markdown)|application/(json|xml)", ctype, re.I):
                 text, method = body.decode("utf-8", errors="replace"), "direct"
+            elif url.startswith(DRIVE_DOWNLOAD):
+                return 3, {"ok": False, "error": "o Drive devolveu uma página em vez do arquivo (arquivo grande "
+                           "pede confirmação, ou o arquivo não é público); nada foi guardado.", "url": url}
             else:
                 _, title = html_to_text(body)
                 text = via_context_dev(url)
@@ -720,7 +855,7 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
     if method not in ("scrapecreators", "git-clone") and looks_like_login_wall(text):
         return 3, {"ok": False, "error": "parece uma página de login, não o conteúdo." + hint, "method": method}
 
-    text = wrap_long_lines(strip_base64_images(text.replace("\r\n", "\n")))
+    text = wrap_long_lines(strip_base64_images(expand_tco_in_text(text.replace("\r\n", "\n"))))
     # sources that are not clean markdown must not be .md (Obsidian would parse their [[...]])
     is_wikitext = W.needs_txt(text)
     name = W.slugify(name_arg) if name_arg else (W.slugify(title)[:70] if social else default_name(url, title))
