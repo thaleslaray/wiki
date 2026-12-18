@@ -7,7 +7,9 @@ With several URLs, or --lista with a pasted list (every link in it), downloads t
 and prints one summary: total, ok, falhas and one result per link, in the same order. One bad
 link never stops the others. Exit 5 when some failed.
 A link already captured (same source_url in raw/) is not downloaded again: the result points to
-the existing file with "ja_existia": true. --de-novo downloads it again.
+the existing file with "ja_existia": true. The same goes for the same content reached by another
+URL (compared without the URL lines the capture adds): "ja_existia": true and "duplicata_de" with
+the existing file. --de-novo downloads and saves it again.
 
 Picks the most faithful route for each kind of URL, in this order:
   0a. A GitHub repository (root or /tree/...) -> shallow clone in a temporary folder; the README,
@@ -39,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import html
 import ipaddress
 import json
@@ -607,6 +610,34 @@ def already_in(root: Path, url: str) -> Path | None:
     return None
 
 
+_CAPTURE_LINE = re.compile(r"^(?:URL:|- Link:)\s*\S+\s*$")  # Exa's header / the repository header
+_EXA_MORE = re.compile(r"\[Showing characters \d+ to \d+\. Call web_fetch_exa with this URL and offset=\d+ "
+                       r"to read more\.\]\s*$")
+
+
+def content_key(text: str) -> str:
+    """sha256 of what the source says, without what only the capture adds: the URL line the Exa
+    reader and the repository header put near the top, and Exa's "read more" marker at the end.
+    So the same source reached by two URLs has the same key."""
+    lines = text.replace("\r\n", "\n").strip().split("\n")
+    head = [l for l in lines[:8] if not _CAPTURE_LINE.match(l)]
+    body = _EXA_MORE.sub("", "\n".join(head + lines[8:]))
+    body = re.sub(r"\n{3,}", "\n\n", body).strip()
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def same_content_in(root: Path, text: str) -> Path | None:
+    """The raw source already captured with this same content (from another URL), if any."""
+    want = content_key(text)
+    for f in sorted((root / "raw").rglob("*")):
+        if f.suffix not in (".md", ".txt") or not f.is_file():
+            continue
+        _, body = W.split_frontmatter(f.read_text(encoding="utf-8", errors="replace"))
+        if content_key(body) == want:
+            return f
+    return None
+
+
 def _save_image(root: Path, url: str, body: bytes, ctype: str, name_arg, dry_run: bool) -> tuple[int, dict]:
     """An image goes to raw/assets/ as it is. The skill then looks at it: a chart stays as an image,
     an image of text also gets its text written out as a source."""
@@ -727,6 +758,10 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
     sub = sub_override or ("papers" if pdf_bytes else "articles")
     ext = ".txt" if is_wikitext else ".md"
     with _WRITE_LOCK:  # parallel downloads must not pick the same file name
+        dup = None if again else same_content_in(root, text)
+        if dup:  # the same source reached by another URL
+            return 0, {"ok": True, "method": "já estava no wiki", "path": str(dup), "url": url,
+                       "ja_existia": True, "duplicata_de": str(dup)}
         return _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run)
 
 

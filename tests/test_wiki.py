@@ -960,6 +960,75 @@ class TestBatchFetch(unittest.TestCase):
 
 
 
+class TestDuplicataPorConteudo(unittest.TestCase):
+    """Tarefa 07: a mesma fonte por duas URLs não é guardada duas vezes."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.t = Path(self.tmp.name)
+        self.root = self.t / "wiki"
+        run("wiki_init.py", "--wiki", str(self.root), "--today", TODAY, check=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def fontes(self):
+        return [f for f in (self.root / "raw").rglob("*") if f.is_file() and f.suffix in (".md", ".txt")
+                and f.name != ".gitkeep"]
+
+    def test_700_same_content_two_urls_saved_once(self):
+        texto = "# Nota\n" + "conteúdo de teste com texto suficiente. " * 5
+        a, b = self.t / "a" / "nota.md", self.t / "b" / "copia.md"
+        for f in (a, b):
+            f.parent.mkdir()
+            f.write_text(texto)
+        first = json.loads(run("fetch_source.py", f"file://{a}", "--wiki", str(self.root), check=True).stdout)
+        second = json.loads(run("fetch_source.py", f"file://{b}", "--wiki", str(self.root), check=True).stdout)
+        self.assertTrue(second.get("ja_existia"))
+        self.assertEqual(second["path"], first["path"])
+        self.assertEqual(second["duplicata_de"], first["path"])
+        self.assertEqual(len(self.fontes()), 1)
+
+    def test_702_different_content_or_de_novo_is_saved(self):
+        a, b = self.t / "a.md", self.t / "b.md"
+        a.write_text("# Nota A\n" + "um texto sobre a primeira coisa, longo o bastante. " * 5)
+        b.write_text("# Nota B\n" + "um texto sobre a segunda coisa, longo o bastante. " * 5)
+        run("fetch_source.py", f"file://{a}", "--wiki", str(self.root), check=True)
+        other = json.loads(run("fetch_source.py", f"file://{b}", "--wiki", str(self.root), check=True).stdout)
+        self.assertNotIn("ja_existia", other)
+        c = self.t / "c.md"
+        c.write_text(a.read_text())
+        forced = json.loads(run("fetch_source.py", f"file://{c}", "--wiki", str(self.root), "--de-novo",
+                                check=True).stdout)
+        self.assertNotIn("ja_existia", forced)
+        self.assertEqual(len(self.fontes()), 3)
+
+    def via_readers(self, pages):
+        """fetch_one in this process: the direct download fails and the Exa reader answers from pages."""
+        import urllib.error
+        saved = (F.http_get, F.via_context_dev, F.via_firecrawl, F.via_exa_keyless)
+
+        def refuse(url):
+            raise urllib.error.URLError("403")
+        F.http_get, F.via_context_dev, F.via_firecrawl = refuse, (lambda u: None), (lambda u: None)
+        F.via_exa_keyless = lambda u: pages[u]
+        try:
+            return [F.fetch_one(u, self.root)[1] for u in pages]
+        finally:
+            F.http_get, F.via_context_dev, F.via_firecrawl, F.via_exa_keyless = saved
+
+    def test_701_exa_url_line_is_not_part_of_the_content(self):
+        corpo = "Um artigo inteiro sobre captura de fontes, com texto suficiente. " * 6
+        pages = {u: f"# Artigo\nURL: {u}\n\n{corpo}\n" for u in
+                 ("https://exemplo.com/artigo", "https://exemplo.com/artigo?utm_source=x")}
+        first, second = self.via_readers(pages)
+        self.assertNotIn("ja_existia", first)
+        self.assertTrue(second.get("ja_existia"))
+        self.assertEqual(second["duplicata_de"], first["path"])
+        self.assertEqual(len(self.fontes()), 1)
+
+
+
 PNG_1PX = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
                         "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082")
 
