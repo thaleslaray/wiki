@@ -35,8 +35,11 @@ LABEL = {
     "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura", "citation-lines": "citação sem linha",
     "shallow": "lida por cima", "listed-not-cited": "fonte só listada", "fila": "fila de decisão", "sintese": "síntese",
     "raw-ficha": "fonte sem ficha", "raw-incompleta": "fonte incompleta",
-    "confianca-fontes": "confiança × fontes",
+    "confianca-fontes": "confiança × fontes", "escrito-por": "quem escreveu", "research": "buscado fora da fonte",
 }
+ESCRITO_POR = ("ia", "dono", "ia-revisado")
+RESEARCH_RE = re.compile(r"^>\s*\[!research\][^\n]*(?:\n>[^\n]*)*", re.M | re.I)
+_DE_ONDE = re.compile(r"https?://|\^\[raw/|\[\^[^\]\s]+\]|\[\[")
 
 SEVERITY = [
     ("error", "Corrigir primeiro"),
@@ -212,6 +215,14 @@ def main() -> int:
             add("review", "confidence", rp, "confiança baixa (confidence: low): confira antes de usar")
         elif conf is None and len(srcs) == 1:
             add("info", "confidence", rp, "só uma fonte e sem nível de confiança marcado")
+
+        # quem escreveu (escrito_por) e o que veio de fora da fonte (> [!research])
+        if data.get("escrito_por") is not None and data["escrito_por"] not in ESCRITO_POR:
+            add("error", "escrito-por", rp, f"escrito_por: '{data['escrito_por']}' não vale (use {', '.join(ESCRITO_POR)})")
+        for bloco in RESEARCH_RE.findall(W.strip_code(body)):
+            if not _DE_ONDE.search(bloco):
+                add("info", "research", rp, "bloco [!research] sem dizer de onde veio (link, fonte em raw/ ou página)",
+                    "acrescente o link ou a citação; o que é só memória vai para ## A conferir")
 
         # fila de decisão (páginas de estudo em sources/)
         if rp.startswith("sources/"):

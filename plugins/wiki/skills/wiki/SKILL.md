@@ -339,6 +339,8 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      lista à mão.** Se o script recusar porque a tag é parecida com uma da lista, use a da lista. Assunto
      de passagem não ganha tag.
    - **summary:** toda página tem uma linha de `summary:` no frontmatter (vira a linha do índice).
+   - **Quem escreveu:** página que você cria leva `escrito_por: ia`; vira `ia-revisado` quando o dono diz que
+     leu e aprovou, e `dono` quando ele mesmo escreveu. Não mude o de uma página escrita pelo dono.
    - **Proveniência:** em páginas que juntam 3 ou mais fontes, cite com as linhas de `raw_hash.py numbered`, em
      **nota de rodapé**, para o texto ficar limpo de ler: `[^1]` no fim da frase e, no fim da página, uma linha por
      nota, `[^1]: raw/articles/fonte.md:12-18`. Numere as notas na ordem em que aparecem. Não use a forma antiga
@@ -396,7 +398,8 @@ Quando o usuário perguntar algo do domínio do wiki:
 ⑤ **O que você descobriu fora do wiki volta para o wiki** (não fica só na conversa):
    - **Conferiu numa fonte agora** (repositório, site oficial, documento): capture a fonte em `raw/`
      (`fetch_source.py`) e atualize a página com a informação, a citação e a data ("conferido em
-     AAAA-MM-DD"). Se isso resolve uma contradição, registre a resolução na página, mantendo as duas versões
+     AAAA-MM-DD"). O que veio de fora das fontes da página vai num bloco
+     `> [!research] Buscado fora da fonte em AAAA-MM-DD`, com o link ou a citação dentro. Se isso resolve uma contradição, registre a resolução na página, mantendo as duas versões
      com data; quem decide apagar a versão errada é o usuário.
    - **Só sabe de memória, sem conferir:** não grave como fato. Acrescente à seção `## A conferir` da página
      ("do conhecimento do modelo, sem fonte, em AAAA-MM-DD") e ofereça conferir.

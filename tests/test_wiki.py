@@ -2271,6 +2271,39 @@ class TestConfiabilidade(unittest.TestCase):
         self.assertEqual(self.conceito("medium", "blog"), [])  # fonte antiga ou única: a régua não força nada
 
 
+class TestEscritoPor(unittest.TestCase):
+    """Frente dono, tarefa 04: escrito_por marca quem escreveu; [!research], o que veio de fora da fonte."""
+
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def achados(self, extra="", corpo="Liga [[beta]] e [[gamma]]."):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], corpo, extra=extra)
+        return [(f["check"], f["severity"], f["message"]) for f in self.w.lint()["findings"]
+                if f["path"] == "concepts/alpha.md"]
+
+    def test_710_escrito_por_valido_passa_e_invalido_nao(self):
+        base = self.achados()
+        for v in ("ia", "dono", "ia-revisado"):
+            self.assertEqual(self.achados(f"escrito_por: {v}\n"), base, v)
+        ruim = self.achados("escrito_por: robo\n")
+        self.assertIn("escrito-por", [c for c, _, _ in ruim])
+        self.assertTrue(any(s == "error" and "robo" in m for c, s, m in ruim if c == "escrito-por"))
+
+    def test_711_research_com_fonte_passa_e_sem_fonte_avisa(self):
+        base = self.achados()
+        com = ("Liga [[beta]] e [[gamma]].\n\n> [!research] Buscado fora da fonte em 2026-12-17\n"
+               "> A licença mudou para MIT em 2026. https://github.com/ex/repo/blob/main/LICENSE\n")
+        self.assertEqual(self.achados(corpo=com), base)
+        sem = "Liga [[beta]] e [[gamma]].\n\n> [!research] Buscado fora da fonte\n> A licença mudou para MIT.\n"
+        r = [x for x in self.achados(corpo=sem) if x[0] == "research"]
+        self.assertEqual([s for _, s, _ in r], ["info"])
+        self.assertIn("de onde veio", r[0][2])
+
+
 class TestDocsEspelho(unittest.TestCase):
     """Tarefa 08: documentação que volta como menu ou cortada é tentada pelo <url>.md e pelo /llms.txt."""
 

@@ -44,8 +44,12 @@ confidence: high | medium | low
 contested: true
 contradictions: [outra-pagina]
 fontes_por_cima: [raw/articles/fonte.md]   # fontes longas usadas só em parte, de propósito
+escrito_por: ia | dono | ia-revisado        # quem escreveu a página; ia-revisado = o dono leu e aprovou
 ---
 ```
+
+O que o agente buscou fora das fontes da página (uma conferência na web, um dado novo) vai num bloco
+`> [!research]`, com a data e de onde veio (link, fonte em `raw/` ou página). O lint avisa o bloco sem origem.
 
 `confidence` e `contested` são recomendados em temas opinativos ou que mudam rápido.
 O lint lista `contested: true` e `confidence: low` para revisão.
