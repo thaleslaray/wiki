@@ -3,8 +3,15 @@
 
 usage:
   raw_hash.py stamp FILE [--url URL] [--date YYYY-MM-DD]
+                  [--autor NOME] [--publicado AAAA-MM-DD] [--tipo TIPO]
+                  [--completa sim|nao|nao-conferido] [--motivo TEXTO] [--veio-de URL]
       Adds or refreshes source_url / ingested / sha256 on a raw file.
       The hash covers only the body (everything after the closing ---).
+      The ficha (autor, publicado, tipo, tamanho, completa, motivo_incompleta, veio_de)
+      is written when any ficha option is given or the file already has one; then
+      tamanho (lines of the body) is recounted and completa defaults to nao-conferido.
+      Without ficha options an old source keeps its header line for line, so the
+      ^[raw/...:N] citations into it do not move.
   raw_hash.py check FILE [--url URL]
       Prints one of: new | unchanged | changed (exit 0) for a re-ingest decision.
       With --url and a directory instead of FILE, finds the raw file whose
@@ -26,12 +33,36 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wikilib as W  # noqa: E402
 
 
-def stamp(path: Path, url: str | None, date: str | None) -> None:
+TIPOS = {"pagina": "pagina", "página": "pagina", "post": "post", "repositorio": "repositorio",
+         "repositório": "repositorio", "pdf": "pdf", "texto-colado": "texto-colado", "texto colado": "texto-colado",
+         "transcricao": "transcricao", "transcrição": "transcricao"}
+COMPLETA = ("sim", "nao", "nao-conferido")
+FICHA = ("autor", "publicado", "tipo", "tamanho", "completa", "motivo_incompleta", "veio_de")
+_OWN = re.compile(r"^(source_url|ingested|sha256|" + "|".join(FICHA) + r"):")
+
+
+def check_ficha(ficha: dict) -> str | None:
+    """The reason a ficha value is refused, or None."""
+    t = ficha.get("tipo")
+    if t is not None and t.strip().lower() not in TIPOS:
+        return f"--tipo deve ser um de: {', '.join(sorted(set(TIPOS.values())))}"
+    c = ficha.get("completa")
+    if c is not None and c.strip().lower().replace("ã", "a") not in COMPLETA:
+        return "--completa deve ser sim, nao ou nao-conferido"
+    d = ficha.get("publicado")
+    if d is not None and not re.fullmatch(r"\d{4}(-\d{2}(-\d{2})?)?", d.strip()):
+        return "--publicado deve ser AAAA-MM-DD (ou AAAA-MM, ou AAAA), a data que a própria fonte diz"
+    return None
+
+
+def stamp(path: Path, url: str | None, date: str | None, ficha: dict | None = None) -> None:
+    ficha = {k: v for k, v in (ficha or {}).items() if v is not None}
     text = W.read(path)
     fm, body = W.split_frontmatter(text)
     digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
     lines = fm.splitlines() if fm is not None else []
-    keep = [l for l in lines if not re.match(r"^(source_url|ingested|sha256):", l)]
+    keep = [l for l in lines if not _OWN.match(l)]
+    old_lines = {m.group(1): l for l in lines if (m := re.match(r"^(\w+):", l))}
     old = {m.group(1): m.group(2) for l in lines if (m := re.match(r"^(source_url|ingested):\s*(.*)$", l))}
     new = []
     src = url or old.get("source_url")
@@ -39,6 +70,22 @@ def stamp(path: Path, url: str | None, date: str | None) -> None:
         new.append(f"source_url: {src}")
     new.append(f"ingested: {date or old.get('ingested') or dt.date.today().isoformat()}")
     new.append(f"sha256: {digest}")
+    if ficha or any(k in old_lines for k in FICHA):
+        if "tipo" in ficha:
+            ficha["tipo"] = TIPOS[ficha["tipo"].strip().lower()]
+        if "completa" in ficha:
+            ficha["completa"] = ficha["completa"].strip().lower().replace("ã", "a")
+            if ficha["completa"] != "nao":
+                ficha["motivo_incompleta"] = None  # the reason goes away with the problem
+        ficha["tamanho"] = len(body.splitlines())
+        for k in FICHA:
+            if k in ficha:
+                if ficha[k] is not None and str(ficha[k]).strip() != "":
+                    new.append(f"{k}: {W.yaml_value(ficha[k] if k == 'tamanho' else str(ficha[k]).strip())}")
+            elif k in old_lines:
+                new.append(old_lines[k])
+            elif k == "completa":
+                new.append("completa: nao-conferido")
     out = "---\n" + "\n".join(new + keep) + "\n---\n" + body
     path.write_text(out, encoding="utf-8")
     print(f"stamped {path} sha256={digest[:12]}…")
@@ -78,10 +125,22 @@ def main() -> int:
     ap.add_argument("--date")
     ap.add_argument("--from", dest="a", type=int)
     ap.add_argument("--to", dest="b", type=int)
+    ap.add_argument("--autor", help="who wrote the source, as the source says")
+    ap.add_argument("--publicado", help="publication date the source states (AAAA-MM-DD)")
+    ap.add_argument("--tipo", help="pagina | post | repositorio | pdf | texto-colado | transcricao")
+    ap.add_argument("--completa", help="sim | nao | nao-conferido")
+    ap.add_argument("--motivo", help="why the source is incomplete (with --completa nao)")
+    ap.add_argument("--veio-de", dest="veio_de", help="the source this one was downloaded from (post, Drive folder)")
     x = ap.parse_args()
     p = Path(x.path).expanduser()
     if x.cmd == "stamp":
-        stamp(p, x.url, x.date)
+        ficha = {"autor": x.autor, "publicado": x.publicado, "tipo": x.tipo, "completa": x.completa,
+                 "motivo_incompleta": x.motivo, "veio_de": x.veio_de}
+        problem = check_ficha(ficha)
+        if problem:
+            print(problem, file=sys.stderr)
+            return 2
+        stamp(p, x.url, x.date, ficha)
     elif x.cmd == "check":
         check(p, x.url)
     else:

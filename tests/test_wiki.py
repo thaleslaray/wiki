@@ -1807,6 +1807,8 @@ class TestTcoXDrive(unittest.TestCase):
         self.assertTrue(one["ok"], one)
         self.assertEqual(one["veio_de"], folder)
         self.assertEqual(Path(one["path"]).name, "fabrica-de-ofertas-franklim.md")
+        ficha, _, _ = W.parse_frontmatter(Path(one["path"]).read_text())
+        self.assertEqual(ficha["veio_de"], folder)  # tarefa 06: the ficha says where it came from
 
     def test_507_drive_answering_a_page_instead_of_the_file_is_refused(self):
         folder = "https://drive.google.com/drive/folders/1SDU0-s3NRAusCo1XRjyZm4Id6oadePVi"
@@ -1902,6 +1904,90 @@ class TestTamanhoContraHtml(unittest.TestCase):
     def test_304_fracao_pure(self):
         self.assertAlmostEqual(F.fracao_do_html(self._prosa(300), self._html(5000)), 300 / 5000, delta=0.01)
         self.assertIsNone(F.fracao_do_html(self._prosa(300), self._html(100)))
+
+
+class TestFichaDaFonte(unittest.TestCase):
+    """Tarefa 06: a ficha da fonte no cabeçalho de raw/, gravada por raw_hash.py stamp."""
+    CORPO = "linha um\nlinha dois\nlinha três\n"
+
+    def setUp(self):
+        self.w = Wiki()
+        self.p = self.w.root / "raw/articles/nova.md"
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def stamp(self, *args):
+        self.w.write("raw/articles/nova.md", self.CORPO)
+        run("raw_hash.py", "stamp", str(self.p), "--url", "https://x.test/n", "--date", "2026-12-15", *args, check=True)
+        data, body, _ = W.parse_frontmatter(self.p.read_text())
+        return data, body
+
+    def test_600_stamp_writes_the_ficha_without_touching_the_hash(self):
+        data, body = self.stamp("--autor", "Ana Lima", "--publicado", "2026-11-03", "--tipo", "página",
+                                "--completa", "nao", "--motivo", "o leitor trouxe 30% do texto")
+        self.assertEqual(body, self.CORPO)
+        self.assertEqual(data["sha256"], "%s" % __import__("hashlib").sha256(self.CORPO.encode()).hexdigest())
+        self.assertEqual(data["autor"], "Ana Lima")
+        self.assertEqual(data["publicado"], "2026-11-03")
+        self.assertEqual(data["tipo"], "pagina")
+        self.assertEqual(data["tamanho"], 3)
+        self.assertEqual(data["completa"], "nao")
+        self.assertEqual(data["motivo_incompleta"], "o leitor trouxe 30% do texto")
+
+    def test_601_ficha_defaults_and_veio_de(self):
+        data, _ = self.stamp("--tipo", "pdf", "--veio-de", "https://drive.google.com/drive/folders/abc")
+        self.assertEqual(data["completa"], "nao-conferido")
+        self.assertNotIn("motivo_incompleta", data)
+        self.assertNotIn("autor", data)
+        self.assertEqual(data["veio_de"], "https://drive.google.com/drive/folders/abc")
+
+    def test_602_restamp_keeps_the_ficha(self):
+        self.stamp("--tipo", "post", "--autor", "Ana", "--completa", "sim")
+        before = self.p.read_text()
+        run("raw_hash.py", "stamp", str(self.p), check=True)
+        self.assertEqual(before, self.p.read_text())
+
+    def test_603_old_source_without_ficha_is_untouched_and_hinted(self):
+        before = (self.w.root / "raw/articles/src.md").read_text()
+        run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/src.md"), check=True)
+        self.assertEqual(before, (self.w.root / "raw/articles/src.md").read_text())  # no line moves: citations stay
+        found = [f for f in self.w.lint()["findings"] if f["check"] == "raw-ficha"]
+        self.assertEqual([(f["severity"], f["path"]) for f in found], [("info", "raw/articles/src.md")])
+        self.assertEqual(self.w.lint()["counts"]["warn"], 0)
+
+    def test_604_lint_lists_incomplete_source_for_review(self):
+        self.stamp("--tipo", "pagina", "--completa", "nao", "--motivo", "o leitor trouxe 30% do texto")
+        found = [f for f in self.w.lint()["findings"] if f["path"] == "raw/articles/nova.md"]
+        self.assertIn(("review", "raw-incompleta"), [(f["severity"], f["check"]) for f in found])
+        self.assertTrue(any("30%" in f["message"] for f in found))
+        self.assertNotIn("raw-ficha", [f["check"] for f in found])
+
+    def test_605_bad_values_are_refused(self):
+        self.w.write("raw/articles/nova.md", self.CORPO)
+        for args in (("--tipo", "video-qualquer"), ("--completa", "talvez"), ("--publicado", "ontem")):
+            r = run("raw_hash.py", "stamp", str(self.p), *args)
+            self.assertNotEqual(r.returncode, 0, args)
+        self.assertEqual(self.p.read_text(), self.CORPO)
+
+    def test_606_fetch_saves_the_ficha(self):
+        names = ("http_get", "via_context_dev", "via_firecrawl", "via_exa_keyless", "via_scrapecreators")
+        saved = {n: getattr(F, n) for n in names}
+        html = TestTamanhoContraHtml()._html(5000)
+        F.http_get = lambda u: (html, "text/html", u)
+        F.via_scrapecreators = F.via_context_dev = F.via_exa_keyless = lambda u: None
+        F.via_firecrawl = lambda u: TestTamanhoContraHtml()._prosa(300)
+        try:
+            code, out = F.fetch_one("https://blog.example.com/post", self.w.root)
+        finally:
+            for n, f in saved.items():
+                setattr(F, n, f)
+        self.assertEqual(code, 0, out)
+        data, body, _ = W.parse_frontmatter(Path(out["path"]).read_text())
+        self.assertEqual((data["tipo"], data["completa"]), ("pagina", "nao"))
+        self.assertIn("%", data["motivo_incompleta"])
+        self.assertEqual(data["tamanho"], len(body.splitlines()))
+        self.assertEqual(data["sha256"], out["sha256"])
 
 
 if __name__ == "__main__":
