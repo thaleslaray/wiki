@@ -366,9 +366,10 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      tire a afirmação). Citação não é prova até ser conferida.
    - **Confira a profundidade:** `wiki_cobertura.py <as fontes desta ingestão>`. Fonte marcada
      "POR CIMA" (150 linhas ou mais e no máximo 1 citação) não foi estudada: volte a ela, leia inteira e
-     acrescente às páginas o que importa, com citação. Se o resto de fato não interessa (instalação,
-     licença, código), ponha a fonte em `fontes_por_cima: [raw/...]` no cabeçalho da página que a usa e
-     diga o porquê no `log.md`. Toda fonte que está em `sources:` precisa de pelo menos uma frase que a cite.
+     acrescente às páginas o que importa, com citação. Se um trecho de fato não interessa (instalação,
+     licença, código), marque só esse bloco, com as linhas, em `fontes_por_cima: [raw/...:120-180]` no
+     cabeçalho da página que usa a fonte, um bloco por vez, e diga o porquê no `log.md`. A fonte inteira
+     não se marca: o lint recusa, e o que sobra fora dos blocos continua contando como lido por cima. Toda fonte que está em `sources:` precisa de pelo menos uma frase que a cite.
    - Rode `wiki_lint.py` e corrija os erros que esta ingestão criou (link quebrado, citação solta, página
      fora do índice, frontmatter incompleto) antes de dizer que terminou.
    - `wiki_commit.py "ingest: <título da fonte>"` (salva no histórico; ver "Histórico").

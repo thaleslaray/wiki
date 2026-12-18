@@ -1182,10 +1182,10 @@ class TestDepthCheck(unittest.TestCase):
         self.assertIn("raw/articles/longa.md", out)
 
     def test_131_light_on_purpose_is_accepted(self):
-        self.page("fontes_por_cima: [raw/articles/longa.md, raw/articles/listada.md]\n")
+        self.page("fontes_por_cima: [raw/articles/longa.md:100-303]\n")
         c = self.checks()
         self.assertNotIn(("shallow", "raw/articles/longa.md"), c)
-        self.assertNotIn(("listed-not-cited", "concepts/tema.md"), c)
+        self.assertNotIn(("por-cima", "concepts/tema.md"), c)
 
     def test_132_coverage_numbers(self):
         self.page()
@@ -2339,6 +2339,36 @@ class TestRaso(unittest.TestCase):
         self.assertIn("1-20", hits[0][1])
         self.assertIn("20 linhas", hits[0][1])
         self.assertIn("menor faixa", (SKILL / "SKILL.md").read_text())
+
+    def _longa_com_por_cima(self, por_cima):
+        self.w.write("raw/articles/longa.md", "---\nsource_url: https://example.com/l\n---\n" + "linha de conteúdo\n" * 300)
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"],
+                    "[[beta]] [[gamma]]\n\nUma afirmação tirada da fonte longa. ^[raw/articles/longa.md:4-5]",
+                    extra=f"fontes_por_cima: [{por_cima}]\n", sources="[raw/articles/longa.md]")
+        return {(c, p): (s, m) for c, s, p, m in self.w.checks()}
+
+    def test_raso_03a_whole_source_por_cima_is_refused(self):
+        c = self._longa_com_por_cima("raw/articles/longa.md")
+        self.assertEqual(c[("por-cima", "concepts/alpha.md")][0], "error")
+        self.assertIn("bloco", c[("por-cima", "concepts/alpha.md")][1])
+        self.assertIn(("shallow", "raw/articles/longa.md"), c)
+
+    def test_raso_03b_block_covering_whole_source_is_refused(self):
+        c = self._longa_com_por_cima("raw/articles/longa.md:4-303")
+        self.assertEqual(c[("por-cima", "concepts/alpha.md")][0], "error")
+        self.assertIn(("shallow", "raw/articles/longa.md"), c)
+
+    def test_raso_03c_blocks_discount_only_their_lines(self):
+        c = self._longa_com_por_cima("raw/articles/longa.md:100-250, raw/articles/longa.md:260-303")
+        self.assertNotIn(("por-cima", "concepts/alpha.md"), c)
+        self.assertNotIn(("shallow", "raw/articles/longa.md"), c)
+        c = self._longa_com_por_cima("raw/articles/longa.md:100-120")
+        self.assertIn(("shallow", "raw/articles/longa.md"), c)
+
+    def test_raso_03d_block_outside_source_is_refused(self):
+        c = self._longa_com_por_cima("raw/articles/longa.md:290-400")
+        self.assertEqual(c[("por-cima", "concepts/alpha.md")][0], "error")
+        self.assertIn("fora do arquivo", c[("por-cima", "concepts/alpha.md")][1])
 
 
 if __name__ == "__main__":

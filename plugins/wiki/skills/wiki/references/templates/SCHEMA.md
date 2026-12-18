@@ -44,7 +44,7 @@ aliases: [Outro Nome, Sigla]
 confidence: high | medium | low
 contested: true
 contradictions: [outra-pagina]
-fontes_por_cima: [raw/articles/fonte.md]   # fontes longas usadas só em parte, de propósito
+fontes_por_cima: [raw/articles/fonte.md:120-180]   # só blocos sem conteúdo reutilizável, um a um, com as linhas
 ---
 ```
 

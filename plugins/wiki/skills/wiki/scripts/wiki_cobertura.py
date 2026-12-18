@@ -5,7 +5,7 @@ usage: wiki_cobertura.py [FONTE ...] [--rasas] [--json] [--wiki PATH]
 
 FONTE   raw paths (raw/articles/x.md) or file names; without them, every source.
 --rasas only the sources read on the surface: 150 lines or more and at most one citation in
-        the pages, unless a page lists them in `fontes_por_cima:` (light on purpose).
+        the pages, not counting the blocks a page lists in `fontes_por_cima:` (light on purpose, block by block).
 A low share of lines is not a problem by itself (a README has install steps, licence and code);
 a long source with zero or one citation is the sign that it was not studied.
 """

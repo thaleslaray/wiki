@@ -35,7 +35,7 @@ LABEL = {
     "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura", "citation-lines": "citação sem linha",
     "shallow": "lida por cima", "listed-not-cited": "fonte só listada", "fila": "fila de decisão", "sintese": "síntese",
     "raw-ficha": "fonte sem ficha", "raw-incompleta": "fonte incompleta",
-    "citation-wide": "citação larga",
+    "citation-wide": "citação larga", "por-cima": "lida por cima",
 }
 
 SEVERITY = [
@@ -355,8 +355,8 @@ def main() -> int:
     # ---------------- depth: sources read only on the surface, sources listed but never cited
     cov = W.citation_coverage(root)
     shallow = W.shallow_sources(cov)
-    hint = ("estude a fonte e acrescente o que importa, com citação; se o resto não interessa, ponha a fonte em "
-            "fontes_por_cima: no cabeçalho da página que a usa")
+    hint = ("estude a fonte e acrescente o que importa, com citação; o bloco que não interessa vai, com as linhas, "
+            "em fontes_por_cima: no cabeçalho da página que a usa (raw/...:120-180)")
     if len(shallow) > 8:
         add("review", "shallow", f"{len(shallow)} fontes",
             f"{len(shallow)} fontes longas lidas por cima ({W.SHALLOW_MIN_LINES}+ linhas e no máximo "
@@ -365,6 +365,14 @@ def main() -> int:
         for s in shallow:
             v = cov["sources"][s]
             add("review", "shallow", s, f"fonte lida por cima: {v['lines']} linhas e {v['cites']} citação(ões) nas páginas", hint)
+    for prp, pv in cov["pages"].items():
+        for entry, why in pv.get("light_bad", []):
+            if why == "fora":
+                add("error", "por-cima", prp, f"fontes_por_cima: bloco fora do arquivo: {entry}")
+            else:
+                add("error", "por-cima", prp, f"fontes_por_cima marca a fonte inteira ({entry}); marque só os blocos sem "
+                    "conteúdo reutilizável, um a um, com as linhas", "use raw/pasta/fonte.md:INÍCIO-FIM para cada bloco "
+                    "(instalação, licença, código) e estude o resto")
     for prp, pv in cov["pages"].items():
         listed = [s for s in pv["listed"] if s.startswith("raw/") and not s.startswith("raw/assets/")]
         if len(listed) < 3:
