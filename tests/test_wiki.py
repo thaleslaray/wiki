@@ -2369,5 +2369,46 @@ class TestDiffEntreCapturas(unittest.TestCase):
             self.assertIn(classe, text)
 
 
+class TestAfirmacaoSuperada(unittest.TestCase):
+    """A afirmação superada fica na página, marcada, com a data, a substituta e a fonte."""
+
+    BOA = ("Texto da página sobre Alpha, que liga [[beta]] e [[gamma]].\n\n"
+           "> [!superada] 2026-12-17\n"
+           "> Antes: o plano grátis da ferramenta tem 10 GB.[^1]\n"
+           "> Agora: o plano grátis da ferramenta tem 5 GB.[^2]\n\n"
+           "[^1]: raw/articles/src.md:1\n[^2]: raw/articles/src.md:2\n")
+
+    def superadas(self, body):
+        w = Wiki()
+        w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], body)
+        return [f for f in w.checks() if f[0] == "superada"]
+
+    def test_tomtom_10_formato_completo_passa(self):
+        self.assertEqual(self.superadas(self.BOA), [])
+
+    def test_tomtom_11_sem_a_substituta_o_lint_acusa(self):
+        body = self.BOA.replace("> Agora: o plano grátis da ferramenta tem 5 GB.[^2]\n", "")
+        achados = self.superadas(body)
+        self.assertEqual(len(achados), 1, achados)
+        self.assertEqual(achados[0][1], "error")
+        self.assertIn("sem a substituta", achados[0][3])
+
+    def test_tomtom_12_substituta_sem_fonte_o_lint_acusa(self):
+        body = self.BOA.replace("5 GB.[^2]", "5 GB.")
+        achados = self.superadas(body)
+        self.assertEqual(len(achados), 1, achados)
+        self.assertIn("fonte", achados[0][3])
+
+    def test_tomtom_13_sem_data_ou_sem_a_antiga_o_lint_acusa(self):
+        sem_data = self.superadas(self.BOA.replace("[!superada] 2026-12-17", "[!superada]"))
+        self.assertTrue(any("data" in f[3] for f in sem_data), sem_data)
+        sem_antes = self.superadas(self.BOA.replace("> Antes: o plano grátis da ferramenta tem 10 GB.[^1]\n", ""))
+        self.assertTrue(any("antiga" in f[3] for f in sem_antes), sem_antes)
+
+    def test_tomtom_14_schema_e_skill_explicam_o_formato(self):
+        for f in (SKILL / "references" / "templates" / "SCHEMA.md", SKILL / "SKILL.md"):
+            self.assertIn("[!superada]", f.read_text(), f)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

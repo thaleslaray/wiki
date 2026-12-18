@@ -205,8 +205,9 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
        Thresholds, para uma página nova;
      - **aprofunda**: completa ou corrige um ponto que o wiki já tem; acrescente na página que trata dele;
      - **reorganiza**: a fonte mudou a ordem ou a estrutura, não o que afirma; só ajuste as linhas citadas;
-     - **supera**: a fonte agora diz o contrário do que dizia; marque a afirmação antiga como superada (ver
-       Update Policy no SCHEMA), nunca a apague;
+     - **supera**: a fonte agora diz o contrário do que dizia; marque a afirmação antiga como superada, nunca
+       a apague: `> [!superada] AAAA-MM-DD`, depois `> Antes: ...` e `> Agora: ...[^n]`, com a nota da fonte
+       nova (ver Update Policy no SCHEMA; o lint acusa a marca sem a substituta ou sem a fonte);
      - **não muda**: data, menu, erro de digitação, nada que mude o wiki.
 
      Aplique a menor atualização fiel: mexa só onde um bloco pede. Se nenhum bloco muda o wiki, não mexa nas
