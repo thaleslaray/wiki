@@ -21,13 +21,19 @@ usage:
       source_url matches.
   raw_hash.py numbered FILE [--from N] [--to M]
       Prints the body with line numbers that match the file on disk, so the
-      agent can write ^[raw/...:N-M] citations.
+      agent can write ^[raw/...:N-M] citations. It also notes the lines shown in
+      .wiki/leituras.json, for escopo.
+  raw_hash.py escopo FILE [FILE...]
+      Says, per source, how much of the body was shown by numbered and which
+      lines were never shown ("sem ler: 12-80"), so the report never claims a
+      whole reading of a source read only in part.
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
 import hashlib
+import json
 import re
 import sys
 from pathlib import Path
@@ -157,12 +163,83 @@ def numbered(path: Path, a: int | None, b: int | None) -> None:
     b = b or len(lines)
     for i in range(a, min(b, len(lines)) + 1):
         print(f"{i:>5} | {lines[i - 1]}")
+    _note_read(path, a, min(b, len(lines)))
+
+
+def _readings(path: Path) -> tuple[Path | None, str]:
+    """The wiki's .wiki/leituras.json and the source's key in it (raw/...), or None outside a wiki."""
+    parts = path.resolve().parts
+    if "raw" not in parts:
+        return None, ""
+    k = len(parts) - 1 - parts[::-1].index("raw")
+    return Path(*parts[:k]) / ".wiki" / "leituras.json", "/".join(parts[k:])
+
+
+def _merge(ranges: list) -> list:
+    out = []
+    for a, b in sorted(ranges):
+        if out and a <= out[-1][1] + 1:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return out
+
+
+def _note_read(path: Path, a: int, b: int) -> None:
+    store, key = _readings(path)
+    if store is None or b < a:
+        return
+    try:
+        data = json.loads(store.read_text(encoding="utf-8")) if store.exists() else {}
+    except (OSError, ValueError):
+        data = {}
+    digest = W.body_sha256(W.read(path))
+    item = data.get(key) if isinstance(data.get(key), dict) and data[key].get("sha256") == digest else None
+    item = item or {"sha256": digest, "lidas": []}
+    item["lidas"] = _merge(item["lidas"] + [[a, b]])
+    data[key] = item
+    try:
+        store.parent.mkdir(parents=True, exist_ok=True)
+        store.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError:
+        pass  # a reading note never blocks the reading
+
+
+def escopo(path: Path) -> str:
+    text = W.read(path)
+    _, body = W.split_frontmatter(text)
+    first = text[:len(text) - len(body)].count("\n") + 1
+    last = first + len(body.splitlines()) - 1
+    store, key = _readings(path)
+    lidas = []
+    if store is not None and store.exists():
+        try:
+            item = json.loads(store.read_text(encoding="utf-8")).get(key) or {}
+        except (OSError, ValueError):
+            item = {}
+        if item.get("sha256") == W.body_sha256(text):
+            lidas = item.get("lidas", [])
+    seen = _merge([[max(a, first), min(b, last)] for a, b in lidas if b >= first and a <= last])
+    total = last - first + 1
+    n = sum(b - a + 1 for a, b in seen)
+    gaps, cur = [], first
+    for a, b in seen:
+        if a > cur:
+            gaps.append(f"{cur}-{a - 1}" if a - 1 > cur else str(cur))
+        cur = b + 1
+    if cur <= last:
+        gaps.append(f"{cur}-{last}" if last > cur else str(cur))
+    name = key or str(path)
+    if not gaps:
+        return f"{name}: lida inteira ({total} linhas)"
+    return f"{name}: lidas {n} de {total} linhas; sem ler: {', '.join(gaps)}"
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["stamp", "check", "numbered"])
+    ap.add_argument("cmd", choices=["stamp", "check", "numbered", "escopo"])
     ap.add_argument("path")
+    ap.add_argument("more", nargs="*", help="escopo: more sources")
     ap.add_argument("--url")
     ap.add_argument("--date")
     ap.add_argument("--from", dest="a", type=int)
@@ -186,6 +263,9 @@ def main() -> int:
         stamp(p, x.url, x.date, ficha)
     elif x.cmd == "check":
         check(p, x.url)
+    elif x.cmd == "escopo":
+        for q in [p] + [Path(m).expanduser() for m in x.more]:
+            print(escopo(q))
     else:
         numbered(p, x.a, x.b)
     return 0

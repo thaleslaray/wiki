@@ -44,6 +44,36 @@ ESCRITO_POR = ("ia", "dono", "ia-revisado")
 RESEARCH_RE = re.compile(r"^>\s*\[!research\][^\n]*(?:\n>[^\n]*)*", re.M | re.I)
 _DE_ONDE = re.compile(r"https?://|\^\[raw/|\[\^[^\]\s]+\]|\[\[")
 
+LABEL["superada"] = "afirmação superada"
+SUPERADA_RE = re.compile(r"^>\s*\[!superada\][ \t]*(.*)$", re.I)
+_CITA = re.compile(r"\[\^[^\]\s]+\]|\^\[raw/[^\]]+\]")
+
+
+def superadas(body: str) -> list[tuple[int, str]]:
+    """Each '> [!superada] AAAA-MM-DD' block needs '> Antes:' and '> Agora:' with its source."""
+    lines = W.strip_code(body).splitlines()
+    out = []
+    for n, line in enumerate(lines, 1):
+        m = SUPERADA_RE.match(line)
+        if not m:
+            continue
+        campos = {}
+        for nxt in lines[n:]:
+            if not nxt.startswith(">"):
+                break
+            if f := re.match(r"^>\s*(Antes|Agora):\s*(.*)$", nxt, re.I):
+                campos[f.group(1).lower()] = f.group(2).strip()
+        if not re.search(r"\d{4}-\d{2}-\d{2}", m.group(1)):
+            out.append((n, "afirmação superada sem a data (> [!superada] AAAA-MM-DD)"))
+        if not campos.get("antes"):
+            out.append((n, "afirmação superada sem a afirmação antiga (> Antes: ...)"))
+        if not campos.get("agora"):
+            out.append((n, "afirmação superada sem a substituta (> Agora: ...)"))
+        elif not _CITA.search(campos["agora"]):
+            out.append((n, "a substituta da afirmação superada não diz a fonte (nota [^n] no fim de > Agora:)"))
+    return out
+
+
 SEVERITY = [
     ("error", "Corrigir primeiro"),
     ("warn", "Avisos"),
@@ -265,6 +295,10 @@ def main() -> int:
         # o conceito com síntese completa divide por número de fontes, não por linhas)
         if n_lines > a.max_lines and not rp.startswith("sources/") and not sintese_completa:
             add("warn", "size", rp, f"{n_lines} linhas (limite {a.max_lines}); divida em páginas menores ligadas entre si, nunca encurte nem resuma para caber")
+
+        # afirmação superada: fica na página, com a data, a substituta e a fonte
+        for n, msg in superadas(body):
+            add("error", "superada", rp, f"linha {n}: {msg}", "veja a Update Policy no SCHEMA.md")
 
     # ---------------- links
     for rp, inf in info.items():

@@ -177,3 +177,13 @@ Quando uma informação nova conflita com o que já está no wiki:
 2. Se a contradição é real, registre as duas posições, com data e fonte. Nunca sobrescreva em silêncio.
 3. Marque no frontmatter: `contested: true` e `contradictions: [pagina]`.
 4. Quem decide é o dono do wiki: o lint traz a contradição para revisão.
+5. Quando a própria fonte mudou e agora diz outra coisa (ou o dono decidiu qual vale), a afirmação antiga
+   é **superada**: fica na página, marcada, nunca apagada. Formato fixo, que o lint confere:
+
+   ```
+   > [!superada] AAAA-MM-DD
+   > Antes: a afirmação antiga.[^3]
+   > Agora: a afirmação que a substitui.[^7]
+   ```
+
+   A data é a da mudança; `Agora:` traz a nota da fonte nova.
