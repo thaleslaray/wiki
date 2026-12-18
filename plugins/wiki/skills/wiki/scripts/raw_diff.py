@@ -16,6 +16,7 @@ aprofunda, reorganiza, supera, não muda) is the agent's job, as SKILL.md says.
 from __future__ import annotations
 
 import argparse
+import bisect
 import difflib
 import json
 import re
@@ -26,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wikilib as W  # noqa: E402
 
 SIMILAR = 0.5  # a removed and an added block this alike are one block that changed
+LIMITE_PARES = 20_000  # removed × added pairs tried with ratio(); past it, only the nearest ones (with a warning)
 
 
 def blocks(path: Path) -> list[dict]:
@@ -57,7 +59,50 @@ def norm(t: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
-def compare(a: list[dict], b: list[dict]) -> tuple[int, list[dict]]:
+def _pairs(na: list, nb: list, gone: list, came: list, avisos: list | None) -> list:
+    """(ratio, i, j) of the removed × added pairs at least SIMILAR alike. A recaptured repository has thousands
+    of blocks on each side: the cheap upper bounds (real_quick_ratio, quick_ratio) drop most pairs before
+    ratio(), and past LIMITE_PARES only the nearest added blocks (by relative position) are tried for each one."""
+    total = len(gone) * len(came)
+    if not total:
+        return []
+    if total <= LIMITE_PARES:
+        cand = {i: came for i in gone}
+    else:
+        k = max(1, LIMITE_PARES // len(gone))
+        pos = sorted(came, key=lambda j: j / max(len(nb), 1))
+        keys = [j / max(len(nb), 1) for j in pos]
+        cand = {}
+        for i in gone:
+            at = bisect.bisect_left(keys, i / max(len(na), 1))
+            lo = max(0, min(at - k // 2, len(pos) - k))
+            cand[i] = pos[lo:lo + k]
+        msg = (f"{len(gone)} bloco(s) saíram e {len(came)} entraram ({total} pares): comparei cada um só com os "
+               f"{k} mais próximos de lugar; um bloco que mudou e foi para longe pode sair como saiu + entrou")
+        if avisos is not None:
+            avisos.append(msg)
+    by_j: dict = {}
+    for i, js in cand.items():
+        for j in js:
+            by_j.setdefault(j, []).append(i)
+    out, sm = [], difflib.SequenceMatcher(None, "", "", autojunk=False)
+    for j, iss in by_j.items():
+        sm.set_seq2(nb[j])
+        lb = len(nb[j])
+        for i in iss:
+            la = len(na[i])
+            if la + lb == 0 or 2.0 * min(la, lb) / (la + lb) < SIMILAR:  # real_quick_ratio, without the object
+                continue
+            sm.set_seq1(na[i])
+            if sm.quick_ratio() < SIMILAR:
+                continue
+            r = sm.ratio()
+            if r >= SIMILAR:
+                out.append((r, i, j))
+    return sorted(out, reverse=True)
+
+
+def compare(a: list[dict], b: list[dict], avisos: list | None = None) -> tuple[int, list[dict]]:
     na, nb = [norm(x["texto"]) for x in a], [norm(x["texto"]) for x in b]
     sm = difflib.SequenceMatcher(None, na, nb, autojunk=False)
     gone, came, same = [], [], 0
@@ -67,22 +112,27 @@ def compare(a: list[dict], b: list[dict]) -> tuple[int, list[dict]]:
         gone += list(range(i1, i2)) if op in ("delete", "replace") else []
         came += list(range(j1, j2)) if op in ("insert", "replace") else []
     units = []  # (tipo, i or None, j or None)
-    for i in list(gone):  # the same text somewhere else: it moved
-        j = next((j for j in came if nb[j] == na[i]), None)
-        if j is not None:
-            units.append(("mudou-de-lugar", i, j))
-            gone.remove(i)
-            came.remove(j)
-    pairs = sorted(((difflib.SequenceMatcher(None, na[i], nb[j]).ratio(), i, j) for i in gone for j in came),
-                   reverse=True)
-    for r, i, j in pairs:  # the most alike first
-        if r >= SIMILAR and i in gone and j in came:
+    free: dict = {}
+    for j in came:
+        free.setdefault(nb[j], []).append(j)
+    left_gone = []
+    for i in gone:  # the same text somewhere else: it moved
+        js = free.get(na[i])
+        if js:
+            units.append(("mudou-de-lugar", i, js.pop(0)))
+        else:
+            left_gone.append(i)
+    used = {u[2] for u in units}
+    gone, came = set(left_gone), {j for j in came if j not in used}
+    for r, i, j in _pairs(na, nb, sorted(gone), sorted(came), avisos):  # the most alike first
+        if i in gone and j in came:
             units.append(("mudou", i, j))
             gone.remove(i)
             came.remove(j)
-    units += [("saiu", i, None) for i in gone] + [("entrou", None, j) for j in came]
+    units += [("saiu", i, None) for i in sorted(gone)] + [("entrou", None, j) for j in sorted(came)]
 
-    units.sort(key=lambda u: (u[2] if u[2] is not None else _near(u[1], units), u[1] if u[1] is not None else -1))
+    near = _nearness(units)
+    units.sort(key=lambda u: (u[2] if u[2] is not None else near(u[1]), u[1] if u[1] is not None else -1))
     groups: list[list] = []
     for u in units:  # neighbours of the same kind make one block
         g = groups[-1] if groups else None
@@ -104,10 +154,18 @@ def compare(a: list[dict], b: list[dict]) -> tuple[int, list[dict]]:
     return same, out
 
 
-def _near(i: int, units: list) -> float:
-    """Where a removed block sits in the new capture: just after what came before it."""
-    before = [u[2] for u in units if u[1] is not None and u[2] is not None and u[1] < i]
-    return (max(before) if before else -1) + 0.5
+def _nearness(units: list):
+    """Where a removed block sits in the new capture: just after what came before it (sorted once, not per block)."""
+    both = sorted((u[1], u[2]) for u in units if u[1] is not None and u[2] is not None)
+    keys, best, m = [x for x, _ in both], [], -1
+    for _, j in both:
+        m = max(m, j)
+        best.append(m)
+
+    def near(i: int) -> float:
+        k = bisect.bisect_left(keys, i)
+        return (best[k - 1] if k else -1) + 0.5
+    return near
 
 
 def captures(root: Path, url: str) -> list[Path]:
@@ -144,10 +202,15 @@ def main() -> int:
     elif len(ps) != 2:
         print("use: raw_diff.py ANTES DEPOIS, ou raw_diff.py DIR --url URL", file=sys.stderr)
         return 2
-    same, out = compare(blocks(ps[0]), blocks(ps[1]))
+    avisos: list = []
+    same, out = compare(blocks(ps[0]), blocks(ps[1]), avisos)
+    for m in avisos:
+        print(f"aviso: {m}", file=sys.stderr)
     if x.json:
-        print(json.dumps({"antes": show(ps[0]), "depois": show(ps[1]), "iguais": same, "blocos": out},
-                         ensure_ascii=False, indent=2))
+        d = {"antes": show(ps[0]), "depois": show(ps[1]), "iguais": same, "blocos": out}
+        if avisos:
+            d["aviso"] = " ".join(avisos)
+        print(json.dumps(d, ensure_ascii=False, indent=2))
         return 0
     print(f"antes:  {show(ps[0])}\ndepois: {show(ps[1])}")
     if not out:

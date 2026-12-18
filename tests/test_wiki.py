@@ -2776,6 +2776,30 @@ class TestDiffEntreCapturas(unittest.TestCase):
         for classe in ("**novo**", "**aprofunda**", "**reorganiza**", "**supera**", "**não muda**"):
             self.assertIn(classe, text)
 
+    def test_940_big_recaptures_finish_in_a_few_seconds(self):
+        import random
+        rnd = random.Random(7)
+        voc = [f"pal{k}" for k in range(400)]
+        par = lambda: " ".join(rnd.choice(voc) for _ in range(18))
+        self.w.write("raw/repos/grande.md", "".join(f"{par()}\n\n" for _ in range(3000)))
+        self.w.write("raw/repos/grande-2.md", "".join(f"{par()}\n\n" for _ in range(3000)))
+        t0 = time.monotonic()
+        r = subprocess.run([sys.executable, "-I", str(S / "raw_diff.py"), str(self.w.root / "raw/repos/grande.md"),
+                            str(self.w.root / "raw/repos/grande-2.md"), "--json"],
+                           capture_output=True, text=True, timeout=60)
+        self.assertLess(time.monotonic() - t0, 15)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        d = json.loads(r.stdout)
+        self.assertIn("pares", d["aviso"])  # passou do limite de pares: diz que comparou só os vizinhos
+        self.assertIn("pares", r.stderr)
+        for lado in ("antes", "depois"):  # nenhum bloco some da saída: cada um é igual ou aparece numa mudança
+            n = sum(len(x[lado]["texto"].split("\n\n")) for x in d["blocos"] if lado in x)
+            self.assertEqual(n + d["iguais"], 3000, lado)
+
+    def test_941_small_diff_has_no_warning(self):
+        a, b = self.w.root / "raw/articles/x-readme.md", self.w.root / "raw/articles/x-readme-2.md"
+        self.assertNotIn("aviso", json.loads(self.diff(str(a), str(b), "--json")))
+
 
 class TestAfirmacaoSuperada(unittest.TestCase):
     """A afirmação superada fica na página, marcada, com a data, a substituta e a fonte."""
