@@ -2,6 +2,16 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.3.0 (18/12/2026)
+- **Texto cortado não entra mais pela metade:** quando o leitor gratuito do Exa corta um texto longo, o script busca o resto; se não conseguir, recusa a fonte como "cortada", venha de qual leitor vier.
+- **Página que não é o conteúdo é recusada:** página de erro, de login, de bloqueio ou só de menu. Página curta de verdade continua entrando.
+- **Tamanho conferido contra a página:** se o leitor trouxe bem menos texto que a página, a fonte entra marcada como incompleta, com o motivo, e a verificação a lista para decisão.
+- **GitHub sempre limpo:** repositório pela cópia do código, nunca pela página do site; changelog, licença e documentação antiga entram por último e curtos, e a fonte diz o que ficou de fora. Issue, pull request, release e perfil entram pelo `gh`, sem a interface do site.
+- **Links do X e Drive:** `t.co` vira o endereço real em todo caminho, com tempo máximo por fonte; cada arquivo de uma pasta pública do Drive vira uma fonte. Artigo do X ainda não é suportado e é recusado com aviso.
+- **Mesma fonte por dois links** não é guardada duas vezes.
+- **Documentação** vazia ou cortada é buscada na versão em markdown (`<endereço>.md` ou `llms.txt`).
+- **Ficha da fonte** no cabeçalho de `raw/`: tipo, tamanho, completa, autor, data de publicação e `veio_de`. Fonte antiga sem ficha continua valendo.
+
 ## 1.2.1 (18/12/2026)
 - **Quadro atual na síntese:** o "Entendimento atual" traz a tabela ou a lista completa do que existe hoje no tema (ferramentas, opções, números), atualizada a cada fonte nova, mesmo quando ela só aprofunda. Os blocos de "Por fonte" continuam como histórico. Na 1.2.0, a tabela antiga ficava congelada no primeiro bloco e a ferramenta nova não entrava nela. No teste com fontes chegando uma por vez, num julgamento cego: entendimento do tema 88,6% na 1.1.0 contra 94,3%, o que já estava foi 100% preservado, contradições registradas de 62,5% para 91,7% e nenhum erro.
 
