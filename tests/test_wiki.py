@@ -1344,6 +1344,30 @@ class TestNaoLeitura(unittest.TestCase):
         self.assertIsNone(F.nao_leitura(nota))
         self.assertIsNone(F.nao_leitura(self.ARTIGO + "\n" + "\n".join(f"- [L{i}](/{i})" for i in range(30))))
 
+    CURTA = ("# Planilha para Markdown\n\n"
+             "Uma biblioteca pequena que converte planilhas em tabelas de markdown, com fórmulas, "
+             "várias abas e datas no formato certo.\n\n"
+             "- [Documentação](https://planilha.dev/docs)\n- [Código](https://github.com/ana/planilha)\n"
+             "- [Exemplos](https://planilha.dev/exemplos)\n")
+
+    def test_207_short_real_page_passes(self):
+        self.assertLess(F._palavras_de_prosa(self.CURTA), 30)  # still short: the old rule refused it
+        self.assertIsNone(F.nao_leitura(self.CURTA))
+
+    def test_208_menu_with_a_little_prose_is_refused(self):
+        menu = ("Bem-vindo à documentação da ferramenta: escolha uma das seções abaixo para começar a ler.\n\n"
+                + "\n".join(f"- [Seção {i}](https://docs.example.com/{i})" for i in range(20)))
+        self.assertGreaterEqual(F._palavras_de_prosa(menu), 10)
+        self.assertIn("menu", F.nao_leitura(menu))
+        em_linha = ("Escolha uma área do site para continuar lendo sobre o produto e seus planos. "
+                    + " | ".join(f"[Área {i}](/a{i})" for i in range(12)))
+        self.assertIn("menu", F.nao_leitura(em_linha))
+
+    def test_209_fetch_saves_the_short_real_page(self):
+        code, out, files = self._fetch_with_reader(self.CURTA)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(files), 1)
+
     def _fetch_with_reader(self, reader_text):
         """fetch_one in this process: the page is HTML, the web reader answers with reader_text. No network."""
         names = ("http_get", "via_context_dev", "via_firecrawl", "via_exa_keyless", "via_scrapecreators")

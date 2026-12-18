@@ -1001,7 +1001,8 @@ def nao_leitura(text: str) -> str | None:
         return "parece uma página de erro (não encontrada, bloqueada ou checagem de robô), não o conteúdo."
     if looks_like_login_wall(text):
         return "parece uma página de login, não o conteúdo."
-    if _palavras_de_prosa(text) < _PROSA_MINIMA:
+    prosa = _palavras_de_prosa(text)
+    if prosa < _PROSA_VAZIA or (prosa < _PROSA_MINIMA and _sinal_de_menu(text, prosa)):
         return "parece só o menu do site ou uma página vazia (quase nada de texto corrido), não o conteúdo."
     return None
 
@@ -1084,7 +1085,27 @@ def _tentar_espelho(url: str, text: str | None, method: str | None) -> tuple[str
     return (got, "espelho-md", "") if got else (text, method, tried)
 
 
-_PROSA_MINIMA = 30  # words of running text outside headings and links
+_PROSA_MINIMA = 30  # words of running text outside headings and links; below it, a menu is refused
+_PROSA_VAZIA = 10  # below this, an empty shell: refused even without links
+_LINKS_DE_MENU = 6  # a menu has at least this many links...
+_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\([^)]*\)|(?<!\()https?://\S+")
+
+
+def _sinal_de_menu(text: str, prosa: int) -> bool:
+    """The links rule the text: at least _LINKS_DE_MENU of them and either most non-empty lines are
+    links or headings, or there is a link for every 3 words of prose (a menu laid out on one line).
+    A short real page (a title, a paragraph, a few links) has no such sign."""
+    linhas = [l for l in text.splitlines() if l.strip()]
+    links = len(_LINK_RE.findall(text))
+    if links < _LINKS_DE_MENU:
+        return False
+    def de_navegacao(l: str) -> bool:
+        if re.match(r"\s*#", l):
+            return True
+        resto = _LINK_RE.sub(" ", l)
+        return bool(_LINK_RE.search(l)) and len(re.findall(r"[^\W\d_]{2,}", resto)) < 3
+    nav = sum(1 for l in linhas if de_navegacao(l))
+    return nav * 2 > len(linhas) or links * 3 >= prosa
 
 
 def _palavras_de_prosa(text: str) -> int:
