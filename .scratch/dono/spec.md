@@ -8,8 +8,8 @@ Como medir: benchmark em `~/Projetos/llmwiki/bench` contra o baseline e a versã
 
 ## Tarefas
 
-- `issues/01-confiabilidade-por-fonte.md`: `confiabilidade:` por fonte (ready-for-agent)
+- `issues/01-confiabilidade-por-fonte.md`: `confiabilidade:` por fonte (resolved)
 - `issues/02-perguntas-abertas.md`: Página de perguntas abertas (needs-triage)
 - `issues/03-paginas-de-afirmacao.md`: Tipo de página Afirmação (`claims/`) (needs-triage)
-- `issues/04-escrito-por.md`: `escrito_por: ia` e `[!research]` (ready-for-agent)
-- `issues/05-correcao-vira-regra.md`: Correção do dono vira regra (ready-for-agent)
+- `issues/04-escrito-por.md`: `escrito_por: ia` e `[!research]` (resolved)
+- `issues/05-correcao-vira-regra.md`: Correção do dono vira regra (resolved)

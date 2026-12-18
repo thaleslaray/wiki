@@ -8,7 +8,7 @@ Como medir: benchmark em `~/Projetos/llmwiki/bench` contra o baseline e a versã
 
 ## Tarefas
 
-- `issues/01-fila-do-lote.md`: Fila do lote em `raw/_fila.md` (ready-for-agent)
-- `issues/02-inventario-de-blocos.md`: Subagente devolve o inventário de blocos (ready-for-agent)
-- `issues/03-mapa-e-estado.md`: Mapa por fonte e `.wiki/estado.json` (ready-for-agent)
-- `issues/04-revisor-e-fechamento.md`: Revisor separado e conta de fechamento (ready-for-agent; espera 01)
+- `issues/01-fila-do-lote.md`: Fila do lote em `raw/_fila.md` (resolved)
+- `issues/02-inventario-de-blocos.md`: Subagente devolve o inventário de blocos (resolved)
+- `issues/03-mapa-e-estado.md`: Mapa por fonte e `.wiki/estado.json` (resolved)
+- `issues/04-revisor-e-fechamento.md`: Revisor separado e conta de fechamento (resolved)

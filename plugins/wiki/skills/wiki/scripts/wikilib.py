@@ -39,6 +39,7 @@ PENDING_DOMAIN = "(ainda não definido: o /wiki pergunta o assunto e as tags no 
 PENDING_TAGS = "- (tags ainda não definidas)"
 META_GROUP = ("Meta", ("comparison", "timeline", "controversy", "prediction"))
 TAGS_MIN, TAGS_MAX = 10, 20
+REGRA = "1.4"  # version of the page-writing rule; each page records it as `regra:` (changes only when the rule does)
 TAGS_WARN = 30  # the lint asks the owner to merge tags past this
 TAG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -478,7 +479,8 @@ def raw_files(root: Path) -> list[Path]:
     base = root / "raw"
     if not base.is_dir():
         return []
-    return sorted(p for p in base.rglob("*") if p.is_file() and not p.name.startswith("."))
+    # names starting with "_" are control files kept by the scripts (raw/_fila.md), not sources
+    return sorted(p for p in base.rglob("*") if p.is_file() and not p.name.startswith((".", "_")))
 
 
 def read(p: Path) -> str:
@@ -537,15 +539,57 @@ SHALLOW_MIN_LINES = 150   # a source this long...
 SHALLOW_MAX_CITES = 1     # ...with this many citations or fewer was read only on the surface
 
 
+def body_lines(text: str) -> set:
+    """Line numbers (as raw_hash.py numbered counts them) of the non-blank lines after the frontmatter."""
+    lines = text.split("\n")
+    start = 0
+    if lines and lines[0].strip() == "---":
+        end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+        start = end + 1 if end is not None else 0
+    return {i + 1 for i in range(start, len(lines)) if lines[i].strip()}
+
+
+def light_blocks(data: dict, sources: dict) -> tuple[dict, list]:
+    """`fontes_por_cima:` lists blocks of a source with nothing reusable, one by one, with the lines
+    (raw/x.md:120-180). Returns ({path: set(lines)} of the valid blocks, [(entry, why)] refused):
+    an entry without lines, outside the file, or whose blocks cover the whole source is refused ("inteira").
+    Rule 1.1 told the agent to mark the whole source: on a page not of the current rule (`regra:` other than
+    REGRA, or none) that comes as "inteira-antiga", a light notice, and the old exemption stays."""
+    old = str(data.get("regra") or "").strip() != REGRA
+    whole = "inteira-antiga" if old else "inteira"
+    ok: dict = {}
+    bad: list = []
+    for x in as_list(data.get("fontes_por_cima")):
+        e = str(x).strip()
+        pc = parse_citation_entry(e)
+        if not pc or pc[1] is None:
+            bad.append((e, whole))
+            continue
+        path, a, b = pc
+        n = sources.get(path, {}).get("lines")
+        if n is not None and (a < 1 or b < a or b > n):
+            bad.append((e, "fora"))
+            continue
+        ok.setdefault(path, set()).update(range(a, b + 1))
+    for path in list(ok):
+        body = sources.get(path, {}).get("body")
+        if body and body <= ok[path]:
+            bad.append((path, whole))
+            del ok[path]
+    return ok, bad
+
+
 def citation_coverage(root: Path) -> dict:
     """How the pages use each raw source:
-    {"sources": {raw_rel: {"cites": n, "lines_cited": set, "lines": total}},
-     "pages": {page_rel: {"listed": [...], "cited": set(...), "light_ok": set(...)}}}"""
+    {"sources": {raw_rel: {"cites": n, "lines_cited": set, "lines": total, "light": set}},
+     "pages": {page_rel: {"listed": [...], "cited": set(...), "light_ok": set(...), "light_bad": [...]}}}"""
     root = Path(root)
     sources: dict = {}
     for f in raw_files(root):
         if f.suffix.lower() in (".md", ".txt"):
-            sources[rel(root, f)] = {"cites": 0, "lines_cited": set(), "lines": read(f).count("\n") + 1}
+            t = read(f)
+            sources[rel(root, f)] = {"cites": 0, "lines_cited": set(), "lines": t.count("\n") + 1,
+                                     "body": body_lines(t), "light": set()}
     pages: dict = {}
     for p in wiki_pages(root):
         data, body, _ = parse_frontmatter(read(p))
@@ -562,17 +606,157 @@ def citation_coverage(root: Path) -> dict:
                     sources[path]["cites"] += 1
                     if a is not None:
                         sources[path]["lines_cited"].update(range(a, (b or a) + 1))
+        blocks, bad = light_blocks(data, sources)
+        for path, ls in blocks.items():
+            if path in sources:
+                sources[path]["light"] |= ls
+        for entry, why in bad:  # the old whole-source mark (rule 1.1) keeps its exemption on old pages
+            pc = parse_citation_entry(entry) if why == "inteira-antiga" else None
+            if pc and pc[0] in sources:
+                sources[pc[0]]["light_whole"] = True
         pages[rel(root, p)] = {"listed": [str(x).strip() for x in as_list(data.get("sources"))],
-                               "cited": cited,
-                               "light_ok": {str(x).strip() for x in as_list(data.get("fontes_por_cima"))}}
+                               "cited": cited, "light_ok": set(blocks), "light_bad": bad}
     return {"sources": sources, "pages": pages}
 
 
 def shallow_sources(cov: dict) -> list[str]:
-    """Long sources with almost no citation, unless a page declared them light on purpose."""
-    ok = set().union(*(p["light_ok"] for p in cov["pages"].values())) if cov["pages"] else set()
-    return sorted(s for s, v in cov["sources"].items()
-                  if v["lines"] >= SHALLOW_MIN_LINES and v["cites"] <= SHALLOW_MAX_CITES and s not in ok)
+    """Long sources with almost no citation. Blocks a page declared light on purpose (fontes_por_cima,
+    one by one) do not count toward the length; the rest still has to be studied. A source an old page
+    (not of the current rule) marked whole, as rule 1.1 asked, stays exempt."""
+    return sorted(s for s, v in cov["sources"].items() if not v.get("light_whole")
+                  and v["lines"] - len(v.get("light", set())) >= SHALLOW_MIN_LINES and v["cites"] <= SHALLOW_MAX_CITES)
+
+
+# ---------------------------------------------------------------- blocks (from bench/scripts/medir.py)
+BLOCO = 40          # a source is read in blocks of this many lines...
+FAIXA_CURTA = 15    # ...and a block counts as cited only by a citation of up to this many lines
+LEFT_OUT_RE = re.compile(r"^##\s+O que ficou de fora\s*$(.*?)(?=^##\s|\Z)", re.S | re.M | re.I)
+_LEFT_OUT_ITEM = re.compile(r"^\s*[-*]\s*(?:linhas?\s+)?((?:raw/\S+?\.(?:md|txt):)?\d+(?:\s*[-–]\s*\d+)?"
+                            r"(?:\s*,\s*(?:raw/\S+?\.(?:md|txt):)?\d+(?:\s*[-–]\s*\d+)?)*)", re.M | re.I)
+
+
+def _left_out(body: str, listed: list[str]) -> list[tuple[str, int, int]]:
+    """Ranges listed in '## O que ficou de fora' ('- 81-120: licença', '- raw/x.md:5-9: ...').
+    A bare range belongs to the page's only source."""
+    out = []
+    m = LEFT_OUT_RE.search(expand_footnotes(body))
+    if not m:
+        return out
+    sec = m.group(1)
+    only = listed[0] if len(listed) == 1 else None
+    for item in _LEFT_OUT_ITEM.finditer(sec):
+        for part in item.group(1).split(","):
+            pm = re.match(r"\s*(?:(raw/\S+?\.(?:md|txt)):)?(\d+)(?:\s*[-–]\s*(\d+))?", part)
+            src = pm.group(1) or only
+            if src:
+                out.append((src, int(pm.group(2)), int(pm.group(3) or pm.group(2))))
+    for c in CITE_RE.finditer(sec):  # a citation inside the section also marks the lines as left out
+        for e in re.split(r",\s*(?=[^\d\s])", c.group(1)):
+            pc = parse_citation_entry(e)
+            if pc and pc[1] is not None:
+                out.append(pc)
+    return out
+
+
+# A captured repository (fetch_source 1.3) has up to 600 thousand characters, hundreds of blocks: only the files
+# that explain the project need a destination, up to TETO_REPO blocks; the rest (code, the file list, the tree) is
+# reported as informed, not failed. 75 blocks = 3000 lines: a README at the per-file limit of the capture
+# (60 thousand characters, ~1500 lines) plus as much again of docs and SKILL/AGENTS/CLAUDE.md, about the longest
+# source a single ingestion studies whole.
+TETO_REPO = 75
+_REPO_FILE_RE = re.compile(r"^##\s+Arquivo:\s*(.+?)\s*$")
+_REPO_LOW = ("changelog", "changes", "history", "news", "license", "licence", "copying", "notice", "authors")
+
+
+def _explains_project(path: str) -> bool:
+    """README, docs and SKILL/AGENTS/CLAUDE.md: the files of a repository that explain it."""
+    parts = [x.lower() for x in path.strip().split("/") if x]
+    if not parts:
+        return False
+    name = parts[-1]
+    if name.startswith(_REPO_LOW):
+        return False
+    if name.startswith("readme") or name in ("skill.md", "agents.md", "claude.md"):
+        return True
+    return parts[0] in ("docs", "doc", "documentation") and name.endswith((".md", ".mdx", ".txt", ".rst"))
+
+
+def is_repository(text: str) -> bool:
+    """A source captured from a repository: `tipo: repositorio` in the ficha or the heading '# Repositório ...'."""
+    data, body, _ = parse_frontmatter(text)
+    if str((data or {}).get("tipo", "")).strip().lower() in ("repositorio", "repositório"):
+        return True
+    first = next((l for l in body.splitlines() if l.strip()), "")
+    return bool(re.match(r"^#\s+Reposit[óo]rio\b", first))
+
+
+def _explaining_lines(lines: list) -> set:
+    """Line numbers (1-based) inside the '## Arquivo: ...' sections of the files that explain the project."""
+    out, inside = set(), False
+    for n, l in enumerate(lines, 1):
+        m = _REPO_FILE_RE.match(l)
+        if m:
+            inside = _explains_project(m.group(1))
+        if inside:
+            out.add(n)
+    return out
+
+
+def block_coverage(root: Path) -> dict:
+    """Per raw source, its blocks of BLOCO lines: each needs a citation of up to FAIXA_CURTA lines or to be
+    listed in '## O que ficou de fora' (or in `fontes_por_cima:` with the lines). Header and blank lines need nothing.
+    In a repository only the blocks of the files that explain it count, up to TETO_REPO; the others are "informados".
+    {raw_rel: {"blocos": [(a, b)], "cobertos": [(a, b)], "sem_destino": [(a, b)], "citacoes": n, "informados": n}}"""
+    from collections import defaultdict
+    root = Path(root)
+    ranges: dict = defaultdict(list)
+    left: dict = defaultdict(list)
+    for p in wiki_pages(root):
+        data, body, _ = parse_frontmatter(read(p))
+        listed = [str(x).strip() for x in as_list((data or {}).get("sources"))]
+        m = LEFT_OUT_RE.search(expand_footnotes(body))
+        cited_part = expand_footnotes(body)
+        if m:
+            cited_part = cited_part[:m.start()] + cited_part[m.end():]
+        for c in extract_citations(cited_part):
+            for e in re.split(r",\s*(?=[^\d\s])", c["marker"]):
+                pc = parse_citation_entry(e)
+                if pc and pc[1] is not None:
+                    ranges[pc[0]].append((pc[1], pc[2]))
+        for src, a, b in _left_out(body, listed):
+            left[src].append((a, b))
+        for x in as_list((data or {}).get("fontes_por_cima")):  # blocks marked light one by one, with the lines
+            pc = parse_citation_entry(str(x))
+            if pc and pc[1] is not None:
+                left[pc[0]].append((pc[1], pc[2]))
+    out = {}
+    for f in raw_files(root):
+        if f.suffix.lower() not in (".md", ".txt"):
+            continue
+        rf = rel(root, f)
+        text = read(f)
+        lines = text.splitlines()
+        fm = FM_RE.match(text)
+        head = fm.group(0).count("\n") if fm else 0
+        explains = _explaining_lines(lines) if is_repository(text) else None
+        blocks, covered, missing, informed = [], [], [], 0
+        for i in range(0, len(lines), BLOCO):
+            a, b = i + 1, min(i + BLOCO, len(lines))
+            content = [n for n in range(a, b + 1) if n > head and lines[n - 1].strip()]
+            unused = [n for n in content if any(x <= n <= y for x, y in left[rf])]
+            if not content or len(unused) >= len(content) / 2:
+                continue
+            if explains is not None and (len(blocks) >= TETO_REPO or not any(n in explains for n in content)):
+                informed += 1
+                continue
+            blocks.append((a, b))
+            if any(x <= b and y >= a and y - x + 1 <= FAIXA_CURTA for x, y in ranges[rf]):
+                covered.append((a, b))
+            else:
+                missing.append((a, b))
+        out[rf] = {"blocos": blocks, "cobertos": covered, "sem_destino": missing, "citacoes": len(ranges[rf]),
+                   "informados": informed}
+    return out
 
 if __name__ == "__main__":
     # `python3 wikilib.py [CAMINHO]` prints the resolved wiki folder;

@@ -8,7 +8,7 @@ Como medir: benchmark em `~/Projetos/llmwiki/bench` contra o baseline e a versã
 
 ## Tarefas
 
-- `issues/01-cobertura-por-blocos.md`: Cobertura por blocos no plugin (ready-for-agent)
-- `issues/02-abaixo-da-mediana.md`: Fonte do lote muito abaixo da mediana reprova (ready-for-agent; espera 01)
-- `issues/03-duas-paginas-donas.md`: Lint: assunto com duas páginas donas (ready-for-agent)
-- `issues/04-versao-da-regra.md`: Gravar `regra:` em cada página (ready-for-agent)
+- `issues/01-cobertura-por-blocos.md`: Cobertura por blocos no plugin (resolved)
+- `issues/02-abaixo-da-mediana.md`: Fonte do lote muito abaixo da mediana reprova (resolved)
+- `issues/03-duas-paginas-donas.md`: Lint: assunto com duas páginas donas (resolved)
+- `issues/04-versao-da-regra.md`: Gravar `regra:` em cada página (resolved)
