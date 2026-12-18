@@ -19,6 +19,7 @@ S = SKILL / "scripts"
 sys.path.insert(0, str(S))
 import wikilib as W  # noqa: E402
 import fetch_source as F  # noqa: E402
+import wiki_revisao as R  # noqa: E402
 
 TODAY = "2026-12-17"
 TAGS = "IA: ia, agentes, claude, automacao; Marketing: seo, copywriting, trafego-pago; Criação: design, video, conteudo"
@@ -1214,6 +1215,178 @@ class TestFootnoteCitations(unittest.TestCase):
         out = run("wiki_citations.py", str(self.w.root / "sources/longa.md"), "--wiki", str(self.w.root), check=True).stdout
         self.assertIn("A frase que a nota comprova", out)
         self.assertIn("20| linha", out)  # a fonte carimbada ganha cabeçalho, então a linha 20 é um "linha N da fonte"
+
+
+class TestFrontmatterWriter(unittest.TestCase):
+    def test_160_set_keeps_other_lines_and_body(self):
+        t = "---\ntitle: A: b\ntags: [x]\nsources:\n  - raw/a.md\n---\ncorpo **igual**\n"
+        n = W.set_frontmatter(t, {"status": "nova", "sugestao_motivo": 'diz "isso"', "tags": None})
+        self.assertTrue(n.endswith("---\ncorpo **igual**\n"))
+        self.assertIn("title: A: b\nsources:\n  - raw/a.md\n", n)
+        fm = W.parse_frontmatter(n)[0]
+        self.assertEqual((fm["status"], fm["sugestao_motivo"]), ("nova", 'diz "isso"'))
+        self.assertNotIn("tags", fm)
+
+    def test_161_nested_mapping_replaced_whole(self):
+        t = "---\ntitle: A\nteste:\n  o_que: velho\n  data: x\n---\n"
+        n = W.set_frontmatter(t, {"teste": {"o_que": "novo: sim", "como_saber": "ver"}})
+        self.assertNotIn("velho", n)
+        self.assertEqual(W.parse_frontmatter(n)[0]["teste"], {"o_que": "novo: sim", "como_saber": "ver"})
+
+
+class TestRevisao(unittest.TestCase):
+    """Fila de decisão: revisão da manhã, decisões e placar."""
+    HOJE = "2026-12-18"
+
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def fonte(self, slug, created, extra, tags=("rag",)):
+        self.w.page(f"sources/{slug}.md", slug.title(), "summary", list(tags), "Liga [[alpha]] e [[beta]].",
+                    extra=extra)
+        p = self.w.root / "sources" / f"{slug}.md"
+        p.write_text(p.read_text().replace("created: 2026-12-01", f"created: {created}"), encoding="utf-8")
+
+    def rev(self, *args):
+        return json.loads(run("wiki_revisao.py", "--wiki", str(self.w.root), "--today", self.HOJE, "--json", *args,
+                              check=True).stdout)
+
+    def decidir(self, lote):
+        return run("wiki_decidir.py", "--wiki", str(self.w.root), "--today", self.HOJE, "--lote", lote)
+
+    def fm(self, slug):
+        return W.parse_frontmatter(W.read(self.w.root / "sources" / f"{slug}.md"))[0]
+
+    def test_170_review_order_and_hidden_verdict(self):
+        self.fonte("velho-teste", "2026-11-01", "status: revisada\ndecisao: testar\ndecidido_em: 2026-11-20\n"
+                   "teste:\n  o_que: \"x\"\n  como_saber: \"y\"\n  data: \"2026-12-04\"\n")
+        self.fonte("nova-b", "2026-12-17", "status: nova\nsugestao: testar\nsugestao_motivo: segredo\n")
+        self.fonte("nova-a", "2026-12-15", "status: nova\nsugestao: guardar\nsugestao_motivo: util\n")
+        r = self.rev()
+        self.assertEqual([(i["tipo"], i["slug"]) for i in r["itens"]],
+                         [("teste", "velho-teste"), ("nova", "nova-a"), ("nova", "nova-b")])
+        self.assertTrue(r["itens"][0]["desistiu"])
+        txt = run("wiki_revisao.py", "--wiki", str(self.w.root), "--today", self.HOJE, check=True).stdout
+        self.assertIn("Sugestão: guardar (util)", txt)
+        self.assertNotIn("segredo", txt)
+        self.assertIn("Decida você primeiro", txt)
+        self.assertTrue((self.w.root / ".wiki" / f"revisao-{self.HOJE}.json").exists())
+        self.assertIn(".wiki/", (self.w.root / ".gitignore").read_text())
+
+    def test_171_fixed_size_oldest_first(self):
+        for i in range(12):
+            self.fonte(f"n{i:02d}", f"2026-12-{12 + i % 6:02d}", "status: nova\n")
+        r = self.rev("--n", "10")
+        self.assertEqual(len(r["itens"]), 10)
+        self.assertEqual(r["fila_restante"], 2)
+
+    def test_172_auto_guardar_after_7_days(self):
+        self.fonte("parada", "2026-12-01", "status: nova\nsugestao: testar\n")
+        r = self.rev()
+        self.assertEqual(r["auto_guardadas"], ["parada"])
+        fm = self.fm("parada")
+        self.assertEqual((fm["decisao"], fm["decisao_auto"], fm["proxima_revisao"]), ("guardar", True, "2026-12-25"))
+        self.assertIn("decide | 1 fonte(s) guardada(s) sozinha(s)", (self.w.root / "log.md").read_text())
+
+    def test_173_sem_gravar_changes_nothing(self):
+        self.fonte("parada", "2026-12-01", "status: nova\n")
+        antes = W.read(self.w.root / "sources/parada.md")
+        self.rev("--sem-gravar")
+        self.assertEqual(antes, W.read(self.w.root / "sources/parada.md"))
+        self.assertFalse((self.w.root / ".wiki").exists())
+
+    def test_174_decide_batch_ok_and_compare(self):
+        self.fonte("a", "2026-12-15", "status: nova\nsugestao: guardar\n")
+        self.fonte("b", "2026-12-16", "status: nova\nsugestao: guardar\nsugestao_motivo: serve\n")
+        self.fonte("c", "2026-12-17", "status: nova\nsugestao: descartar\nsugestao_motivo: repetido\n")
+        self.rev()
+        r = self.decidir("ok; 2 testar o_que='usar na aula' como_saber='alunos entendem'; 3 aplicar destino='Turma X'")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Eu sugeria descartar: repetido", r.stdout)
+        self.assertEqual(self.fm("a")["decisao"], "guardar")
+        self.assertEqual(self.fm("b")["teste"]["data"], "2027-01-01")
+        self.assertEqual((self.fm("c")["decisao"], self.fm("c")["destino"]), ("aplicar", "Turma X"))
+        self.assertIn("decide | 3 decisão(ões)", (self.w.root / "log.md").read_text())
+        self.assertFalse([c for c in self.w.checks() if c[0] == "fila"])
+
+    def test_175_bad_batch_writes_nothing(self):
+        self.fonte("a", "2026-12-15", "status: nova\n")
+        self.rev()
+        antes = W.read(self.w.root / "sources/a.md")
+        r = self.decidir("1 guardar; 1 testar; 7 guardar; 1 voar")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("testar precisa de o_que", r.stdout)
+        self.assertIn("'7': esse número não está", r.stdout)
+        self.assertIn("ação 'voar' não existe", r.stdout)
+        self.assertEqual(antes, W.read(self.w.root / "sources/a.md"))
+
+    def test_176_depois_three_times_proposes_discard(self):
+        self.fonte("a", "2026-12-15", "status: nova\nadiado: 2\n")
+        self.rev()
+        self.decidir("a depois")
+        self.assertEqual(self.fm("a")["adiado"], 3)
+        self.assertEqual(self.rev()["propor_descarte"], ["a"])
+
+    def test_177_resurfacing_spaced(self):
+        self.fonte("velha", "2026-11-01", "status: revisada\ndecisao: guardar\nproxima_revisao: 2026-12-10\nrevisoes: 0\n")
+        r = self.rev()
+        self.assertEqual([i["tipo"] for i in r["itens"]], ["volta"])
+        self.decidir("1 visto")
+        self.assertEqual(self.fm("velha")["proxima_revisao"], "2027-01-17")  # segunda volta: 30 dias
+
+    def test_178_test_result_closes_it(self):
+        self.fonte("t", "2026-12-01", "status: revisada\ndecisao: testar\ndecidido_em: 2026-12-10\n"
+                   "teste:\n  o_que: \"x\"\n  como_saber: \"y\"\n  data: \"2026-12-24\"\n")
+        self.rev()
+        self.decidir("1 serviu nota='funcionou na aula'")
+        self.assertEqual(self.fm("t")["resultado"], "serviu: funcionou na aula")
+        self.assertEqual(self.rev()["itens"], [])
+        p = json.loads(run("wiki_revisao.py", "--wiki", str(self.w.root), "--today", self.HOJE, "--semana",
+                           "--json", check=True).stdout)
+        self.assertEqual(p["viraram_algo"], ["t (teste serviu)"])
+
+    def test_179_week_says_nothing_left_guardar(self):
+        self.fonte("a", "2026-12-15", "status: nova\n")
+        self.rev()
+        self.decidir("1 guardar")
+        out = run("wiki_revisao.py", "--wiki", str(self.w.root), "--today", self.HOJE, "--semana", check=True).stdout
+        self.assertIn("Entraram: 1", out)
+        self.assertIn('Nada saiu do "guardar"', out)
+
+    def test_180_growing_theme_proposals(self):
+        src3 = "[raw/articles/src.md, raw/articles/src.md, raw/articles/src.md]"
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "Liga [[beta]] e [[gamma]].", sources=src3)
+        r = self.rev()
+        self.assertEqual([(t["slug"], t["proposta"]) for t in r["temas"]], [("alpha", "sintetizar")])
+        self.assertTrue(self.w.has("sintese", "sem a síntese completa"))
+        corpo = "Liga [[beta]] e [[gamma]].\n" + "".join(f"## {s}\ntexto\n" for s in R.SECOES_SINTESE)
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], corpo, sources=src3)
+        self.assertEqual(self.rev()["temas"], [])
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "Liga [[beta]] e [[gamma]].\n## Entendimento atual\nx\n"
+                    "## Por fonte\ny\n", sources=src3)
+        self.assertTrue(self.w.has("sintese", "síntese incompleta"))
+
+    def test_182_theme_limit_and_later(self):
+        src3 = "[raw/articles/src.md, raw/articles/src.md, raw/articles/src.md]"
+        for slug in ("alpha", "beta"):
+            self.w.page(f"concepts/{slug}.md", slug.title(), "concept", ["rag"], "Liga [[alpha]] [[beta]] [[gamma]].", sources=src3)
+        self.w.page("concepts/delta.md", "Delta", "concept", ["rag"], "Liga [[alpha]] e [[beta]].",
+                    sources="[raw/articles/src.md, raw/articles/src.md, raw/articles/src.md, raw/articles/src.md]")
+        r = self.rev()
+        self.assertEqual([t["slug"] for t in r["temas"]], ["delta", "alpha"])  # maiores primeiro, 2 por dia
+        self.assertEqual(r["temas_restantes"], 1)
+        out = self.decidir(f"{r['temas'][0]['id']} depois; {r['temas'][1]['id']} sintetizar").stdout
+        self.assertIn("Combinado", out)
+        self.assertEqual([t["slug"] for t in self.rev()["temas"]], ["alpha", "beta"])
+        self.assertEqual(self.decidir("alpha guardar").returncode, 1)  # tema não recebe decisão de fonte
+
+    def test_181_lint_flags_bad_queue_values(self):
+        self.fonte("a", "2026-12-15", "status: talvez\ndecisao: testar\n")
+        self.assertTrue(self.w.has("fila", "status: 'talvez'"))
+        self.assertTrue(self.w.has("fila", "sem o teste definido"))
 
 
 if __name__ == "__main__":

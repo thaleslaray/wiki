@@ -2,6 +2,16 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.2.0 (18/12/2026)
+- **Revisão da manhã:** `wiki_revisao.py` monta uma fila de decisão de tamanho fixo: primeiro os testes em aberto (teste com mais de 14 dias pergunta "desistiu?"), depois até 10 fontes novas, das mais antigas para as mais novas e agrupadas por tema, 1 ou 2 fontes antigas que voltam e até 2 temas que cresceram. Para testar, aplicar e descartar, a sugestão do agente fica escondida até você decidir; as sugestões de guardar aceitam "ok" em lote.
+- **Decisões gravadas na fonte:** `wiki_decidir.py --lote "1 guardar; 2 testar o_que='...' como_saber='...'"` grava no cabeçalho da página de estudo a decisão (guardar, testar, aplicar, ensinar, descartar, aprofundar ou depois), o teste, o destino, o resultado, a sua frase e a sua posição, registra no `log.md` e mostra ao lado o que o agente sugeria. Se uma parte do lote estiver errada, nada é gravado.
+- **Na ingestão, o agente só sugere:** a página de estudo nasce com `status: nova`, `sugestao` e o motivo. Quem decide é você. Fonte que fica nova por mais de 7 dias vira "guardar" sozinha; nada é apagado. Adiada 3 vezes, vira proposta de descarte.
+- **Volta espaçada:** a fonte guardada volta à revisão em 7, 30 e 90 dias.
+- **Placar da semana:** `wiki_revisao.py --semana` mostra o que entrou, o que foi decidido, os testes, o que virou algo (aplicado, ensinado ou teste que serviu) e o que foi descartado; quando nada saiu do "guardar", ele diz isso.
+- **Síntese por tema:** com 3 fontes, a página de conceito pode ganhar a síntese completa ("Entendimento atual", "Por fonte", convergências e divergências, contradições, lacunas e fontes), proposta na revisão e escrita só com o seu sim. Cada fonte nova é classificada como aprofunda, supera, reorganiza ou não muda, e só as que mudam algo reescrevem o "Entendimento atual". Nova operação: "sintetiza o que eu tenho sobre X", que mostra o plano antes de escrever. Com 40 fontes, a revisão propõe dividir o tema.
+- **Verificação:** valores errados na fila de decisão, teste sem o que testar e como saber, aplicar sem destino e síntese pela metade. O conceito com síntese completa divide pelo número de fontes, não pelo tamanho.
+- **Cabeçalho gravado por script:** `wikilib.set_frontmatter` troca só os campos pedidos e deixa o resto da página igual, byte a byte.
+
 ## 1.1.0 (18/12/2026)
 - **Página de estudo por fonte:** cada fonte ganha uma página em `sources/`, escrita depois de ler a fonte inteira em pedaços, com um bloco por ponto importante, citação por parágrafo e as seções "como usar e armadilhas", "limites" e "o que ficou de fora". Em benchmark com 6 fontes, a parte da fonte que chegou ao wiki subiu de 58% para mais de 90%.
 - **"O que é, de fato" abre a página:** de 3 a 5 frases que dizem o que a coisa faz, como, para quê e o que tem de diferente. Quando a fonte se descreve como junção ("X encontra Y e Z"), a seção explica cada parte e o que a junção entrega. No benchmark, o entendimento na abertura foi de 70% para 86%.

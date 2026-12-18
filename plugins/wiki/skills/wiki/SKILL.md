@@ -6,7 +6,9 @@ description: >
   escreve e mantém, e que abre no Obsidian. Fica em ~/workspace/wiki. Use quando a pessoa digitar /wiki ou
   pedir para criar ou começar o wiki; guardar, ingerir ou processar uma fonte (link, PDF, arquivo, texto
   colado, transcrição) no wiki; perguntar "o que eu salvei sobre X" ou algo "pelo meu wiki"; verificar,
-  auditar ou arrumar o wiki; ou pedir relações, perguntas de vários saltos ou fusão de páginas repetidas.
+  auditar ou arrumar o wiki; fazer a revisão da manhã ("o que tenho para decidir hoje", "revisão do wiki"),
+  gravar decisões sobre as fontes, ver o placar da semana ou sintetizar um tema ("sintetiza o que eu tenho
+  sobre X"); ou pedir relações, perguntas de vários saltos ou fusão de páginas repetidas.
   Não use para o second-brain-template do Lipowczan (comandos /b:*) nem para o cérebro do negócio em
   ~/workspace/brain (comandos /brain:*).
 ---
@@ -71,6 +73,8 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `raw_hash.py numbered ARQ [--from N --to M]` | mostra a fonte com o número de cada linha, para citar com `[^n]: raw/...:N-M` |
 | `wiki_citations.py PAGINA... \| --sample 10` | põe cada afirmação citada ao lado das linhas que ela cita, para conferir |
 | `wiki_interesses.py` | domínio, o que entrou por último, tags e páginas recentes: a base do "Para você" |
+| `wiki_revisao.py [--semana]` | monta a revisão da manhã (testes em aberto, até 10 fontes novas, as que voltam, temas que cresceram) e grava os números em `.wiki/`; com `--semana`, o placar dos últimos 7 dias |
+| `wiki_decidir.py --lote "1 guardar; 2 testar o_que='...' como_saber='...'"` | grava as decisões do dono no cabeçalho das fontes e no `log.md`; recusa o lote inteiro se uma parte estiver errada |
 | `wiki_index.py` | reconstrói o `index.md` a partir do `summary:` das páginas (`--check` só confere) |
 | `wiki_lint.py [--json]` | todas as checagens de forma do lint; não altera nada |
 | `wiki_graph.py edges\|paths A B\|neighbors A\|aliases` | modo grafo: tabela de arestas e caminhos de até 2 saltos |
@@ -176,7 +180,8 @@ Antes de ingerir, perguntar ou verificar, oriente-se:
 
 Isso evita página duplicada, referência cruzada esquecida, regra do schema quebrada e trabalho repetido.
 Em wikis com 100 páginas ou mais, faça também um Grep pelo assunto antes de criar algo novo.
-No `log.md`, use só as ações da lista: create, ingest, update, query, lint, merge, archive, delete.
+No `log.md`, use só as ações da lista: create, ingest, update, query, lint, merge, archive, delete, decide,
+synthesize.
 
 ## Operações
 
@@ -293,11 +298,23 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      (ver Proveniência).
    - **O tamanho acompanha a fonte:** post curto rende poucas linhas; fonte longa, quantas seções precisar. A
      regra de dividir acima de 200 linhas não vale para esta página. Não encurte para caber.
+   - **Cabeçalho da fila:** grave na página de estudo `status: nova`, `sugestao:` (o veredito do "Decidir",
+     numa palavra: guardar, testar, aplicar, ensinar, descartar ou aprofundar) e `sugestao_motivo:` (uma
+     linha). **Nunca grave `decisao`:** quem decide é o dono, na revisão da manhã. Numa reingestão, não mexa
+     nesses campos se a fonte já foi revisada.
    - **Repositório:** a pessoa não deve precisar abrir o repositório para saber o que ele é, como funciona,
      como usar, as armadilhas, os limites e se serve para ela. Não é preciso ler o código.
 
 ④ **Escreva ou atualize as páginas:**
    - **Novas:** só se cumprirem os Page Thresholds do SCHEMA (2 ou mais fontes, ou central em uma).
+   - **Conceito com a síntese completa** (tem `## Entendimento atual`; ver Concept Pages no SCHEMA, ou em
+     `references/templates/SCHEMA.md` num wiki antigo que não tem essa parte): classifique
+     o efeito da fonte no tema, numa palavra: **aprofunda**, **supera**, **reorganiza** ou **não muda**. Acrescente
+     em `## Por fonte` um bloco `### Acréscimos de AAAA-MM-DD` com a fonte, o que ela trouxe e o efeito. Só
+     reescreva o `## Entendimento atual` quando o efeito não for "não muda", e atualize as convergências,
+     contradições e lacunas que a fonte tocar. Recalcule a confiança pela regra do SCHEMA (várias fontes da
+     mesma origem contam como uma). Conceito sem síntese não ganha a síntese na ingestão: quem propõe é a
+     revisão da manhã, a partir de 3 fontes.
    - **Existentes:** acrescente o que a fonte traz, mude `updated`. Nunca apague a frase anterior para pôr
      a nova: quando a fonte contradiz o wiki, siga a Update Policy (as duas versões, com data e fonte;
      `contested: true`; `contradictions: [...]`). Quem decide é o usuário.
@@ -412,6 +429,46 @@ de vários saltos, fusão de entidades duplicadas ou linhas do tempo de eventos.
 `references/typed-graph.md`. Ele acrescenta o campo opcional `relations:` e uma seção `## Relations` no
 `SCHEMA.md` (escrita só depois da aprovação do usuário); nunca muda a ingestão comum, e toda fusão de
 entidades é proposta ao usuário antes de ser aplicada. Wiki sem essa seção no schema não está em modo grafo.
+
+### 5. Revisão da manhã
+
+Quando o dono pedir a revisão ("o que tenho para decidir", "revisão do wiki") ou começar o dia pelo wiki:
+
+① Rode `python3 "$S/wiki_revisao.py"` e mostre a saída como está, sem acrescentar o que o script escondeu.
+   Ela tem tamanho fixo (até 10 fontes novas por dia), começa pelos testes em aberto, agrupa as novas por tema
+   e traz 1 ou 2 fontes antigas que voltam. Para testar, aplicar e descartar, **não diga o que você sugeria
+   antes de o dono decidir**: a revisão esconde isso de propósito, para a decisão ser dele.
+② O dono responde em frases soltas ("guarda a 1, a 2 eu quero testar na aula de sexta, a 3 tanto faz").
+   Traduza para um lote e mostre antes de gravar se houver dúvida: `1 guardar; 2 testar o_que='...'
+   como_saber='...'; 3 depois`. "ok" aceita todas as sugestões de guardar. Testar precisa de o que testar e
+   de como saber se deu certo; aplicar precisa do destino (turma, cliente ou setup); pergunte o que faltar.
+   Se o dono disser uma frase sobre a fonte com as palavras dele, grave como `frase='...'`.
+③ Rode `python3 "$S/wiki_decidir.py" --lote "..."`. Ele grava, registra no `log.md` e mostra o que você
+   sugeria ao lado da decisão do dono. Depois, `wiki_commit.py "decide: revisão de AAAA-MM-DD" --so log.md
+   sources/...`.
+④ Tema que cresceu: se a revisão propõe sintetizar ou dividir, pergunte uma vez; com o sim, siga a operação 6.
+⑤ **Placar da semana:** `wiki_revisao.py --semana` mostra o que entrou, o que foi decidido, os testes, o que
+   virou algo (aplicado, ensinado ou teste que serviu) e o que foi descartado. Mostre como está. Se nada saiu
+   do "guardar", o placar diz isso: não suavize.
+
+Nunca decida pelo dono nem grave `decisao` à mão. A única decisão automática é a do script: fonte que fica
+nova por mais de 7 dias vira "guardar" sozinha, e nada é apagado.
+
+### 6. Síntese de um tema
+
+Quando o dono disser "sintetiza o que eu tenho sobre X" ou aceitar a proposta da revisão:
+
+① Ache a página de conceito do tema e todas as fontes ligadas a ela (`sources:` do conceito, links de volta,
+   Grep). Leia as páginas de estudo em `sources/` e, onde for preciso, as linhas citadas em `raw/`.
+② **Mostre o plano e espere o OK:** a tese que você vai propor para o "Entendimento atual", quantas fontes,
+   quais contam como a mesma origem, as contradições e as lacunas que achou.
+③ Com o OK, escreva as seis seções da síntese (Concept Pages no SCHEMA; num wiki antigo, em
+   `references/templates/SCHEMA.md`), com nota de rodapé em cada fato.
+   O que já estava na página não se perde: vai para "Por fonte" como o primeiro bloco de acréscimos.
+④ `wiki_lint.py`, `wiki_index.py`, `## [AAAA-MM-DD] synthesize | Tema` no `log.md` e
+   `wiki_commit.py "synthesize: <tema>"`.
+
+Conceito com 40 fontes ou mais: proponha a divisão em subtemas (quais e com que fontes) e só divida com o sim.
 
 ## Trabalhando com o wiki
 

@@ -20,7 +20,8 @@ from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import wikilib as W  # noqa: E402
+import wikilib as W
+import wiki_revisao as R  # noqa: E402
 
 REQUIRED = ("title", "created", "updated", "type", "tags", "sources")
 TYPES = {"entity", "concept", "comparison", "query", "summary"}
@@ -32,7 +33,7 @@ LABEL = {
     "drift": "fonte alterada", "stale": "desatualizada", "uncited-source": "fonte sem uso", "relations": "relação",
     "merge-candidate": "possível duplicata", "log": "registro", "raw-format": "formato da fonte",
     "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura", "citation-lines": "citação sem linha",
-    "shallow": "lida por cima", "listed-not-cited": "fonte só listada",
+    "shallow": "lida por cima", "listed-not-cited": "fonte só listada", "fila": "fila de decisão", "sintese": "síntese",
 }
 
 SEVERITY = [
@@ -210,8 +211,38 @@ def main() -> int:
         elif conf is None and len(srcs) == 1:
             add("info", "confidence", rp, "só uma fonte e sem nível de confiança marcado")
 
-        # size (a página de estudo de uma fonte acompanha o tamanho da fonte: não se divide)
-        if n_lines > a.max_lines and not rp.startswith("sources/"):
+        # fila de decisão (páginas de estudo em sources/)
+        if rp.startswith("sources/"):
+            for campo, validos in (("status", R.STATUS), ("decisao", R.DECISOES), ("sugestao", R.DECISOES),
+                                   ("posicao", ("apoia", "contesta", "complica"))):
+                v = data.get(campo)
+                if v is not None and v not in validos:
+                    add("error", "fila", rp, f"{campo}: '{v}' não vale (use {', '.join(validos)})")
+            teste = data.get("teste") if isinstance(data.get("teste"), dict) else {}
+            if data.get("decisao") == "testar" and not (teste.get("o_que") and teste.get("como_saber")):
+                add("warn", "fila", rp, "decisão de testar sem o teste definido (o que testar e como saber se deu certo)",
+                    "grave de novo com wiki_decidir.py: testar o_que='...' como_saber='...'")
+            if data.get("decisao") == "aplicar" and not data.get("destino"):
+                add("warn", "fila", rp, "decisão de aplicar sem destino (qual turma, cliente ou setup)")
+            for k in ("decidido_em", "proxima_revisao", "resultado_em", "adiado_em"):
+                if data.get(k) and date_of(data[k]) is None:
+                    add("error", "fila", rp, f"{k} não é uma data no formato AAAA-MM-DD: {data[k]!r}")
+
+        # síntese por tema (conceitos com 3 fontes ou mais)
+        sintese_completa = False
+        if rp.startswith("concepts/") and len(srcs) >= R.SINTESE_MIN:
+            falta = R.secoes_faltando(body)
+            sintese_completa = not falta
+            if len(falta) < len(R.SECOES_SINTESE) - 1 and falta:  # começou a síntese e ficou pela metade
+                add("warn", "sintese", rp, "síntese incompleta; faltam as seções: " + ", ".join(falta))
+            elif falta:
+                add("info", "sintese", rp, f"{len(srcs)} fontes e ainda sem a síntese completa; a revisão da manhã propõe")
+            if len(srcs) >= R.DIVISAO_MIN:
+                add("review", "sintese", rp, f"{len(srcs)} fontes: vale propor a divisão em subtemas")
+
+        # size (a página de estudo de uma fonte acompanha o tamanho da fonte: não se divide;
+        # o conceito com síntese completa divide por número de fontes, não por linhas)
+        if n_lines > a.max_lines and not rp.startswith("sources/") and not sintese_completa:
             add("warn", "size", rp, f"{n_lines} linhas (limite {a.max_lines}); vale dividir em páginas menores")
 
     # ---------------- links

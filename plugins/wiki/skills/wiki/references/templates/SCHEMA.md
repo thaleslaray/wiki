@@ -50,6 +50,32 @@ fontes_por_cima: [raw/articles/fonte.md]   # fontes longas usadas só em parte, 
 `confidence` e `contested` são recomendados em temas opinativos ou que mudam rápido.
 O lint lista `contested: true` e `confidence: low` para revisão.
 
+### Fila de decisão (só nas páginas de estudo, em sources/)
+
+Cada fonte nova entra na fila da revisão da manhã (`scripts/wiki_revisao.py`). Na ingestão, o agente grava só
+`status: nova`, `sugestao` e `sugestao_motivo`. Quem decide é o dono: `decisao` e o resto são gravados por
+`scripts/wiki_decidir.py`, nunca à mão pelo agente.
+
+```yaml
+status: nova | revisada
+sugestao: guardar | testar | aplicar | ensinar | descartar | aprofundar   # do "Decidir" do Para você
+sugestao_motivo: "uma linha"
+decisao: guardar | testar | aplicar | ensinar | descartar | aprofundar | depois
+decidido_em: AAAA-MM-DD
+teste:              # só com decisao: testar
+  o_que: "o que vai ser testado"
+  como_saber: "como saber se deu certo"
+  data: "AAAA-MM-DD"
+resultado: "serviu | não serviu | desistiu: nota"
+destino: "turma, cliente ou setup"   # obrigatório com aplicar
+adiado: 1            # quantas vezes ficou para depois; 3 vezes vira proposta de descarte
+proxima_revisao: AAAA-MM-DD   # a fonte guardada volta em 7, 30 e 90 dias
+minha_frase: "a frase do dono, com as palavras dele"
+posicao: apoia | contesta | complica   # só o dono preenche
+```
+
+Fonte que fica `nova` por mais de 7 dias vira `guardar` sozinha (`decisao_auto: true`). Nada é apagado.
+
 ### Frontmatter das fontes em raw/
 
 Gerado por `scripts/raw_hash.py stamp`, nunca à mão:
@@ -74,7 +100,10 @@ sha256: <hash do corpo, calculado pelo script>
 - **Criar página** quando a entidade ou conceito aparece em 2 ou mais fontes, ou é central em uma.
 - **Acrescentar a uma página existente** quando a fonte fala de algo já coberto.
 - **Não criar página** para menção de passagem, detalhe menor ou assunto fora do domínio.
-- **Dividir** a página que passar de ~200 linhas, com links entre as partes.
+- **Síntese completa** quando o conceito chega a 3 fontes: a revisão da manhã propõe, e o agente só escreve
+  com o sim do dono. Abaixo de 3, a página fica como está.
+- **Dividir** a página que passar de ~200 linhas, com links entre as partes. Conceito com síntese completa
+  não divide pelo tamanho: divide quando passa de 40 fontes, com o sim do dono.
 - **Arquivar** a página totalmente superada: mover para `_archive/` e tirar do índice.
 
 ## Entity Pages
@@ -85,6 +114,22 @@ Uma página por entidade relevante: o que é; fatos e datas; relações com outr
 ## Concept Pages
 
 Uma página por conceito: definição; o que se sabe hoje; questões em aberto; conceitos relacionados.
+
+Com 3 fontes ou mais, e o sim do dono, a página ganha a síntese completa, nesta ordem:
+
+1. `## Entendimento atual`: a tese em 2 a 4 frases, o foco, o que já é chão firme e a próxima conexão a
+   investigar. É reescrita no lugar quando uma fonte nova muda o entendimento.
+2. `## Por fonte`: blocos `### Acréscimos de AAAA-MM-DD`, um por ingestão, que só crescem. Cada bloco diz a
+   fonte, o que ela trouxe e o efeito no tema: **aprofunda**, **supera**, **reorganiza** ou **não muda**.
+3. `## Convergências e divergências`: onde as fontes concordam e onde não.
+4. `## Contradições e alertas`: as contradições abertas, com as duas versões, data e fonte.
+5. `## Lacunas`: o que o wiki ainda não sabe sobre o tema.
+6. `## Fontes`: a lista das fontes, com `[[nome]]` da página de estudo.
+
+O "Entendimento atual" só muda quando o efeito não é "não muda". Confiança do conceito: `high` só quando
+várias fontes concordam e pelo menos uma é de confiabilidade alta (documentação, artigo, repositório);
+`low` com uma fonte só ou só redes sociais; contradição aberta acrescenta `contested: true`. Várias
+fontes da mesma origem (o mesmo autor, o mesmo anúncio repetido) contam como uma: repetição não é consenso.
 
 ## Comparison Pages
 

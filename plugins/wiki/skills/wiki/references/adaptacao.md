@@ -332,3 +332,27 @@ O Hermes também não cria `AGENTS.md` para o wiki:
     - fidelidade 95%, contra 97%.
   - **O custo por rodada subiu de cerca de US$ 4 para US$ 5 a 7.**
 
+
+## 1.2.0: decidir o que fazer com cada fonte e sintetizar os temas (2026-12-18)
+
+- **O que motivou:** o dono guarda muito e usa pouco. Queria uma revisão diária, logo de manhã, que fizesse cada item
+  virar uma decisão (guardar, testar, aplicar, ensinar, descartar) e mostrasse os temas que estão crescendo. Ele já
+  fazia isso no Notion, com os campos Ação, Veredicto, Resultado e Abstraction Level.
+- **De onde veio o desenho** (pesquisas em `~/pesquisas/`, de 18/12/2026, uma de métodos e outra só de artigos
+  científicos):
+  - fila de tamanho fixo, para a revisão não virar dívida;
+  - o dono decide antes de ver o veredito do agente, para não só concordar com ele;
+  - teste com "o que testar" e "como saber", e uma pergunta de "desistiu?" depois de 14 dias;
+  - volta espaçada (7, 30 e 90 dias);
+  - um placar que diz quando nada virou nada.
+- **Limiares decididos pelo dono:** 2 fontes (ou 1 central) criam a página de conceito; 3 dão a síntese completa,
+  proposta na revisão; 40 viram proposta de divisão.
+- **Síntese no lugar:** o "Entendimento atual" é reescrito só quando a fonte nova aprofunda, supera ou reorganiza o
+  tema; os blocos "Acréscimos de AAAA-MM-DD" só crescem. A regra de confiança veio do The Grid: repetição da mesma
+  origem não é consenso.
+- **Achado no teste com uma cópia do wiki:** num wiki que já existe, a revisão propunha 15 sínteses no primeiro dia.
+  Ficou em 2 temas por dia, dos maiores para os menores; o tema deixado para depois some por 30 dias.
+- **O que é mecânico vai em script, com teste:** a montagem da fila, a gravação das decisões e o placar. O agente
+  só sugere e traduz a fala do dono para o lote; nunca grava a decisão sozinho.
+- **Ainda não medido:** como o agente escreve a síntese e se o "Entendimento atual" evolui certo com fontes
+  chegando em sequência. Isso fica para o benchmark de acúmulo.

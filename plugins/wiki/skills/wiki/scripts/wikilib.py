@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import json
 import re
 import unicodedata
 from pathlib import Path
@@ -32,7 +33,7 @@ STRUCTURE_FILES = ("SCHEMA.md", "index.md", "log.md", "CLAUDE.md", ".gitignore")
 OBSIDIAN_FILES = ("app.json", "graph.json")
 # Things a folder may already hold and still count as empty (Obsidian opened it first).
 IGNORABLE = (".DS_Store", ".obsidian")
-LOG_ACTIONS = ("create", "ingest", "update", "query", "lint", "merge", "archive", "delete")
+LOG_ACTIONS = ("create", "ingest", "update", "query", "lint", "merge", "archive", "delete", "decide", "synthesize")
 
 PENDING_DOMAIN = "(ainda não definido: o /wiki pergunta o assunto e as tags no primeiro uso)"
 PENDING_TAGS = "- (tags ainda não definidas)"
@@ -151,8 +152,13 @@ def _scalar(v: str):
     v = v.strip()
     if v == "" or v in ("~", "null"):
         return None
-    if v[0] in "\"'" and v[-1] == v[0] and len(v) >= 2:
-        return v[1:-1]
+    if v[0] == '"' and v[-1] == '"' and len(v) >= 2:
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v[1:-1]
+    if v[0] == "'" and v[-1] == "'" and len(v) >= 2:
+        return v[1:-1].replace("''", "'")
     if v.startswith("[") and v.endswith("]"):
         inner = v[1:-1].strip()
         if not inner:
@@ -277,6 +283,69 @@ def parse_frontmatter(text: str) -> tuple[dict | None, str, str | None]:
         return data, body, None
     except Exception as e:  # pragma: no cover
         return None, body, f"invalid YAML: {e}"
+
+
+_PLAIN_RE = re.compile(r"[\w][\w\-]*", re.U)
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def yaml_value(v) -> str:
+    """One scalar as YAML text: dates, numbers and single words stay bare; any other text
+    goes in double quotes (JSON escaping is valid YAML)."""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return str(v)
+    s = str(v)
+    if _DATE_RE.fullmatch(s) or (_PLAIN_RE.fullmatch(s) and s.lower() not in ("true", "false", "null", "yes", "no", "on", "off")
+                                 and not re.fullmatch(r"-?\d+(\.\d+)?", s)):
+        return s
+    return json.dumps(s, ensure_ascii=False)
+
+
+def _yaml_block(key: str, v) -> list[str]:
+    if isinstance(v, dict):
+        out = [f"{key}:"]
+        for k, x in v.items():
+            if x is not None:
+                out.append(f"  {k}: {json.dumps(str(x), ensure_ascii=False)}")
+        return out
+    if isinstance(v, list):
+        return [f"{key}: [{', '.join(yaml_value(x) for x in v)}]"]
+    return [f"{key}: {yaml_value(v)}"]
+
+
+def set_frontmatter(text: str, changes: dict) -> str:
+    """Set or replace top-level keys of the frontmatter; a value of None removes the key.
+    Every other line and the body stay byte for byte. New keys go at the end of the block."""
+    m = FM_RE.match(text)
+    if not m:
+        raise ValueError("a página não tem cabeçalho (frontmatter)")
+    nl = "\r\n" if "\r\n" in m.group(0) else "\n"
+    lines = m.group(1).split(nl) if m.group(1) else []
+    pending = dict(changes)
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        km = re.match(r"^([A-Za-z0-9_\-]+):", lines[i])
+        j = i + 1
+        while j < len(lines) and lines[j][:1] in (" ", "\t", "-") and lines[j].strip():
+            j += 1  # continuation of a block value
+        if km and km.group(1) in pending:
+            v = pending.pop(km.group(1))
+            if v is not None:
+                out.extend(_yaml_block(km.group(1), v))
+        else:
+            out.extend(lines[i:j])
+        i = j
+    for k, v in pending.items():
+        if v is not None:
+            out.extend(_yaml_block(k, v))
+    return "---" + nl + nl.join(out) + nl + "---" + nl + text[m.end():]
+
+
+def update_frontmatter(path: Path, changes: dict) -> None:
+    path.write_text(set_frontmatter(read(path), changes), encoding="utf-8")
 
 
 def as_list(v) -> list:
