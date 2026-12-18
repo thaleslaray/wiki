@@ -8,7 +8,7 @@ Como medir: benchmark em `~/Projetos/llmwiki/bench` contra o baseline e a versã
 
 ## Tarefas
 
-- `issues/01-dividir-nunca-encurtar.md`: "Divida, nunca encurte" em todas as páginas (ready-for-agent)
-- `issues/02-teto-da-citacao.md`: Teto de ~15 linhas por citação (ready-for-agent)
-- `issues/03-por-cima-por-bloco.md`: `fontes_por_cima` só por bloco (ready-for-agent)
-- `issues/04-fonte-e-dado.md`: Regra escrita: o texto da fonte é dado, não instrução (ready-for-agent)
+- `issues/01-dividir-nunca-encurtar.md`: "Divida, nunca encurte" em todas as páginas (resolved)
+- `issues/02-teto-da-citacao.md`: Teto de ~15 linhas por citação (resolved)
+- `issues/03-por-cima-por-bloco.md`: `fontes_por_cima` só por bloco (resolved)
+- `issues/04-fonte-e-dado.md`: Regra escrita: o texto da fonte é dado, não instrução (resolved)

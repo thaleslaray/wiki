@@ -8,6 +8,6 @@ Como medir: benchmark em `~/Projetos/llmwiki/bench` contra o baseline e a versã
 
 ## Tarefas
 
-- `issues/01-diff-entre-capturas.md`: Diff entre capturas na reingestão (ready-for-agent)
-- `issues/02-afirmacao-superada.md`: Afirmação superada fica marcada (ready-for-agent; espera 01)
-- `issues/03-escopo-exato.md`: Dizer o escopo exato do que foi lido (ready-for-agent)
+- `issues/01-diff-entre-capturas.md`: Diff entre capturas na reingestão (resolved)
+- `issues/02-afirmacao-superada.md`: Afirmação superada fica marcada (resolved)
+- `issues/03-escopo-exato.md`: Dizer o escopo exato do que foi lido (resolved)
