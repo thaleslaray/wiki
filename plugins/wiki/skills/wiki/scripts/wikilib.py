@@ -574,6 +574,83 @@ def shallow_sources(cov: dict) -> list[str]:
     return sorted(s for s, v in cov["sources"].items()
                   if v["lines"] >= SHALLOW_MIN_LINES and v["cites"] <= SHALLOW_MAX_CITES and s not in ok)
 
+
+# ---------------------------------------------------------------- blocks (from bench/scripts/medir.py)
+BLOCO = 40          # a source is read in blocks of this many lines...
+FAIXA_CURTA = 15    # ...and a block counts as cited only by a citation of up to this many lines
+LEFT_OUT_RE = re.compile(r"^##\s+O que ficou de fora\s*$(.*?)(?=^##\s|\Z)", re.S | re.M | re.I)
+_LEFT_OUT_ITEM = re.compile(r"^\s*[-*]\s*(?:linhas?\s+)?((?:raw/\S+?\.(?:md|txt):)?\d+(?:\s*[-–]\s*\d+)?"
+                            r"(?:\s*,\s*(?:raw/\S+?\.(?:md|txt):)?\d+(?:\s*[-–]\s*\d+)?)*)", re.M | re.I)
+
+
+def _left_out(body: str, listed: list[str]) -> list[tuple[str, int, int]]:
+    """Ranges listed in '## O que ficou de fora' ('- 81-120: licença', '- raw/x.md:5-9: ...').
+    A bare range belongs to the page's only source."""
+    out = []
+    m = LEFT_OUT_RE.search(expand_footnotes(body))
+    if not m:
+        return out
+    sec = m.group(1)
+    only = listed[0] if len(listed) == 1 else None
+    for item in _LEFT_OUT_ITEM.finditer(sec):
+        for part in item.group(1).split(","):
+            pm = re.match(r"\s*(?:(raw/\S+?\.(?:md|txt)):)?(\d+)(?:\s*[-–]\s*(\d+))?", part)
+            src = pm.group(1) or only
+            if src:
+                out.append((src, int(pm.group(2)), int(pm.group(3) or pm.group(2))))
+    for c in CITE_RE.finditer(sec):  # a citation inside the section also marks the lines as left out
+        for e in re.split(r",\s*(?=[^\d\s])", c.group(1)):
+            pc = parse_citation_entry(e)
+            if pc and pc[1] is not None:
+                out.append(pc)
+    return out
+
+
+def block_coverage(root: Path) -> dict:
+    """Per raw source, its blocks of BLOCO lines: each needs a citation of up to FAIXA_CURTA lines or to be
+    listed in '## O que ficou de fora'. Header and blank lines need nothing.
+    {raw_rel: {"blocos": [(a, b)], "cobertos": [(a, b)], "sem_destino": [(a, b)], "citacoes": n}}"""
+    from collections import defaultdict
+    root = Path(root)
+    ranges: dict = defaultdict(list)
+    left: dict = defaultdict(list)
+    for p in wiki_pages(root):
+        data, body, _ = parse_frontmatter(read(p))
+        listed = [str(x).strip() for x in as_list((data or {}).get("sources"))]
+        m = LEFT_OUT_RE.search(expand_footnotes(body))
+        cited_part = expand_footnotes(body)
+        if m:
+            cited_part = cited_part[:m.start()] + cited_part[m.end():]
+        for c in extract_citations(cited_part):
+            for e in re.split(r",\s*(?=[^\d\s])", c["marker"]):
+                pc = parse_citation_entry(e)
+                if pc and pc[1] is not None:
+                    ranges[pc[0]].append((pc[1], pc[2]))
+        for src, a, b in _left_out(body, listed):
+            left[src].append((a, b))
+    out = {}
+    for f in raw_files(root):
+        if f.suffix.lower() not in (".md", ".txt"):
+            continue
+        rf = rel(root, f)
+        lines = read(f).splitlines()
+        fm = FM_RE.match(read(f))
+        head = fm.group(0).count("\n") if fm else 0
+        blocks, covered, missing = [], [], []
+        for i in range(0, len(lines), BLOCO):
+            a, b = i + 1, min(i + BLOCO, len(lines))
+            content = [n for n in range(a, b + 1) if n > head and lines[n - 1].strip()]
+            unused = [n for n in content if any(x <= n <= y for x, y in left[rf])]
+            if not content or len(unused) >= len(content) / 2:
+                continue
+            blocks.append((a, b))
+            if any(x <= b and y >= a and y - x + 1 <= FAIXA_CURTA for x, y in ranges[rf]):
+                covered.append((a, b))
+            else:
+                missing.append((a, b))
+        out[rf] = {"blocos": blocks, "cobertos": covered, "sem_destino": missing, "citacoes": len(ranges[rf])}
+    return out
+
 if __name__ == "__main__":
     # `python3 wikilib.py [CAMINHO]` prints the resolved wiki folder;
     # `python3 wikilib.py --status [CAMINHO]` prints "<estado> <pasta>".

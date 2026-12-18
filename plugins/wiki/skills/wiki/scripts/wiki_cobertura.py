@@ -6,6 +6,9 @@ usage: wiki_cobertura.py [FONTE ...] [--rasas] [--json] [--wiki PATH]
 FONTE   raw paths (raw/articles/x.md) or file names; without them, every source.
 --rasas only the sources read on the surface: 150 lines or more and at most one citation in
         the pages, unless a page lists them in `fontes_por_cima:` (light on purpose).
+Blocks: each source is cut in blocks of 40 lines; every block needs a citation of up to 15 lines or to be
+listed in the page's `## O que ficou de fora` ("- 81-120: licença"). With FONTE named, a source with a block
+without destination fails (exit 1); without FONTE it only reports.
 A low share of lines is not a problem by itself (a README has install steps, licence and code);
 a long source with zero or one citation is the sign that it was not studied.
 """
@@ -33,6 +36,7 @@ def main() -> int:
         return 1
     cov = W.citation_coverage(root)
     shallow = set(W.shallow_sources(cov))
+    blocks = W.block_coverage(root)
     want = {f if f.startswith("raw/") else None for f in a.fontes}
     names = {Path(f).name for f in a.fontes}
     rows = []
@@ -44,17 +48,27 @@ def main() -> int:
         pct = round(100 * len(v["lines_cited"]) / max(v["lines"], 1), 1)
         rows.append({"fonte": s, "linhas": v["lines"], "citacoes": v["cites"],
                      "linhas_citadas": len(v["lines_cited"]), "pct": pct, "por_cima": s in shallow})
+        b = blocks.get(s, {"blocos": [], "cobertos": [], "sem_destino": []})
+        rows[-1].update({"blocos_uteis": len(b["blocos"]), "blocos_cobertos": len(b["cobertos"]),
+                         "blocos_sem_destino": [f"{x}-{y}" for x, y in b["sem_destino"]],
+                         "reprovada": bool(b["sem_destino"])})
     rows.sort(key=lambda r: (not r["por_cima"], r["pct"], -r["linhas"]))
+    code = 1 if a.fontes and any(r["reprovada"] for r in rows) else 0
     if a.json:
         print(json.dumps({"total": len(rows), "por_cima": sum(r["por_cima"] for r in rows), "fontes": rows},
                          ensure_ascii=False, indent=2))
-        return 0
+        return code
     print(f"{len(rows)} fonte(s); lidas por cima: {sum(r['por_cima'] for r in rows)}")
     for r in rows:
         mark = "POR CIMA " if r["por_cima"] else "         "
         print(f"{mark}{r['pct']:5.1f}%  {r['linhas_citadas']:5d}/{r['linhas']:<6d} linhas  "
-              f"{r['citacoes']:3d} citações  {r['fonte']}")
-    return 0
+              f"{r['citacoes']:3d} citações  {r['blocos_cobertos']}/{r['blocos_uteis']} blocos  {r['fonte']}")
+        if r["blocos_sem_destino"]:
+            print(f"         sem destino: {', '.join(r['blocos_sem_destino'])}")
+    if code:
+        print("REPROVADA: bloco sem destino. Cite o bloco (até 15 linhas) ou liste as linhas em "
+              "'## O que ficou de fora' na página de estudo, com o porquê.")
+    return code
 
 
 if __name__ == "__main__":

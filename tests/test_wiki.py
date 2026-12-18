@@ -1287,6 +1287,69 @@ class TestFootnoteCitations(unittest.TestCase):
         self.assertIn("20| linha", out)  # a fonte carimbada ganha cabeçalho, então a linha 20 é um "linha N da fonte"
 
 
+class TestCoberturaPorBlocos(unittest.TestCase):
+    """Frente D, 01: cada bloco de 40 linhas da fonte tem citação curta ou está marcado como sem uso."""
+
+    def setUp(self):
+        self.w = Wiki()
+        self.w.write("raw/articles/fonte.md", "".join(f"linha {i} da fonte\n" for i in range(1, 121)))
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def estudo(self, corpo, nome="fonte"):
+        self.w.page(f"sources/{nome}.md", "Estudo", "summary", ["rag"], "Liga [[alpha]] e [[beta]].\n\n" + corpo,
+                    sources=f"[raw/articles/{nome}.md]")
+
+    def cobertura(self, *fontes):
+        r = run("wiki_cobertura.py", *fontes, "--json", "--wiki", str(self.w.root))
+        return r.returncode, json.loads(r.stdout)
+
+    def linha(self, d, fonte="raw/articles/fonte.md"):
+        return next(x for x in d["fontes"] if x["fonte"] == fonte)
+
+    def test_900_block_without_destination_fails_the_source(self):
+        self.estudo("O começo da fonte diz isto. [^1]\n\nO meio da fonte diz aquilo. [^2]\n\n"
+                    "[^1]: raw/articles/fonte.md:3-5\n[^2]: raw/articles/fonte.md:50-52\n")
+        code, d = self.cobertura("raw/articles/fonte.md")
+        self.assertEqual(code, 1)
+        f = self.linha(d)
+        self.assertEqual((f["blocos_uteis"], f["blocos_cobertos"]), (3, 2))
+        self.assertEqual(f["blocos_sem_destino"], ["81-120"])
+        self.assertTrue(f["reprovada"])
+
+    def test_901_block_listed_as_left_out_counts_as_destination(self):
+        self.estudo("O começo da fonte diz isto. [^1]\n\nO meio da fonte diz aquilo. [^2]\n\n"
+                    "## O que ficou de fora\n\n- 81-120: licença e instruções de instalação.\n\n"
+                    "[^1]: raw/articles/fonte.md:3-5\n[^2]: raw/articles/fonte.md:50-52\n")
+        code, d = self.cobertura("raw/articles/fonte.md")
+        self.assertEqual(code, 0, d)
+        f = self.linha(d)
+        self.assertEqual((f["blocos_uteis"], f["blocos_cobertos"], f["blocos_sem_destino"]), (2, 2, []))
+        self.assertFalse(f["reprovada"])
+
+    def test_902_a_wide_citation_does_not_cover_blocks(self):
+        self.estudo("A fonte inteira diz várias coisas. [^1]\n\n[^1]: raw/articles/fonte.md:1-120\n")
+        code, d = self.cobertura("fonte.md")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.linha(d)["blocos_sem_destino"], ["1-40", "41-80", "81-120"])
+
+    def test_903_without_sources_named_it_only_reports(self):
+        self.estudo("O começo da fonte diz isto. [^1]\n\n[^1]: raw/articles/fonte.md:3-5\n")
+        code, d = self.cobertura()
+        self.assertEqual(code, 0)
+        self.assertTrue(self.linha(d)["reprovada"])
+        out = run("wiki_cobertura.py", "raw/articles/fonte.md", "--wiki", str(self.w.root)).stdout
+        self.assertIn("sem destino: 41-80, 81-120", out)
+
+    def test_904_header_and_blank_lines_need_no_destination(self):
+        self.w.write("raw/articles/curta.md", "---\nsource_url: https://x.test/c\n---\nfato um\nfato dois\n\n\n")
+        self.estudo("A fonte curta diz um fato. [^1]\n\n[^1]: raw/articles/curta.md:4-5\n", nome="curta")
+        code, d = self.cobertura("raw/articles/curta.md")
+        self.assertEqual(code, 0, d)
+        self.assertEqual(self.linha(d, "raw/articles/curta.md")["blocos_uteis"], 1)
+
+
 class TestFrontmatterWriter(unittest.TestCase):
     def test_160_set_keeps_other_lines_and_body(self):
         t = "---\ntitle: A: b\ntags: [x]\nsources:\n  - raw/a.md\n---\ncorpo **igual**\n"

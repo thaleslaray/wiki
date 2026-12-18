@@ -64,7 +64,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_init.py` | cria o wiki a partir dos modelos fixos, sempre igual; confere a estrutura e salva no histórico; recusa pasta que já tem wiki ou outras coisas |
 | `wiki_tags.py list \| add "Grupo" tag` | mostra a lista de tags e o uso de cada uma; `add` é o único jeito de criar tag nova: confere o formato, recusa tag repetida ou parecida com uma da lista e registra no `log.md` |
 | `wiki_obsidian.py conferir \| aplicar \| abrir` | confere e completa a configuração do Obsidian do wiki (sem mudar o que já existe) e abre o cofre no Obsidian, no Mac |
-| `wiki_cobertura.py [FONTE...] [--rasas]` | mostra, por fonte, quantas linhas e citações ela tem nas páginas e marca as lidas por cima (150+ linhas, no máximo 1 citação) |
+| `wiki_cobertura.py [FONTE...] [--rasas]` | mostra, por fonte, quantas linhas e citações ela tem nas páginas e marca as lidas por cima (150+ linhas, no máximo 1 citação); com FONTE, reprova a que tem bloco de 40 linhas sem destino |
 | `wiki_ligar.py [--apply]` | diz se o wiki está ligado às instruções globais do Claude; com `--apply`, acrescenta a seção Wiki de texto fixo (versão com ou sem o cérebro), sem mexer no resto |
 | `wiki_config.py --domain "..." --tags "Grupo: a, b; ..."` | grava o assunto e as tags num wiki recém-criado; confere as tags (10 a 20, minúsculas, sem acento, sem repetição) e recusa wiki já configurado |
 | `fetch_source.py URL [URL...] \| --lista ARQ` | captura uma ou várias URLs em `raw/` pelo caminho mais fiel, em paralelo, e carimba o hash; posts de X, Instagram, TikTok e YouTube vão pelo ScrapeCreators quando há a chave; recusa URL com credencial ou endereço interno |
@@ -367,6 +367,9 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      acrescente às páginas o que importa, com citação. Se o resto de fato não interessa (instalação,
      licença, código), ponha a fonte em `fontes_por_cima: [raw/...]` no cabeçalho da página que a usa e
      diga o porquê no `log.md`. Toda fonte que está em `sources:` precisa de pelo menos uma frase que a cite.
+   - **Cada bloco tem destino:** o mesmo `wiki_cobertura.py <fontes>` reprova a fonte com bloco de 40 linhas
+     sem destino e diz quais. Cada bloco precisa de uma citação de até 15 linhas ou de estar em
+     `## O que ficou de fora` na página de estudo, assim: `- 81-120: licença e instalação`.
    - Rode `wiki_lint.py` e corrija os erros que esta ingestão criou (link quebrado, citação solta, página
      fora do índice, frontmatter incompleto) antes de dizer que terminou.
    - `wiki_commit.py "ingest: <título da fonte>"` (salva no histórico; ver "Histórico").
