@@ -35,6 +35,7 @@ LABEL = {
     "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura", "citation-lines": "citação sem linha",
     "shallow": "lida por cima", "listed-not-cited": "fonte só listada", "fila": "fila de decisão", "sintese": "síntese",
     "raw-ficha": "fonte sem ficha", "raw-incompleta": "fonte incompleta",
+    "citation-wide": "citação larga", "por-cima": "lida por cima",
 }
 
 LABEL["superada"] = "afirmação superada"
@@ -92,6 +93,7 @@ def main() -> int:
     ap.add_argument("--stale-days", type=int, default=90)
     ap.add_argument("--max-lines", type=int, default=200)
     ap.add_argument("--min-links", type=int, default=2)
+    ap.add_argument("--max-cite-lines", type=int, default=15)
     a = ap.parse_args()
 
     root = W.wiki_root(a.wiki)
@@ -223,6 +225,10 @@ def main() -> int:
                     n = W.read(cp).count("\n") + 1
                     if start < 1 or end < start or end > n:
                         add("error", "citation", rp, f"intervalo fora do arquivo: {entry} (o arquivo tem {n} linhas)")
+                    elif end - start + 1 > a.max_cite_lines:
+                        add("warn", "citation-wide", rp, f"citação larga na linha {cit['line']}: {entry.strip()} cobre "
+                            f"{end - start + 1} linhas (teto ~{a.max_cite_lines}); faixa larga não prova a frase",
+                            "cite a menor faixa que sustenta a frase, ou divida a frase e dê uma nota a cada parte")
 
         # provenance markers on pages synthesizing 3+ sources
         if len(srcs) >= 3 and not cits:
@@ -274,7 +280,7 @@ def main() -> int:
         # size (a página de estudo de uma fonte acompanha o tamanho da fonte: não se divide;
         # o conceito com síntese completa divide por número de fontes, não por linhas)
         if n_lines > a.max_lines and not rp.startswith("sources/") and not sintese_completa:
-            add("warn", "size", rp, f"{n_lines} linhas (limite {a.max_lines}); vale dividir em páginas menores")
+            add("warn", "size", rp, f"{n_lines} linhas (limite {a.max_lines}); divida em páginas menores ligadas entre si, nunca encurte nem resuma para caber")
 
         # afirmação superada: fica na página, com a data, a substituta e a fonte
         for n, msg in superadas(body):
@@ -383,8 +389,8 @@ def main() -> int:
     # ---------------- depth: sources read only on the surface, sources listed but never cited
     cov = W.citation_coverage(root)
     shallow = W.shallow_sources(cov)
-    hint = ("estude a fonte e acrescente o que importa, com citação; se o resto não interessa, ponha a fonte em "
-            "fontes_por_cima: no cabeçalho da página que a usa")
+    hint = ("estude a fonte e acrescente o que importa, com citação; o bloco que não interessa vai, com as linhas, "
+            "em fontes_por_cima: no cabeçalho da página que a usa (raw/...:120-180)")
     if len(shallow) > 8:
         add("review", "shallow", f"{len(shallow)} fontes",
             f"{len(shallow)} fontes longas lidas por cima ({W.SHALLOW_MIN_LINES}+ linhas e no máximo "
@@ -393,6 +399,14 @@ def main() -> int:
         for s in shallow:
             v = cov["sources"][s]
             add("review", "shallow", s, f"fonte lida por cima: {v['lines']} linhas e {v['cites']} citação(ões) nas páginas", hint)
+    for prp, pv in cov["pages"].items():
+        for entry, why in pv.get("light_bad", []):
+            if why == "fora":
+                add("error", "por-cima", prp, f"fontes_por_cima: bloco fora do arquivo: {entry}")
+            else:
+                add("error", "por-cima", prp, f"fontes_por_cima marca a fonte inteira ({entry}); marque só os blocos sem "
+                    "conteúdo reutilizável, um a um, com as linhas", "use raw/pasta/fonte.md:INÍCIO-FIM para cada bloco "
+                    "(instalação, licença, código) e estude o resto")
     for prp, pv in cov["pages"].items():
         listed = [s for s in pv["listed"] if s.startswith("raw/") and not s.startswith("raw/assets/")]
         if len(listed) < 3:
