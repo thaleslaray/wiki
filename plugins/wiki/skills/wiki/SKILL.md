@@ -419,6 +419,8 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      `## O que ficou de fora`, com o porquê. Cada item do `Sem ler:` leva um destes motivos: falhou (com o
      erro), fora do teto, teto de leitura do destino ou pedido do dono. "Não abri" sem motivo é erro da
      ingestão: volte e baixe antes de dizer que terminou.
+   - **Conte os destinos:** no relatório e no `log.md`, a linha que o `wiki_destinos.py --carimbar`
+     imprimiu: `Destinos: 18 baixados, 3 já estavam, 2 falharam, 1 fora do teto`, com o erro de cada falha.
    - Rode `wiki_lint.py` e corrija os erros que esta ingestão criou (link quebrado, citação solta, página
      fora do índice, frontmatter incompleto) antes de dizer que terminou.
    - `wiki_commit.py "ingest: <título da fonte>"` (salva no histórico; ver "Histórico").
@@ -638,7 +640,7 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
      adiadas com motivo; a página precisa listar a fonte em `sources:` e ter passado pelo revisor. Se a conta
      não fecha, resolva o que ele listou antes do commit da rodada.
 10. No resumo final: quantos links entraram, quais falharam e por quê (post apagado, página com login,
-   link quebrado), as páginas criadas e alteradas e as tags novas. Traga também o que o `fechar` imprimiu:
+   link quebrado), a linha `Destinos:` do passo 4, as páginas criadas e alteradas e as tags novas. Traga também o que o `fechar` imprimiu:
    a conta, "o que merece o seu olho" (até 5 itens), o que não foi conferido e o que resta na fila.
 
 ### Arquivamento
