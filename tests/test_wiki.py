@@ -1990,5 +1990,101 @@ class TestFichaDaFonte(unittest.TestCase):
         self.assertEqual(data["sha256"], out["sha256"])
 
 
+class TestDocsEspelho(unittest.TestCase):
+    """Tarefa 08: documentação que volta como menu ou cortada é tentada pelo <url>.md e pelo /llms.txt."""
+
+    URL = "https://docs.ex.com/guia"
+    MENU = "\n".join(f"- [Seção {i}](https://docs.ex.com/{i})" for i in range(30))
+    GUIA_MD = ("# Guia\n\n" + "Este guia explica passo a passo como instalar a ferramenta e configurar o projeto. " * 8)
+
+    def setUp(self):
+        names = ("http_get", "host_problem", "via_context_dev", "via_firecrawl", "via_exa_keyless",
+                 "via_scrapecreators")
+        self.saved = {n: getattr(F, n) for n in names}
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "raw" / "articles").mkdir(parents=True)
+        self.pages = {self.URL: (b"<html><title>Guia</title><body><p>menu</p></body></html>", "text/html")}
+        self.got = []
+        self.reader = self.MENU
+
+        def fake_get(url, timeout=60):
+            self.got.append(url)
+            if url not in self.pages:
+                raise urllib.error.URLError("HTTP 404")
+            body, ctype = self.pages[url]
+            return body, ctype, url
+        F.http_get = fake_get
+        F.host_problem = lambda url, resolve=True: None
+        F.via_scrapecreators = lambda url: None
+        F.via_context_dev = lambda url: None
+        F.via_firecrawl = lambda url: self.reader
+        F.via_exa_keyless = lambda url: None
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            setattr(F, k, v)
+        self.tmp.cleanup()
+
+    def _files(self):
+        return [p for p in (self.root / "raw").rglob("*") if p.is_file()]
+
+    def test_800_menu_page_is_read_from_the_md_mirror(self):
+        self.pages[self.URL + ".md"] = (self.GUIA_MD.encode(), "text/markdown; charset=utf-8")
+        code, out = F.fetch_one(self.URL, self.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["method"], "espelho-md")
+        body = Path(out["path"]).read_text()
+        self.assertIn("instalar a ferramenta", body)
+        self.assertNotIn("Seção 3", body)
+
+    def test_801_llms_txt_link_to_the_same_page_is_used(self):
+        indice = ("# Ex Docs\n\n- [Início](https://docs.ex.com/inicio.md): começo\n"
+                  "- [Guia](/guia/index.md): o guia\n")
+        self.pages["https://docs.ex.com/llms.txt"] = (indice.encode(), "text/plain")
+        self.pages["https://docs.ex.com/guia/index.md"] = (self.GUIA_MD.encode(), "text/markdown")
+        code, out = F.fetch_one(self.URL, self.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["method"], "espelho-md")
+        body = Path(out["path"]).read_text()
+        self.assertIn("instalar a ferramenta", body)
+        self.assertNotIn("Ex Docs", body)  # the index itself is never saved
+        self.assertNotIn("https://docs.ex.com/inicio.md", self.got)
+
+    def test_802_cut_text_is_read_from_the_md_mirror(self):
+        self.reader = "começo da documentação longa, com bastante texto corrido. " * 20 + _exa_marca(0, 1200)
+        self.pages[self.URL + ".md"] = (self.GUIA_MD.encode(), "text/markdown")
+        code, out = F.fetch_one(self.URL, self.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["method"], "espelho-md")
+
+    def test_803_no_mirror_says_what_was_tried(self):
+        self.pages[self.URL + ".md"] = (b"<!DOCTYPE html><html>not found</html>", "text/html")
+        self.pages["https://docs.ex.com/llms.txt"] = (b"# Ex\n\n- [Outra](https://docs.ex.com/outra.md)\n", "text/plain")
+        code, out = F.fetch_one(self.URL, self.root)
+        self.assertEqual(code, 3, out)
+        self.assertIn("menu", out["error"])
+        self.assertIn("https://docs.ex.com/guia.md", out["error"])
+        self.assertIn("llms.txt (não aponta para esta página)", out["error"])
+        self.assertNotIn("https://docs.ex.com/outra.md", self.got)
+        self.assertEqual(self._files(), [])
+
+    def test_804_mirror_urls_pass_the_safety_checks(self):
+        F.host_problem = lambda url, resolve=True: ("'docs.ex.com' aponta para um endereço interno"
+                                                    if url != self.URL else None)
+        self.pages[self.URL + ".md"] = (self.GUIA_MD.encode(), "text/markdown")
+        code, out = F.fetch_one(self.URL, self.root)
+        self.assertEqual(code, 3, out)
+        self.assertEqual(self.got, [self.URL])  # nothing else was downloaded
+        self.assertIn("recusado", out["error"])
+
+    def test_805_whole_reading_does_not_look_for_a_mirror(self):
+        self.reader = self.GUIA_MD
+        code, out = F.fetch_one(self.URL, self.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["method"], "firecrawl")
+        self.assertEqual(self.got, [self.URL])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

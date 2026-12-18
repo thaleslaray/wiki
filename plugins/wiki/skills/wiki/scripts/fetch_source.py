@@ -736,6 +736,84 @@ def nao_leitura(text: str) -> str | None:
     return None
 
 
+def _espelho_baixar(url: str, indice: bool = False) -> tuple[str | None, str]:
+    """Download one mirror candidate. (text, "") when it is a whole markdown reading, else (None, why).
+
+    An index (llms.txt) is only a list of links, so it is not held to the reading test."""
+    refused = secret_in_url(url) or host_problem(url)
+    if refused:
+        return None, f"recusado: {refused}"
+    try:
+        body, ctype, _ = http_get(url)
+    except Exception as e:  # 404, timeout, refused redirect: just not a mirror
+        return None, f"falhou ({e})"
+    text = body.decode("utf-8", errors="replace")
+    if not re.search(r"text/(plain|markdown)", ctype, re.I) or re.match(r"\s*<(!doctype|html)", text, re.I):
+        return None, "não é markdown"
+    if not indice and (exa_cortado(text) is not None or nao_leitura(text)):
+        return None, "não serve (vazio, erro ou cortado)"
+    return text, ""
+
+
+def _sem_md(path: str) -> str:
+    path = re.sub(r"\.md$", "", path)
+    return re.sub(r"/index$", "", path).rstrip("/") or "/"
+
+
+def _llms_link(indice: str, indice_url: str, page: str) -> str | None:
+    """The link in an llms.txt index that points to this same page (same site and path, as .md)."""
+    want = urllib.parse.urlsplit(page)
+    for raw in re.findall(r"\]\(\s*([^)\s]+)", indice) + re.findall(r"(?<!\()https?://[^\s)\]>]+", indice):
+        link = urllib.parse.urljoin(indice_url, raw)
+        got = urllib.parse.urlsplit(link)
+        if (got.netloc == want.netloc and got.path.endswith(".md")
+                and _sem_md(got.path) == _sem_md(want.path)):
+            return urllib.parse.urlunsplit((got.scheme, got.netloc, got.path, "", ""))
+    return None
+
+
+def docs_espelho(url: str) -> tuple[str | None, str]:
+    """A documentation page in markdown when the reader brought only its menu or a cut text.
+
+    Tries <url>.md, then <origin>/llms.txt (only the link in it that points to this same page).
+    Returns (text, "") or (None, a sentence saying what was tried)."""
+    u = urllib.parse.urlsplit(url)
+    if u.scheme not in ("http", "https"):
+        return None, ""
+    page = urllib.parse.urlunsplit((u.scheme, u.netloc, u.path.rstrip("/") or "/", "", ""))
+    tried = []
+    if not page.endswith(".md") and u.path.strip("/"):
+        cand = page + ".md"
+        text, why = _espelho_baixar(cand)
+        if text:
+            return text, ""
+        tried.append(f"{cand} ({why})")
+    indice_url = f"{u.scheme}://{u.netloc}/llms.txt"
+    indice, why = _espelho_baixar(indice_url, indice=True)
+    if not indice:
+        tried.append(f"{indice_url} ({why})")
+    else:
+        link = _llms_link(indice, indice_url, page)
+        if not link:
+            tried.append(f"{indice_url} (não aponta para esta página)")
+        elif link == page + ".md":
+            pass  # already tried above
+        else:
+            text, why = _espelho_baixar(link)
+            if text:
+                return text, ""
+            tried.append(f"{link}, indicado no llms.txt ({why})")
+    return None, " Tentei o espelho em markdown: " + "; ".join(tried) + "." if tried else ""
+
+
+def _tentar_espelho(url: str, text: str | None, method: str | None) -> tuple[str | None, str | None, str]:
+    """When a web reader brought a non-reading or a cut text, swap it for the docs mirror if there is one."""
+    if method not in WEB_READERS or not text or (exa_cortado(text) is None and not nao_leitura(text)):
+        return text, method, ""
+    got, tried = docs_espelho(url)
+    return (got, "espelho-md", "") if got else (text, method, tried)
+
+
 _PROSA_MINIMA = 30  # words of running text outside headings and links
 
 
@@ -1049,9 +1127,11 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
                 "vem completo. Outra saída: colar o texto do post.")
     if not text or len(text.strip()) < 50:
         return 3, {"ok": False, "error": "conteúdo vazio ou curto demais." + hint, "method": method}
+    text, method, tentou = _tentar_espelho(url, text, method)
+    hint += tentou
     if exa_cortado(text) is not None:  # never save a cut text as if it were whole
         return 3, {"ok": False, "error": f"cortada: o leitor parou no caractere {exa_cortado(text)} e o resto não "
-                   "veio; nada foi guardado.", "method": method}
+                   "veio; nada foi guardado." + hint, "method": method}
     if method not in ("scrapecreators", "git-clone") and looks_like_login_wall(text):
         return 3, {"ok": False, "error": "parece uma página de login, não o conteúdo." + hint, "method": method}
     motivo = nao_leitura(text) if method in WEB_READERS else None
