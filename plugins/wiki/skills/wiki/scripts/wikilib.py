@@ -538,15 +538,53 @@ SHALLOW_MIN_LINES = 150   # a source this long...
 SHALLOW_MAX_CITES = 1     # ...with this many citations or fewer was read only on the surface
 
 
+def body_lines(text: str) -> set:
+    """Line numbers (as raw_hash.py numbered counts them) of the non-blank lines after the frontmatter."""
+    lines = text.split("\n")
+    start = 0
+    if lines and lines[0].strip() == "---":
+        end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+        start = end + 1 if end is not None else 0
+    return {i + 1 for i in range(start, len(lines)) if lines[i].strip()}
+
+
+def light_blocks(data: dict, sources: dict) -> tuple[dict, list]:
+    """`fontes_por_cima:` lists blocks of a source with nothing reusable, one by one, with the lines
+    (raw/x.md:120-180). Returns ({path: set(lines)} of the valid blocks, [(entry, why)] refused):
+    an entry without lines, outside the file, or whose blocks cover the whole source is refused."""
+    ok: dict = {}
+    bad: list = []
+    for x in as_list(data.get("fontes_por_cima")):
+        e = str(x).strip()
+        pc = parse_citation_entry(e)
+        if not pc or pc[1] is None:
+            bad.append((e, "inteira"))
+            continue
+        path, a, b = pc
+        n = sources.get(path, {}).get("lines")
+        if n is not None and (a < 1 or b < a or b > n):
+            bad.append((e, "fora"))
+            continue
+        ok.setdefault(path, set()).update(range(a, b + 1))
+    for path in list(ok):
+        body = sources.get(path, {}).get("body")
+        if body and body <= ok[path]:
+            bad.append((path, "inteira"))
+            del ok[path]
+    return ok, bad
+
+
 def citation_coverage(root: Path) -> dict:
     """How the pages use each raw source:
-    {"sources": {raw_rel: {"cites": n, "lines_cited": set, "lines": total}},
-     "pages": {page_rel: {"listed": [...], "cited": set(...), "light_ok": set(...)}}}"""
+    {"sources": {raw_rel: {"cites": n, "lines_cited": set, "lines": total, "light": set}},
+     "pages": {page_rel: {"listed": [...], "cited": set(...), "light_ok": set(...), "light_bad": [...]}}}"""
     root = Path(root)
     sources: dict = {}
     for f in raw_files(root):
         if f.suffix.lower() in (".md", ".txt"):
-            sources[rel(root, f)] = {"cites": 0, "lines_cited": set(), "lines": read(f).count("\n") + 1}
+            t = read(f)
+            sources[rel(root, f)] = {"cites": 0, "lines_cited": set(), "lines": t.count("\n") + 1,
+                                     "body": body_lines(t), "light": set()}
     pages: dict = {}
     for p in wiki_pages(root):
         data, body, _ = parse_frontmatter(read(p))
@@ -563,17 +601,20 @@ def citation_coverage(root: Path) -> dict:
                     sources[path]["cites"] += 1
                     if a is not None:
                         sources[path]["lines_cited"].update(range(a, (b or a) + 1))
+        blocks, bad = light_blocks(data, sources)
+        for path, ls in blocks.items():
+            if path in sources:
+                sources[path]["light"] |= ls
         pages[rel(root, p)] = {"listed": [str(x).strip() for x in as_list(data.get("sources"))],
-                               "cited": cited,
-                               "light_ok": {str(x).strip() for x in as_list(data.get("fontes_por_cima"))}}
+                               "cited": cited, "light_ok": set(blocks), "light_bad": bad}
     return {"sources": sources, "pages": pages}
 
 
 def shallow_sources(cov: dict) -> list[str]:
-    """Long sources with almost no citation, unless a page declared them light on purpose."""
-    ok = set().union(*(p["light_ok"] for p in cov["pages"].values())) if cov["pages"] else set()
+    """Long sources with almost no citation. Blocks a page declared light on purpose (fontes_por_cima,
+    one by one) do not count toward the length; the rest still has to be studied."""
     return sorted(s for s, v in cov["sources"].items()
-                  if v["lines"] >= SHALLOW_MIN_LINES and v["cites"] <= SHALLOW_MAX_CITES and s not in ok)
+                  if v["lines"] - len(v.get("light", set())) >= SHALLOW_MIN_LINES and v["cites"] <= SHALLOW_MAX_CITES)
 
 if __name__ == "__main__":
     # `python3 wikilib.py [CAMINHO]` prints the resolved wiki folder;
