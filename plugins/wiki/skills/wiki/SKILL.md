@@ -70,7 +70,6 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `raw_hash.py check DIR --url URL` | antes de reingerir: diz `new`, `unchanged` ou `changed` |
 | `raw_hash.py numbered ARQ [--from N --to M]` | mostra a fonte com o número de cada linha, para citar `^[raw/...:N-M]` |
 | `wiki_citations.py PAGINA... \| --sample 10` | põe cada afirmação citada ao lado das linhas que ela cita, para conferir |
-| `wiki_ferramentas.py FONTE` | as skills instaladas do dono mais ligadas a uma fonte (só lê o frontmatter) |
 | `wiki_interesses.py` | domínio, o que entrou por último, tags e páginas recentes: a base do "Para você" |
 | `wiki_index.py` | reconstrói o `index.md` a partir do `summary:` das páginas (`--check` só confere) |
 | `wiki_lint.py [--json]` | todas as checagens de forma do lint; não altera nada |
@@ -252,11 +251,7 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
        o que esta fonte acrescenta, confirma ou contradiz em cada uma. Se não há nada, diga que o assunto é
        novo no wiki.
      - **Decidir:** o veredito (testar, adotar, copiar uma ideia ou ignorar) e o porquê, ligado ao domínio e
-       aos interesses recentes; diga o que já está no wiki que cobre ou conflita com a fonte. Diga também que
-       skills instaladas do dono já cobrem, completam ou conflitam com a fonte: rode
-       `python3 "$S/wiki_ferramentas.py" raw/.../fonte.md`, que lista as 10 skills mais próximas. Leia o
-       `SKILL.md` das que parecem ligadas antes de afirmar, e cite só as que de fato têm relação. Escreva "você
-       tem a skill /x, que ..." (instalada não quer dizer usada). Se nenhuma cobre, diga isso.
+       aos interesses recentes; diga o que já está no wiki que cobre ou conflita com a fonte.
      - **Aplicar:** de 1 a 4 aplicações concretas no trabalho que o domínio e o wiki mostram, específicas o
        bastante para agir.
      - **Ensinar:** ângulos de aula ou post, com a ideia, o exemplo ou o número da fonte que sustenta. Se a

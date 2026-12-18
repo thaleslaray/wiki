@@ -1177,34 +1177,6 @@ class TestStudyPage(unittest.TestCase):
         finally:
             w.tmp.cleanup()
 
-    def test_145_ferramentas_ranks_installed_skills_by_the_source(self):
-        with tempfile.TemporaryDirectory() as home:
-            h = Path(home) / ".claude"
-            for nome, desc in [("phone-harness", "Controla o iPhone pelo espelhamento do Mac, toca e digita no celular."),
-                               ("carrossel", "Cria carrossel de Instagram com copy e design.")]:
-                (h / "skills" / nome).mkdir(parents=True)
-                (h / "skills" / nome / "SKILL.md").write_text(f"---\nname: {nome}\ndescription: {desc}\n---\ncorpo\n")
-            plug = Path(home) / "plug"
-            (plug / "skills" / "voz").mkdir(parents=True)
-            (plug / "skills" / "voz" / "SKILL.md").write_text("---\nname: voz\ndescription: Transcreve audio com Whisper.\n---\n")
-            (h / "plugins").mkdir()
-            (h / "plugins" / "installed_plugins.json").write_text(json.dumps(
-                {"version": 2, "plugins": {"audio@m": [{"installPath": str(plug)}]}}))
-            fonte = Path(home) / "fonte.md"
-            fonte.write_text("Um post sobre controlar o iPhone e o celular a partir do Mac, com espelhamento.\n")
-            env = dict(os.environ, HOME=home)
-            r = subprocess.run([sys.executable, "-I", str(S / "wiki_ferramentas.py"), str(fonte), "--n", "5"],
-                               capture_output=True, text=True, env=env)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("3 instaladas", r.stdout)
-            linhas = [l for l in r.stdout.splitlines() if l.startswith("- /")]
-            self.assertTrue(linhas[0].startswith("- /phone-harness"))
-            self.assertNotIn("carrossel", r.stdout)  # sem nenhuma palavra em comum, não aparece
-            vazio = subprocess.run([sys.executable, "-I", str(S / "wiki_ferramentas.py"), str(fonte)],
-                                   capture_output=True, text=True, env=dict(os.environ, HOME=str(Path(home) / "nada")))
-            self.assertEqual(vazio.returncode, 0, vazio.stderr)
-            self.assertIn("0 instaladas", vazio.stdout)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

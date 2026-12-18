@@ -300,7 +300,10 @@ O Hermes também não cria `AGENTS.md` para o wiki:
   foi pesquisado), com gabarito validado pelo dono.
 - **"Para você":** a primeira versão lia o cérebro do dono e deu 75%. O dono pediu que o wiki não consulte o
   cérebro. A versão que tira tudo do próprio wiki, testada num wiki com histórico, deu 83%.
-- **Skills instaladas:** sem elas, a página chegou a mandar instalar as Remotion Skills, que o dono já tinha. Com
-  `wiki_ferramentas.py`, o acerto em "você já tem" passou de 30% para 58%. A busca é por palavras e ainda erra
-  quando a skill certa usa outras palavras (por exemplo, `/producao` para o "trace" de uma fábrica de conteúdo).
+- **Skills instaladas:** foram testadas e ficaram de fora. Com `wiki_ferramentas.py`, o acerto em "você já tem" passou
+  de 30% para 58%, e nenhuma skill foi inventada. Mas a utilidade geral mal mudou (85% contra 83%, dentro da
+  variação). A busca é por palavras da descrição, e errava justo as skills mais importantes, como a `/producao` para
+  o "trace" de uma fábrica de conteúdo, que está no corpo da skill e não na descrição. O dono decidiu tirar: esquecer
+  as skills que tem é um problema maior que o wiki, para resolver à parte (um catálogo de skills). O script ficou
+  guardado no benchmark.
 
