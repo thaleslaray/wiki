@@ -3385,5 +3385,31 @@ class TestDestinos(unittest.TestCase):
         self.assertEqual(f["ignorados"], {"t.co que não abriu": 1})
 
 
+class TestLegivel(unittest.TestCase):
+    """Páginas legíveis no Obsidian: linhas juntadas e citação em nota de rodapé, sem mudar o que dizem."""
+
+    def test_l01_junta_quebras_e_troca_citacao_por_nota(self):
+        import wiki_legivel as L
+        texto = ("---\ntitle: A\n---\n# A\n\nUma frase longa que foi quebrada\nno meio. ^[raw/a.md:1-3]\n\n"
+                 "- item com\n  continuação ^[raw/a.md:4]\n- outro item\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n"
+                 "```\ncódigo\nque fica\n```\n")
+        novo, j, n = L.tornar_legivel(texto)
+        self.assertIn("Uma frase longa que foi quebrada no meio.[^1]", novo)
+        self.assertIn("- item com continuação[^2]", novo)
+        self.assertIn("| a | b |\n|---|---|\n| 1 | 2 |", novo)
+        self.assertIn("```\ncódigo\nque fica\n```", novo)
+        self.assertTrue(novo.rstrip().endswith("[^1]: raw/a.md:1-3\n[^2]: raw/a.md:4"))
+        self.assertEqual((j, n), (2, 2))
+        antes = [(c["marker"], c["claim"].split()[-1]) for c in W.extract_citations(W.split_frontmatter(texto)[1])]
+        depois = [(c["marker"], c["claim"].split()[-1]) for c in W.extract_citations(W.split_frontmatter(novo)[1])]
+        self.assertEqual(antes, depois)
+
+    def test_l02_numera_depois_das_notas_que_ja_existem(self):
+        import wiki_legivel as L
+        novo, _, _ = L.tornar_legivel("Frase velha.[^4]\n\nFrase nova. ^[raw/b.md:2]\n\n[^4]: raw/b.md:1\n")
+        self.assertIn("Frase nova.[^5]", novo)
+        self.assertIn("[^5]: raw/b.md:2", novo)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

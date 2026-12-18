@@ -81,6 +81,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_decidir.py --lote "1 guardar; 2 testar o_que='...' como_saber='...'"` | grava as decisões do dono no cabeçalho das fontes e no `log.md`; recusa o lote inteiro se uma parte estiver errada |
 | `wiki_lote.py fila \| proxima \| marcar \| inventario \| fechar` | a fila do lote em `raw/_fila.md`: até 10 fontes profundas por rodada, as leves direto; diz a rodada a fazer e marca cada fonte como feita, juntada ou adiada; confere o inventário de blocos; `fechar` faz a conta de fechamento da rodada |
 | `wiki_lote.py mapa \| estado FONTE` | grava em `.wiki/estado.json` o que cada fonte criou e o que cada página ganhou; na reingestão, diz se a fonte mudou e o que refazer |
+| `wiki_legivel.py [PAGINA...] [--aplicar]` | deixa a página legível no Obsidian sem mudar o que ela diz: junta as linhas quebradas no meio do parágrafo e troca a citação `^[raw/...]` no meio do texto por nota de rodapé |
 | `wiki_index.py` | reconstrói o `index.md` a partir do `summary:` das páginas (`--check` só confere) |
 | `wiki_lint.py [--json]` | todas as checagens de forma do lint; não altera nada |
 | `wiki_graph.py edges\|paths A B\|neighbors A\|aliases` | modo grafo: tabela de arestas e caminhos de até 2 saltos |
@@ -367,6 +368,7 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      `python3 "$S/wiki_tags.py" add "Grupo" tag`, de preferência num grupo que já existe. **Nunca edite a
      lista à mão.** Se o script recusar porque a tag é parecida com uma da lista, use a da lista. Assunto
      de passagem não ganha tag.
+   - **Um parágrafo por linha:** não quebre a frase no meio para caber numa largura; o Obsidian mostra cada quebra.
    - **summary:** toda página tem uma linha de `summary:` no frontmatter (vira a linha do índice).
    - **regra:** toda página que você cria ou reescreve grava `regra: 1.4` no frontmatter, a versão desta regra
      de escrita. A verificação conta as páginas de regra antiga, para refazer só essas.
