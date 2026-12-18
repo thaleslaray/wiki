@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""Ingestão em lote: a fila, a marcação de cada fonte e a conta de fechamento.
+
+uso:
+  wiki_lote.py fila --de RESULTADO.json | FONTE...   monta (ou estende) a fila em raw/_fila.md
+  wiki_lote.py proxima [--json]                       a rodada a fazer agora (o ponto de retomada)
+  wiki_lote.py marcar FONTE --feita PAG | --juntada PAG | --adiada "motivo"
+
+A fila é escrita só por este script. Cada rodada tem no máximo 10 fontes profundas; as fontes
+leves (post ou texto curto, menos de 40 linhas) seguem direto, na primeira rodada aberta, sem contar
+nas 10. RESULTADO.json é o que o fetch_source.py imprime num lote (ou - para ler da entrada).
+Fonte que já tem página de estudo (está em `sources:` de uma página de sources/) não entra.
+Todos aceitam --wiki CAMINHO e --today AAAA-MM-DD.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import wikilib as W  # noqa: E402
+
+FILA = "raw/_fila.md"
+POR_RODADA = 10
+LEVE_MAX = 40                       # linhas: abaixo disso, post ou texto colado é fonte leve
+TIPOS_LEVES = ("post", "texto-colado")
+ESTADOS = ("feita", "juntada", "adiada")
+ITEM_RE = re.compile(r"^- \[([ x])\] (\S+) \((leve|profunda), (\d+) linhas\)(?: (feita|juntada|adiada): (.+))?\s*$")
+RODADA_RE = re.compile(r"^## Rodada (\d+)\s*$")
+
+
+# ---------------------------------------------------------------- the queue file
+def ler_fila(root: Path) -> list[dict]:
+    p = root / FILA
+    if not p.exists():
+        return []
+    itens, rodada = [], 0
+    for line in W.read(p).splitlines():
+        m = RODADA_RE.match(line)
+        if m:
+            rodada = int(m.group(1))
+            continue
+        m = ITEM_RE.match(line)
+        if m and rodada:
+            itens.append({"rodada": rodada, "fonte": m.group(2), "peso": m.group(3), "linhas": int(m.group(4)),
+                          "estado": m.group(5) or "pendente", "nota": (m.group(6) or "").strip()})
+    return itens
+
+
+def gravar_fila(root: Path, itens: list[dict], hoje: str) -> None:
+    out = ["# Fila do lote", "",
+           f"Escrita pelo `wiki_lote.py`; não edite à mão. Até {POR_RODADA} fontes profundas por rodada; "
+           "as leves seguem direto. Atualizada em " + hoje + ".", ""]
+    for n in sorted({i["rodada"] for i in itens}):
+        out += [f"## Rodada {n}", ""]
+        for i in (x for x in itens if x["rodada"] == n):
+            marca = "x" if i["estado"] != "pendente" else " "
+            fim = f" {i['estado']}: {i['nota']}" if i["estado"] != "pendente" else ""
+            out.append(f"- [{marca}] {i['fonte']} ({i['peso']}, {i['linhas']} linhas){fim}")
+        out.append("")
+    (root / FILA).write_text("\n".join(out), encoding="utf-8")
+
+
+def rodadas(itens: list[dict]) -> list[int]:
+    return sorted({i["rodada"] for i in itens})
+
+
+def rodada_aberta(itens: list[dict]) -> int | None:
+    abertas = [i["rodada"] for i in itens if i["estado"] == "pendente"]
+    return min(abertas) if abertas else None
+
+
+# ---------------------------------------------------------------- sources
+def relativo(root: Path, p: str) -> str | None:
+    path = Path(p)
+    if path.is_absolute():
+        try:
+            return path.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            return None
+    return path.as_posix()
+
+
+def com_pagina(root: Path) -> set[str]:
+    """Sources that already have a study page."""
+    out: set[str] = set()
+    for p in sorted((root / "sources").glob("*.md")):
+        fm, _, _ = W.parse_frontmatter(W.read(p))
+        out.update(str(x).strip() for x in W.as_list((fm or {}).get("sources")))
+    return out
+
+
+def peso(root: Path, rel: str) -> tuple[str, int]:
+    text = W.read(root / rel)
+    fm, body, _ = W.parse_frontmatter(text)
+    fm = fm or {}
+    linhas = fm.get("tamanho") if isinstance(fm.get("tamanho"), int) else len(body.splitlines())
+    leve = str(fm.get("tipo") or "") in TIPOS_LEVES and linhas < LEVE_MAX
+    return ("leve" if leve else "profunda"), linhas
+
+
+def fontes_do_resultado(root: Path, arq: str) -> list[str]:
+    txt = sys.stdin.read() if arq == "-" else Path(arq).read_text(encoding="utf-8")
+    d = json.loads(txt)
+    res = d.get("resultados", [d]) if isinstance(d, dict) else d
+    return [r["path"] for r in res if r.get("ok") and r.get("path")]
+
+
+# ---------------------------------------------------------------- commands
+def cmd_fila(root: Path, a) -> int:
+    pedidas = list(a.fontes)
+    if a.de:
+        pedidas += fontes_do_resultado(root, a.de)
+    itens = ler_fila(root)
+    ja = {i["fonte"] for i in itens} | com_pagina(root)
+    novas, fora = [], []
+    for p in pedidas:
+        rel = relativo(root, p)
+        if not rel or not rel.startswith("raw/") or not (root / rel).is_file():
+            fora.append(f"{p}: não é uma fonte em raw/")
+            continue
+        if Path(rel).suffix.lower() not in (".md", ".txt") or rel == FILA:
+            continue  # images and PDFs travel with their text
+        if rel in ja:
+            continue
+        ja.add(rel)
+        novas.append((rel, *peso(root, rel)))
+    # new deep sources start after the last round; light ones join the first open round
+    base = max(rodadas(itens), default=0)
+    aberta = rodada_aberta(itens) or base + 1
+    profundas = [n for n in novas if n[1] == "profunda"]
+    for k, (rel, pe, ln) in enumerate(profundas):
+        itens.append({"rodada": base + 1 + k // POR_RODADA, "fonte": rel, "peso": pe, "linhas": ln,
+                      "estado": "pendente", "nota": ""})
+    for rel, pe, ln in (n for n in novas if n[1] == "leve"):
+        itens.append({"rodada": aberta, "fonte": rel, "peso": pe, "linhas": ln, "estado": "pendente", "nota": ""})
+    itens.sort(key=lambda i: i["rodada"])
+    gravar_fila(root, itens, a.today)
+    leves = sum(1 for n in novas if n[1] == "leve")
+    print(f"fila: {len(novas)} fonte(s) nova(s) ({len(profundas)} profunda(s), {leves} leve(s)); "
+          f"{len(rodadas(itens))} rodada(s) em {FILA}")
+    for f in fora:
+        print(f"fora da fila: {f}")
+    return 0 if not fora else 1
+
+
+def cmd_proxima(root: Path, a) -> int:
+    itens = ler_fila(root)
+    n = rodada_aberta(itens)
+    fontes = [i for i in itens if i["rodada"] == n and i["estado"] == "pendente"] if n else []
+    d = {"rodada": n, "rodadas": len(rodadas(itens)), "fontes": fontes,
+         "restam": sum(1 for i in itens if i["estado"] == "pendente")}
+    if a.json:
+        print(json.dumps(d, ensure_ascii=False, indent=1))
+    elif n is None:
+        print("fila vazia: nada a fazer" if not itens else "fila concluída: todas as fontes têm destino")
+    else:
+        print(f"rodada {n} de {d['rodadas']}: {len(fontes)} fonte(s) a fazer; restam {d['restam']} na fila")
+        for i in fontes:
+            print(f"- {i['fonte']} ({i['peso']}, {i['linhas']} linhas)")
+    return 0
+
+
+def cmd_marcar(root: Path, a) -> int:
+    itens = ler_fila(root)
+    rel = relativo(root, a.fonte)
+    alvo = [i for i in itens if i["fonte"] == rel]
+    if not alvo:
+        print(f"{a.fonte} não está na fila ({FILA})", file=sys.stderr)
+        return 1
+    estado, nota = next((e, getattr(a, e)) for e in ESTADOS if getattr(a, e) is not None)
+    nota = (nota or "").strip()
+    if not nota:
+        print("diga o destino (--feita/--juntada PAGINA) ou o motivo (--adiada \"...\")", file=sys.stderr)
+        return 1
+    if estado != "adiada":
+        nota = relativo(root, nota) or nota
+        if not (root / nota).is_file() or not nota.endswith(".md"):
+            print(f"a página {nota} não existe", file=sys.stderr)
+            return 1
+    alvo[0].update(estado=estado, nota=nota)
+    gravar_fila(root, itens, a.today)
+    print(f"{rel}: {estado} ({nota}); restam {sum(1 for i in itens if i['estado'] == 'pendente')} na fila")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--wiki")
+    ap.add_argument("--today", default=dt.date.today().isoformat())
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    f = sub.add_parser("fila")
+    f.add_argument("fontes", nargs="*")
+    f.add_argument("--de")
+    p = sub.add_parser("proxima")
+    p.add_argument("--json", action="store_true")
+    m = sub.add_parser("marcar")
+    m.add_argument("fonte")
+    g = m.add_mutually_exclusive_group(required=True)
+    for e in ESTADOS:
+        g.add_argument(f"--{e}")
+    for s in (f, p, m):
+        s.add_argument("--wiki", default=argparse.SUPPRESS)
+        s.add_argument("--today", default=argparse.SUPPRESS)
+    a = ap.parse_args()
+    root = W.wiki_root(a.wiki)
+    if not W.is_wiki(root):
+        print(f"não há wiki em {root}", file=sys.stderr)
+        return 1
+    return {"fila": cmd_fila, "proxima": cmd_proxima, "marcar": cmd_marcar}[a.cmd](root, a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

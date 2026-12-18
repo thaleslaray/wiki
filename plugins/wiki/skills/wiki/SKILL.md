@@ -75,6 +75,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_interesses.py` | domínio, o que entrou por último, tags e páginas recentes: a base do "Para você" |
 | `wiki_revisao.py [--semana]` | monta a revisão da manhã (testes em aberto, até 10 fontes novas, as que voltam, temas que cresceram) e grava os números em `.wiki/`; com `--semana`, o placar dos últimos 7 dias |
 | `wiki_decidir.py --lote "1 guardar; 2 testar o_que='...' como_saber='...'"` | grava as decisões do dono no cabeçalho das fontes e no `log.md`; recusa o lote inteiro se uma parte estiver errada |
+| `wiki_lote.py fila \| proxima \| marcar` | a fila do lote em `raw/_fila.md`: até 10 fontes profundas por rodada, as leves direto; diz a rodada a fazer e marca cada fonte como feita, juntada ou adiada |
 | `wiki_index.py` | reconstrói o `index.md` a partir do `summary:` das páginas (`--check` só confere) |
 | `wiki_lint.py [--json]` | todas as checagens de forma do lint; não altera nada |
 | `wiki_graph.py edges\|paths A B\|neighbors A\|aliases` | modo grafo: tabela de arestas e caminhos de até 2 saltos |
@@ -506,6 +507,13 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    Link que já estava no wiki (mesmo `source_url` em `raw/`) não é baixado de novo: volta com
    `"ja_existia": true` e o caminho do arquivo. Se essa fonte ainda não tem página (a verificação lista como
    "fonte sem uso"), processe-a como as outras.
+1b. **Monte a fila.** Grave o JSON do passo 1 num arquivo temporário e rode
+   `python3 "$S/wiki_lote.py" fila --de /caminho/do/resultado.json`. A fila fica em `raw/_fila.md`, escrita
+   só pelo script: até 10 fontes profundas por rodada; post ou texto curto (menos de 40 linhas) é leve e
+   segue direto, sem contar nas 10. Trabalhe uma rodada por vez: `wiki_lote.py proxima` diz qual e quais
+   fontes. Ao terminar cada fonte, `wiki_lote.py marcar FONTE --feita sources/x.md` (ou `--juntada PAGINA`,
+   quando entrou na página de outra, ou `--adiada "motivo"`). Numa sessão nova, ou depois de parar no meio,
+   comece pelo `proxima`: a fila é o ponto de retomada.
 2. **Créditos do ScrapeCreators:** cada post de rede social custa de 1 a 2. Siga sem perguntar até 100
    créditos estimados no lote (até 50 posts). Acima disso, diga a estimativa em uma linha e pergunte uma
    vez. Se a pessoa já disse que o custo não importa, não pergunte.
@@ -546,7 +554,7 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
 7. Crie e atualize as páginas numa passada, você mesmo (evita atualizar a mesma página várias vezes).
    **Toda citação leva as linhas**: `[^n]` com `[^n]: raw/articles/fonte.md:12-18` no fim da página. A verificação lista as que ficaram
    sem linha.
-8. `wiki_index.py` uma vez no fim, uma entrada de log para o lote inteiro e um `wiki_commit.py` só.
+8. `wiki_index.py` uma vez no fim de cada rodada, uma entrada de log e um `wiki_commit.py` por rodada.
 9. Rode `wiki_cobertura.py` com as fontes do lote e trate as "POR CIMA" como no passo ⑥ da Ingestão.
 10. No resumo final: quantos links entraram, quais falharam e por quê (post apagado, página com login,
    link quebrado), as páginas criadas e alteradas e as tags novas.

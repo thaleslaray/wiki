@@ -2308,5 +2308,75 @@ class TestDocsEspelho(unittest.TestCase):
         self.assertEqual(self.got, [self.URL])
 
 
+# ---------------------------------------------------------------- frente C: ingestão em lote
+def fonte_raw(w, nome, linhas=80, tipo="pagina", url=None):
+    """A raw source with `linhas` lines of body, stamped like fetch_source.py does."""
+    rel = f"raw/articles/{nome}.md"
+    w.write(rel, "".join(f"linha {i} da fonte {nome} com algum texto\n" for i in range(1, linhas + 1)))
+    run("raw_hash.py", "stamp", str(w.root / rel), "--url", url or f"https://x.test/{nome}", "--tipo", tipo, check=True)
+    return rel
+
+
+def lote(w, *args, check=True):
+    return run("wiki_lote.py", *args, "--wiki", str(w.root), "--today", TODAY, check=check)
+
+
+class TestFilaDoLote(unittest.TestCase):
+    """C1: the batch becomes a queue in raw/_fila.md, at most 10 deep sources per round."""
+
+    def setUp(self):
+        self.w = Wiki()
+
+    def resultado(self, rels):
+        p = self.w.root.parent / f"{self.w.root.name}-resultado.json"
+        p.write_text(json.dumps({"total": len(rels), "ok": len(rels), "falhas": 0,
+                                 "resultados": [{"ok": True, "path": str(self.w.root / r)} for r in rels]}))
+        self.addCleanup(p.unlink)
+        return str(p)
+
+    def test_c01_25_fontes_viram_3_rodadas(self):
+        rels = [fonte_raw(self.w, f"f{i:02d}") for i in range(25)]
+        r = lote(self.w, "fila", "--de", self.resultado(rels))
+        fila = W.read(self.w.root / "raw/_fila.md")
+        self.assertEqual(fila.count("## Rodada "), 3, fila)
+        d = json.loads(lote(self.w, "proxima", "--json").stdout)
+        self.assertEqual((d["rodada"], len(d["fontes"]), d["rodadas"]), (1, 10, 3))
+        self.assertIn("3 rodada", r.stdout)
+
+    def test_c02_fonte_leve_segue_direto_sem_contar_nas_10(self):
+        rels = [fonte_raw(self.w, f"f{i:02d}") for i in range(10)] + [fonte_raw(self.w, "post", 8, "post")]
+        lote(self.w, "fila", *rels)
+        d = json.loads(lote(self.w, "proxima", "--json").stdout)
+        self.assertEqual((d["rodadas"], len(d["fontes"])), (1, 11))
+        self.assertEqual([i["peso"] for i in d["fontes"] if i["fonte"].endswith("post.md")], ["leve"])
+
+    def test_c03_retoma_de_onde_parou(self):
+        rels = [fonte_raw(self.w, f"f{i:02d}") for i in range(25)]
+        lote(self.w, "fila", "--de", self.resultado(rels))
+        self.w.page("sources/f00.md", "F00", "summary", ["rag"], "Liga [[alpha]] e [[beta]].", sources="[" + rels[0] + "]")
+        for r in rels[:10]:
+            lote(self.w, "marcar", r, "--feita", "sources/f00.md")
+        lote(self.w, "marcar", rels[10], "--adiada", "fonte com login")
+        d = json.loads(lote(self.w, "proxima", "--json").stdout)
+        self.assertEqual((d["rodada"], len(d["fontes"]), d["restam"]), (2, 9, 14))
+        self.assertEqual(d["fontes"][0]["fonte"], rels[11])
+        # a new batch does not repeat what is already in the queue
+        lote(self.w, "fila", rels[3], fonte_raw(self.w, "nova"))
+        self.assertEqual(json.loads(lote(self.w, "proxima", "--json").stdout)["rodadas"], 4)
+
+    def test_c04_marcar_recusa_o_que_nao_fecha(self):
+        rel = fonte_raw(self.w, "a")
+        lote(self.w, "fila", rel)
+        self.assertNotEqual(lote(self.w, "marcar", rel, "--feita", "sources/nao-existe.md", check=False).returncode, 0)
+        self.assertNotEqual(lote(self.w, "marcar", rel, "--adiada", " ", check=False).returncode, 0)
+        self.assertNotEqual(lote(self.w, "marcar", "raw/articles/fora.md", "--adiada", "x", check=False).returncode, 0)
+        self.assertEqual(json.loads(lote(self.w, "proxima", "--json").stdout)["restam"], 1)
+
+    def test_c05_fila_nao_e_fonte(self):
+        lote(self.w, "fila", fonte_raw(self.w, "a"))
+        self.assertNotIn("raw/_fila.md", W.citation_coverage(self.w.root)["sources"])
+        self.assertFalse([c for c in self.w.checks() if "_fila" in (c[2] or "") + c[3]])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

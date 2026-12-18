@@ -478,7 +478,8 @@ def raw_files(root: Path) -> list[Path]:
     base = root / "raw"
     if not base.is_dir():
         return []
-    return sorted(p for p in base.rglob("*") if p.is_file() and not p.name.startswith("."))
+    # names starting with "_" are control files kept by the scripts (raw/_fila.md), not sources
+    return sorted(p for p in base.rglob("*") if p.is_file() and not p.name.startswith((".", "_")))
 
 
 def read(p: Path) -> str:
