@@ -78,6 +78,8 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_interesses.py` | domínio, o que entrou por último, tags e páginas recentes: a base do "Para você" |
 | `wiki_revisao.py [--semana]` | monta a revisão da manhã (testes em aberto, até 10 fontes novas, as que voltam, temas que cresceram) e grava os números em `.wiki/`; com `--semana`, o placar dos últimos 7 dias |
 | `wiki_decidir.py --lote "1 guardar; 2 testar o_que='...' como_saber='...'"` | grava as decisões do dono no cabeçalho das fontes e no `log.md`; recusa o lote inteiro se uma parte estiver errada |
+| `wiki_lote.py fila \| proxima \| marcar \| inventario \| fechar` | a fila do lote em `raw/_fila.md`: até 10 fontes profundas por rodada, as leves direto; diz a rodada a fazer e marca cada fonte como feita, juntada ou adiada; confere o inventário de blocos; `fechar` faz a conta de fechamento da rodada |
+| `wiki_lote.py mapa \| estado FONTE` | grava em `.wiki/estado.json` o que cada fonte criou e o que cada página ganhou; na reingestão, diz se a fonte mudou e o que refazer |
 | `wiki_index.py` | reconstrói o `index.md` a partir do `summary:` das páginas (`--check` só confere) |
 | `wiki_lint.py [--json]` | todas as checagens de forma do lint; não altera nada |
 | `wiki_graph.py edges\|paths A B\|neighbors A\|aliases` | modo grafo: tabela de arestas e caminhos de até 2 saltos |
@@ -199,7 +201,9 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      `new`: siga. `unchanged`: baixe de novo para `/tmp` e compare; se for igual, não processe nada e
      registre no log. `changed`: capture a versão nova num arquivo novo (raw é imutável) e siga a
      **Reingestão de uma fonte que mudou**, logo abaixo.
-   - **Reingestão de uma fonte que mudou:** não reprocesse a fonte inteira. Rode
+   - **Reingestão de uma fonte que mudou:** não reprocesse a fonte inteira. Rode antes
+     `wiki_lote.py estado ARQUIVO_NOVO`: ele lê `.wiki/estado.json` e lista as páginas que vieram da versão
+     anterior; é nelas que os blocos mexem. Depois rode
      `python3 "$S/raw_diff.py" "$W/raw" --url URL`: ele mostra, em blocos, o que entrou, saiu, mudou e mudou
      de lugar entre a captura anterior e a nova, com as linhas de cada uma. Leia cada bloco e diga em qual
      classe ele cai:
@@ -378,6 +382,9 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
 ⑤ **Atualize a navegação:**
    - `wiki_index.py` (reconstrói o índice com as páginas novas e a contagem).
    - Acrescente ao `log.md`: `## [AAAA-MM-DD] ingest | Título da fonte`, listando cada arquivo criado ou alterado.
+   - **Mapa da fonte:** `wiki_lote.py mapa FONTE --cria sources/x.md --ganha "concepts/y.md=o que ganhou"
+     --contradiz "concepts/z.md=o quê"`. Ele grava em `.wiki/estado.json` a fonte, o hash e as páginas que
+     vieram dela, e imprime as linhas do mapa: cole na entrada do `log.md`.
    - Se você sabe (ou acha) algo que contradiz ou completa a fonte, mas não tem fonte para isso agora, não
      grave como fato: registre na seção `## A conferir` da página, com "do conhecimento do modelo, sem fonte".
 
@@ -536,6 +543,13 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    Link que já estava no wiki (mesmo `source_url` em `raw/`) não é baixado de novo: volta com
    `"ja_existia": true` e o caminho do arquivo. Se essa fonte ainda não tem página (a verificação lista como
    "fonte sem uso"), processe-a como as outras.
+1b. **Monte a fila.** Grave o JSON do passo 1 num arquivo temporário e rode
+   `python3 "$S/wiki_lote.py" fila --de /caminho/do/resultado.json`. A fila fica em `raw/_fila.md`, escrita
+   só pelo script: até 10 fontes profundas por rodada; post ou texto curto (menos de 40 linhas) é leve e
+   segue direto, sem contar nas 10. Trabalhe uma rodada por vez: `wiki_lote.py proxima` diz qual e quais
+   fontes. Ao terminar cada fonte, `wiki_lote.py marcar FONTE --feita sources/x.md` (ou `--juntada PAGINA`,
+   quando entrou na página de outra, ou `--adiada "motivo"`). Numa sessão nova, ou depois de parar no meio,
+   comece pelo `proxima`: a fila é o ponto de retomada.
 2. **Créditos do ScrapeCreators:** cada post de rede social custa de 1 a 2. Siga sem perguntar até 100
    créditos estimados no lote (até 50 posts). Acima disso, diga a estimativa em uma linha e pergunte uma
    vez. Se a pessoa já disse que o custo não importa, não pergunte.
@@ -566,8 +580,15 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    - **Material fechado** (login, drive privado, curso pago): não insista; diga no resumo final o que ficou
      de fora e por quê.
    Faça tudo isso sem perguntar: aprofundar é o padrão.
-5. **Leia.** Para muitas fontes, delegue a leitura a subagentes, um grupo de fontes para cada, e peça a
-   cada um só a lista de entidades e conceitos com as linhas de cada afirmação (`raw_hash.py numbered`).
+5. **Leia.** Para muitas fontes, delegue a leitura a subagentes, um grupo de fontes para cada. Cada um lê a
+   fonte inteira (`raw_hash.py numbered`) e devolve o **inventário de blocos**, não uma lista de entidades:
+   os blocos da fonte em ordem, do começo ao fim, cada um com as linhas e a função. Funções: afirmação,
+   definição, mecanismo, exemplo, evidência, ressalva, comercial, instalação ou sem-uso. Peça neste formato,
+   um arquivo JSON por subagente:
+   `[{"fonte": "raw/articles/x.md", "blocos": [{"linhas": "12-40", "funcao": "mecanismo", "resumo": "..."}]}]`.
+   Confira com `python3 "$S/wiki_lote.py" inventario ARQ.json`: reprova bloco fora de ordem, função fora da
+   lista e linha do corpo sem bloco. Reprovou: devolva ao subagente o que o script disse. A página de estudo
+   (passo ③b) sai do inventário: cada bloco vira um ponto da página ou entra em "O que ficou de fora".
    **Subagente não escreve no wiki:** nem página, nem índice, nem registro. Assim dois agentes nunca
    escrevem a mesma página ao mesmo tempo.
 6. Escreva a página de estudo de cada fonte (passo ③b da Ingestão), uma por vez, lendo a fonte inteira, sem
@@ -576,10 +597,20 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
 7. Crie e atualize as páginas numa passada, você mesmo (evita atualizar a mesma página várias vezes).
    **Toda citação leva as linhas**: `[^n]` com `[^n]: raw/articles/fonte.md:12-18` no fim da página. A verificação lista as que ficaram
    sem linha.
-8. `wiki_index.py` uma vez no fim, uma entrada de log para o lote inteiro e um `wiki_commit.py` só.
+8. `wiki_index.py` uma vez no fim de cada rodada, uma entrada de log e um `wiki_commit.py` por rodada.
 9. Rode `wiki_cobertura.py` com as fontes do lote e trate as "POR CIMA" como no passo ⑥ da Ingestão.
+9b. **Feche a rodada.**
+   - **Revisor separado:** um subagente que não escreveu as páginas, só de leitura, confere cada página de
+     estudo da rodada contra o `raw/`: o assunto, os números, o mecanismo e os rótulos ("o autor afirma",
+     "evidência", "leitura deste wiki"). Ele não muda nada e devolve um JSON:
+     `[{"pagina": "sources/x.md", "veredito": "ok", "problemas": []}]` (`"corrigir"` com os problemas).
+     Corrija o que ele apontou.
+   - **Conta:** `python3 "$S/wiki_lote.py" fechar --revisao ARQ.json`. Fontes da rodada = feitas + juntadas +
+     adiadas com motivo; a página precisa listar a fonte em `sources:` e ter passado pelo revisor. Se a conta
+     não fecha, resolva o que ele listou antes do commit da rodada.
 10. No resumo final: quantos links entraram, quais falharam e por quê (post apagado, página com login,
-   link quebrado), as páginas criadas e alteradas e as tags novas.
+   link quebrado), as páginas criadas e alteradas e as tags novas. Traga também o que o `fechar` imprimiu:
+   a conta, "o que merece o seu olho" (até 5 itens), o que não foi conferido e o que resta na fila.
 
 ### Arquivamento
 

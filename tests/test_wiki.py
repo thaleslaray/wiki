@@ -2650,5 +2650,208 @@ class TestRaso(unittest.TestCase):
             self.assertIn(regra, (Path(t) / "CLAUDE.md").read_text().lower())
 
 
+# ---------------------------------------------------------------- frente C: ingestão em lote
+def fonte_raw(w, nome, linhas=80, tipo="pagina", url=None):
+    """A raw source with `linhas` lines of body, stamped like fetch_source.py does."""
+    rel = f"raw/articles/{nome}.md"
+    w.write(rel, "".join(f"linha {i} da fonte {nome} com algum texto\n" for i in range(1, linhas + 1)))
+    run("raw_hash.py", "stamp", str(w.root / rel), "--url", url or f"https://x.test/{nome}", "--tipo", tipo, check=True)
+    return rel
+
+
+def lote(w, *args, check=True):
+    return run("wiki_lote.py", *args, "--wiki", str(w.root), "--today", TODAY, check=check)
+
+
+class TestFilaDoLote(unittest.TestCase):
+    """C1: the batch becomes a queue in raw/_fila.md, at most 10 deep sources per round."""
+
+    def setUp(self):
+        self.w = Wiki()
+
+    def resultado(self, rels):
+        p = self.w.root.parent / f"{self.w.root.name}-resultado.json"
+        p.write_text(json.dumps({"total": len(rels), "ok": len(rels), "falhas": 0,
+                                 "resultados": [{"ok": True, "path": str(self.w.root / r)} for r in rels]}))
+        self.addCleanup(p.unlink)
+        return str(p)
+
+    def test_c01_25_fontes_viram_3_rodadas(self):
+        rels = [fonte_raw(self.w, f"f{i:02d}") for i in range(25)]
+        r = lote(self.w, "fila", "--de", self.resultado(rels))
+        fila = W.read(self.w.root / "raw/_fila.md")
+        self.assertEqual(fila.count("## Rodada "), 3, fila)
+        d = json.loads(lote(self.w, "proxima", "--json").stdout)
+        self.assertEqual((d["rodada"], len(d["fontes"]), d["rodadas"]), (1, 10, 3))
+        self.assertIn("3 rodada", r.stdout)
+
+    def test_c02_fonte_leve_segue_direto_sem_contar_nas_10(self):
+        rels = [fonte_raw(self.w, f"f{i:02d}") for i in range(10)] + [fonte_raw(self.w, "post", 8, "post")]
+        lote(self.w, "fila", *rels)
+        d = json.loads(lote(self.w, "proxima", "--json").stdout)
+        self.assertEqual((d["rodadas"], len(d["fontes"])), (1, 11))
+        self.assertEqual([i["peso"] for i in d["fontes"] if i["fonte"].endswith("post.md")], ["leve"])
+
+    def test_c03_retoma_de_onde_parou(self):
+        rels = [fonte_raw(self.w, f"f{i:02d}") for i in range(25)]
+        lote(self.w, "fila", "--de", self.resultado(rels))
+        self.w.page("sources/f00.md", "F00", "summary", ["rag"], "Liga [[alpha]] e [[beta]].", sources="[" + rels[0] + "]")
+        for r in rels[:10]:
+            lote(self.w, "marcar", r, "--feita", "sources/f00.md")
+        lote(self.w, "marcar", rels[10], "--adiada", "fonte com login")
+        d = json.loads(lote(self.w, "proxima", "--json").stdout)
+        self.assertEqual((d["rodada"], len(d["fontes"]), d["restam"]), (2, 9, 14))
+        self.assertEqual(d["fontes"][0]["fonte"], rels[11])
+        # a new batch does not repeat what is already in the queue
+        lote(self.w, "fila", rels[3], fonte_raw(self.w, "nova"))
+        self.assertEqual(json.loads(lote(self.w, "proxima", "--json").stdout)["rodadas"], 4)
+
+    def test_c04_marcar_recusa_o_que_nao_fecha(self):
+        rel = fonte_raw(self.w, "a")
+        lote(self.w, "fila", rel)
+        self.assertNotEqual(lote(self.w, "marcar", rel, "--feita", "sources/nao-existe.md", check=False).returncode, 0)
+        self.assertNotEqual(lote(self.w, "marcar", rel, "--adiada", " ", check=False).returncode, 0)
+        self.assertNotEqual(lote(self.w, "marcar", "raw/articles/fora.md", "--adiada", "x", check=False).returncode, 0)
+        self.assertEqual(json.loads(lote(self.w, "proxima", "--json").stdout)["restam"], 1)
+
+    def test_c05_fila_nao_e_fonte(self):
+        lote(self.w, "fila", fonte_raw(self.w, "a"))
+        self.assertNotIn("raw/_fila.md", W.citation_coverage(self.w.root)["sources"])
+        self.assertFalse([c for c in self.w.checks() if "_fila" in (c[2] or "") + c[3]])
+
+
+class TestInventarioDeBlocos(unittest.TestCase):
+    """C2: for a big batch, the subagent returns the source's blocks in order, with the job and the lines of each."""
+
+    def setUp(self):
+        self.w = Wiki()
+        self.rel = fonte_raw(self.w, "longa", 80)
+        total = len(W.read(self.w.root / self.rel).splitlines())
+        self.ini, self.fim = total - 79, total  # the 80 body lines, after the header
+
+    def conferir(self, blocos, fonte=None):
+        p = self.w.root.parent / f"{self.w.root.name}-inventario.json"
+        p.write_text(json.dumps([{"fonte": fonte or self.rel, "blocos": blocos}], ensure_ascii=False))
+        self.addCleanup(p.unlink)
+        return lote(self.w, "inventario", str(p), check=False)
+
+    def test_c06_inventario_completo_passa(self):
+        a, b = self.ini, self.fim
+        r = self.conferir([{"linhas": f"{a}-{a + 29}", "funcao": "afirmação", "resumo": "a tese"},
+                           {"linhas": f"{a + 30}-{a + 59}", "funcao": "mecanismo", "resumo": "como faz"},
+                           {"linhas": f"{a + 60}-{b}", "funcao": "instalacao", "resumo": "passos"}])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("3 blocos", r.stdout)
+
+    def test_c07_inventario_com_buraco_funcao_errada_ou_fora_de_ordem_reprova(self):
+        a, b = self.ini, self.fim
+        r = self.conferir([{"linhas": f"{a + 30}-{a + 59}", "funcao": "mecanismo"},
+                           {"linhas": f"{a}-{a + 20}", "funcao": "entidade"},
+                           {"linhas": f"{a + 60}-{b + 5}", "funcao": "exemplo"}])
+        self.assertEqual(r.returncode, 1)
+        for trecho in ("fora de ordem", "entidade", "sem bloco", "passa do fim"):
+            self.assertIn(trecho, r.stdout)
+
+    def test_c08_inventario_de_fonte_inexistente_reprova(self):
+        r = self.conferir([{"linhas": "1-2", "funcao": "exemplo"}], fonte="raw/articles/nao-existe.md")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("não existe", r.stdout)
+
+
+class TestMapaEEstado(unittest.TestCase):
+    """C4: each ingestion records what the source created and what each page gained, in .wiki/estado.json."""
+
+    def setUp(self):
+        self.w = Wiki()
+        self.rel = fonte_raw(self.w, "artigo", 30, url="https://x.test/artigo")
+        self.w.page("sources/artigo.md", "Artigo", "summary", ["rag"], "Liga [[alpha]] e [[beta]].",
+                    sources="[" + self.rel + "]")
+
+    def mapa(self):
+        return lote(self.w, "mapa", self.rel, "--cria", "sources/artigo.md",
+                    "--ganha", "concepts/alpha.md=o mecanismo de recuperação",
+                    "--contradiz", "concepts/beta.md=diz que o índice é diário, não semanal")
+
+    def test_c09_mapa_grava_estado_e_linhas_do_log(self):
+        r = self.mapa()
+        est = json.loads((self.w.root / ".wiki/estado.json").read_text())
+        e = est["fontes"][self.rel]
+        self.assertEqual(e["sha256"], W.body_sha256(W.read(self.w.root / self.rel)))
+        self.assertEqual(e["source_url"], "https://x.test/artigo")
+        self.assertEqual(e["cria"], ["sources/artigo.md"])
+        self.assertEqual(e["ganha"], {"concepts/alpha.md": "o mecanismo de recuperação"})
+        self.assertIn("concepts/beta.md", e["contradiz"])
+        self.assertIn("- ganha: [[alpha]]: o mecanismo de recuperação", r.stdout)
+        self.assertIn(".wiki/", W.read(self.w.root / ".gitignore"))
+
+    def test_c10_mapa_recusa_pagina_que_nao_existe(self):
+        r = lote(self.w, "mapa", self.rel, "--ganha", "concepts/nao-existe.md=x", check=False)
+        self.assertEqual(r.returncode, 1)
+        self.assertFalse((self.w.root / ".wiki/estado.json").exists())
+
+    def test_c11_reingestao_le_o_estado(self):
+        self.mapa()
+        igual = json.loads(lote(self.w, "estado", self.rel, "--json").stdout)
+        self.assertEqual(igual["situacao"], "igual")
+        nova = "raw/articles/artigo-2.md"
+        self.w.write(nova, "texto novo da mesma página\n")
+        run("raw_hash.py", "stamp", str(self.w.root / nova), "--url", "https://x.test/artigo", check=True)
+        d = json.loads(lote(self.w, "estado", nova, "--json").stdout)
+        self.assertEqual((d["situacao"], d["anterior"]), ("mudou", self.rel))
+        self.assertEqual(d["refazer"], ["sources/artigo.md", "concepts/alpha.md", "concepts/beta.md"])
+        sem = json.loads(lote(self.w, "estado", fonte_raw(self.w, "outra"), "--json").stdout)
+        self.assertEqual(sem["situacao"], "sem estado")
+
+
+class TestFechamento(unittest.TestCase):
+    """C6: at the end of a round, sources = pages made + joined + postponed with a reason, after a read-only review."""
+
+    def setUp(self):
+        self.w = Wiki()
+        self.rels = [fonte_raw(self.w, n) for n in ("a", "b", "c")]
+        lote(self.w, "fila", *self.rels)
+        self.w.page("sources/a.md", "A", "summary", ["rag"], "Liga [[alpha]] e [[beta]].",
+                    sources=f"[{self.rels[0]}, {self.rels[1]}]")
+
+    def revisao(self, itens):
+        p = self.w.root.parent / f"{self.w.root.name}-revisao.json"
+        p.write_text(json.dumps(itens, ensure_ascii=False))
+        self.addCleanup(p.unlink)
+        return str(p)
+
+    def test_c12_conta_fecha(self):
+        lote(self.w, "marcar", self.rels[0], "--feita", "sources/a.md")
+        lote(self.w, "marcar", self.rels[1], "--juntada", "sources/a.md")
+        lote(self.w, "marcar", self.rels[2], "--adiada", "pede login")
+        rev = self.revisao([{"pagina": "sources/a.md", "veredito": "corrigir",
+                             "problemas": ["o número de usuários não está na fonte"]}])
+        r = lote(self.w, "fechar", "--rodada", "1", "--revisao", rev, check=False)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("3 fontes = 1 feita + 1 juntada + 1 adiada", r.stdout)
+        self.assertIn("o número de usuários não está na fonte", r.stdout)
+        self.assertIn("pede login", r.stdout)
+        self.assertIn("restam 0", r.stdout)
+
+    def test_c13_conta_nao_fecha(self):
+        lote(self.w, "marcar", self.rels[0], "--feita", "sources/a.md")
+        self.w.page("sources/outra.md", "Outra", "summary", ["rag"], "Liga [[alpha]] e [[beta]].")
+        lote(self.w, "marcar", self.rels[1], "--juntada", "sources/outra.md")
+        r = lote(self.w, "fechar", "--rodada", "1", check=False)
+        self.assertEqual(r.returncode, 1)
+        for trecho in ("raw/articles/c.md: sem destino", "sources/outra.md não lista raw/articles/b.md",
+                       "sources/a.md: sem revisão"):
+            self.assertIn(trecho, r.stdout)
+
+    def test_c14_olho_do_dono_tem_no_maximo_5(self):
+        rels = [fonte_raw(self.w, f"x{i}") for i in range(7)]
+        lote(self.w, "fila", *rels)
+        for r_ in rels:
+            lote(self.w, "marcar", r_, "--adiada", f"motivo de {Path(r_).stem}")
+        r = lote(self.w, "fechar", "--rodada", "2", "--json", check=False)
+        d = json.loads(r.stdout)
+        self.assertEqual((d["fecha"], len(d["olho"]), d["conta"]["adiadas"]), (True, 5, 7))
+        self.assertEqual(d["restam"], 3)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
