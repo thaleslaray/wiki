@@ -1832,5 +1832,77 @@ class TestTcoXDrive(unittest.TestCase):
         self.assertEqual(self.got, [])
 
 
+class TestTamanhoContraHtml(unittest.TestCase):
+    """Tarefa 03: leitura com bem menos texto que o HTML da página é marcada incompleta (não recusada)."""
+
+    def _html(self, palavras):
+        corpo = "".join(f"<p>{' '.join(['palavra'] * 50)} fim {i}.</p>" for i in range(palavras // 50))
+        return f"<html><head><title>Guia</title></head><body>{corpo}</body></html>".encode()
+
+    def _prosa(self, palavras):
+        return "\n\n".join(" ".join(["texto"] * 50) + "." for _ in range(palavras // 50)) + "\n"
+
+    def _fetch(self, url, body, ctype, reader_text, downloads):
+        names = ("http_get", "via_context_dev", "via_firecrawl", "via_exa_keyless", "via_scrapecreators")
+        saved = {n: getattr(F, n) for n in names}
+
+        def http_get(u):
+            downloads.append(u)
+            return body, ctype, u
+        F.http_get = http_get
+        F.via_scrapecreators = lambda u: None
+        F.via_context_dev = lambda u: None
+        F.via_firecrawl = lambda u: reader_text
+        F.via_exa_keyless = lambda u: None
+        try:
+            with tempfile.TemporaryDirectory() as t:
+                root = Path(t)
+                (root / "raw" / "articles").mkdir(parents=True)
+                return F.fetch_one(url, root)
+        finally:
+            for n, f in saved.items():
+                setattr(F, n, f)
+
+    def test_300_reader_with_small_fraction_marked_incomplete(self):
+        downloads = []
+        code, out = self._fetch("https://blog.example.com/post", self._html(5000), "text/html",
+                                self._prosa(300), downloads)
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out["ok"])  # not refused: saved, but flagged
+        self.assertIs(out["completa"], False)
+        self.assertIn("%", out["motivo_incompleta"])
+        self.assertEqual(downloads, ["https://blog.example.com/post"])  # the HTML is fetched once
+
+    def test_301_reader_with_most_of_the_page_is_complete(self):
+        code, out = self._fetch("https://blog.example.com/post", self._html(5000), "text/html",
+                                self._prosa(4800), [])
+        self.assertEqual(code, 0, out)
+        self.assertIs(out["completa"], True)
+        self.assertNotIn("motivo_incompleta", out)
+
+    def test_302_short_html_is_not_judged(self):
+        # a JS shell or a tiny page: the HTML says nothing about the size of the text
+        code, out = self._fetch("https://blog.example.com/post", self._html(100), "text/html",
+                                self._prosa(300), [])
+        self.assertEqual(code, 0, out)
+        self.assertIs(out["completa"], True)
+
+    def test_303_non_html_sources_not_judged_by_size(self):
+        code, out = self._fetch("https://blog.example.com/notas.txt", self._prosa(100).encode(), "text/plain",
+                                None, [])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("completa", out)
+
+    def test_305_no_reader_falls_back_to_the_html_itself(self):
+        code, out = self._fetch("https://blog.example.com/post", self._html(5000), "text/html", None, [])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["method"], "stdlib-html")
+        self.assertIs(out["completa"], True)
+
+    def test_304_fracao_pure(self):
+        self.assertAlmostEqual(F.fracao_do_html(self._prosa(300), self._html(5000)), 300 / 5000, delta=0.01)
+        self.assertIsNone(F.fracao_do_html(self._prosa(300), self._html(100)))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

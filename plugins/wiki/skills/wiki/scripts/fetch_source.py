@@ -799,6 +799,34 @@ def html_to_text(raw: bytes) -> tuple[str, str]:
     return text.strip() + "\n", p.title.strip()
 
 
+_HTML_MINIMO = 300  # words in the page's own text below which the HTML says nothing about size
+_FRACAO_MINIMA = 0.5  # the reader must bring at least this share of the page's words
+
+
+def _palavras(text: str) -> int:
+    return len(re.findall(r"[^\W\d_]{2,}", text))
+
+
+def fracao_do_html(text: str, html_bytes: bytes) -> float | None:
+    """Share of the page's words (stdlib text of the HTML, menus skipped) that the reader brought.
+
+    None when the HTML has too few words to judge (a JavaScript shell, a tiny page)."""
+    base = _palavras(html_to_text(html_bytes)[0])
+    if base < _HTML_MINIMO:
+        return None
+    return _palavras(text) / base
+
+
+def conferir_tamanho(text: str, html_bytes: bytes) -> dict:
+    """{"completa": bool} plus "motivo_incompleta" when the reader lost most of the page."""
+    f = fracao_do_html(text, html_bytes)
+    if f is None or f >= _FRACAO_MINIMA:
+        return {"completa": True}
+    return {"completa": False,
+            "motivo_incompleta": f"o leitor trouxe {round(f * 100)}% do texto da página (HTML); "
+                                 "o corpo pode ter ficado de fora."}
+
+
 def via_context_dev(url: str) -> str | None:
     if not (os.environ.get("CONTEXT_DEV_API_KEY") and shutil.which("context-dev")):
         return None
@@ -919,6 +947,7 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
             return 0, {"ok": True, "method": "já estava no wiki", "path": str(old), "url": url,
                        "ja_existia": True}
     method, text, title, pdf_bytes = None, None, "", None
+    html_body = None  # the page's HTML when a web reader replaced it: its size is checked against the text
 
     refused = secret_in_url(url) or host_problem(url)
     if refused:
@@ -999,6 +1028,7 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
                            "pede confirmação, ou o arquivo não é público); nada foi guardado.", "url": url}
             else:
                 _, title = html_to_text(body)
+                html_body = body
                 text = via_context_dev(url)
                 method = "context-dev"
                 if not text:
@@ -1027,6 +1057,10 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
     motivo = nao_leitura(text) if method in WEB_READERS else None
     if motivo:
         return 3, {"ok": False, "error": motivo + hint, "method": method}
+    # only an HTML page read by a web reader is judged by size (not PDF, repo, raw, file, ScrapeCreators)
+    tamanho = None
+    if html_body is not None:
+        tamanho = conferir_tamanho(text, html_body) if method != "stdlib-html" else {"completa": True}
 
     text = wrap_long_lines(strip_base64_images(expand_tco_in_text(text.replace("\r\n", "\n"))))
     # sources that are not clean markdown must not be .md (Obsidian would parse their [[...]])
@@ -1039,13 +1073,13 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
         if dup:  # the same source reached by another URL
             return 0, {"ok": True, "method": "já estava no wiki", "path": str(dup), "url": url,
                        "ja_existia": True, "duplicata_de": str(dup)}
-        return _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run)
+        return _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run, tamanho)
 
 
-def _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run) -> tuple[int, dict]:
+def _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run, tamanho=None) -> tuple[int, dict]:
     target = unique(root / "raw" / sub / f"{name}{ext}")
     summary = {"ok": True, "method": method, "path": str(target), "lines": text.count("\n"),
-               "chars": len(text), "url": url}
+               "chars": len(text), "url": url, **(tamanho or {})}
     if dry_run:
         summary["dry_run"] = True
         return 0, summary
