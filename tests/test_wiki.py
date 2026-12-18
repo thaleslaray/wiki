@@ -1682,6 +1682,27 @@ class TestRepoClone(unittest.TestCase):
     def no_web(self, *a, **kw):
         raise AssertionError("página do GitHub não pode ir ao leitor web")
 
+    def test_446_translations_are_left_out_but_portuguese_stays(self):
+        repo = self.repo()
+        for rel in ("README.ja.md", "README_CN.md", "docs/README_DE.md", "README.pt-BR.md",
+                    "docs/pages/zh-cn/guia.md", "docs/zh/intro.md", "README.zh-TW.md"):
+            (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (repo / rel).write_text("# tradução\ntexto traduzido\n")
+        for cmd in (["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "b"]):
+            subprocess.run(["git", "-C", str(repo), *cmd], check=True, capture_output=True)
+        text, _ = F.via_repo(str(repo), "https://github.com/ana/projeto")
+        lidos = text.split("## Ficou de fora")[0]
+        fora = text.split("## Ficou de fora")[1].split("## Estrutura")[0]
+        for rel in ("README.ja.md", "README_CN.md", "docs/README_DE.md", "docs/pages/zh-cn/guia.md",
+                    "docs/zh/intro.md", "README.zh-TW.md"):
+            self.assertNotIn(f"## Arquivo: {rel}", text, rel)
+            self.assertIn(f"{rel}: tradução", fora, rel)
+        self.assertIn("## Arquivo: README.pt-BR.md", text)
+        self.assertIn("## Arquivo: README.md", text)
+        self.assertIn("- docs/guia.md", lidos)
+        for nome in ("docs/changelog/0.1.0.md", "docs/guia.md", "README.md"):
+            self.assertFalse(F._repo_traducao(Path(nome)), nome)
+
     def test_440_changelog_license_and_old_docs_come_last(self):
         text, _ = F.via_repo(str(self.repo()), "https://github.com/ana/projeto")
         guia = text.index("## Arquivo: docs/guia.md")

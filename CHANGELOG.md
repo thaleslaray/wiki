@@ -2,6 +2,9 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.3.1 (18/12/2026)
+- **Repositório sem traduções repetidas:** README e docs traduzidos para outras línguas (README.ja.md, README_CN.md, docs/zh-cn/...) ficam de fora do texto, listados em "Ficou de fora"; o original e o português entram. Na recaptura das fontes do wiki real, um repositório trazia 12 traduções do mesmo README.
+
 ## 1.3.0 (18/12/2026)
 - **Texto cortado não entra mais pela metade:** quando o leitor gratuito do Exa corta um texto longo, o script busca o resto; se não conseguir, recusa a fonte como "cortada", venha de qual leitor vier.
 - **Página que não é o conteúdo é recusada:** página de erro, de login, de bloqueio ou só de menu. Página curta de verdade continua entrando.

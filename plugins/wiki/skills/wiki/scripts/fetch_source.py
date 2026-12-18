@@ -850,6 +850,19 @@ def _repo_low(rel: Path) -> bool:
     return any(d.lower() in _LOW_DIRS or re.fullmatch(r"v?\d+(\.(\d+|x))*", d.lower()) for d in rel.parts[:-1])
 
 
+_LANGS = ("ar", "bn", "cn", "cs", "de", "el", "es", "fa", "fr", "he", "hi", "id", "it", "ja", "jp", "ko", "kr",
+          "nl", "pl", "ru", "sv", "th", "tr", "tw", "uk", "ur", "vi", "zh")
+_LANG_RE = "(?:" + "|".join(_LANGS) + r")(?:[-_][a-z]{2,4})?"
+
+
+def _repo_traducao(rel: Path) -> bool:
+    """A README or doc translated into another language (README.ja.md, README_CN.md, docs/zh-cn/...).
+    The original (English) and Portuguese stay; the others repeat the same text."""
+    if re.fullmatch(r"readme[._-]" + _LANG_RE + r"\.(md|mdx|rst|txt)", rel.name.lower()):
+        return True
+    return any(re.fullmatch(_LANG_RE, d.lower()) for d in rel.parts[:-1])
+
+
 def _repo_pick(root: Path) -> list[Path]:
     """README first, then the files that explain the project: docs, SKILL/AGENTS/CLAUDE, manifests;
     changelog, license and old docs last (weight 6)."""
@@ -900,6 +913,9 @@ def via_repo(clone: str, url: str):
         for f in _repo_pick(dest):
             rel = str(f.relative_to(dest))
             low = _repo_low(f.relative_to(dest))
+            if _repo_traducao(f.relative_to(dest)):
+                out.append(f"{rel}: tradução (fica o original e o português)")
+                continue
             if total >= REPO_TOTAL_LIMIT:
                 out.append(f"{rel}: limite total do repositório ({_n(REPO_TOTAL_LIMIT)} caracteres)")
                 continue
