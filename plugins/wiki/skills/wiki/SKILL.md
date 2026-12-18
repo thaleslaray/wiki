@@ -69,6 +69,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_ligar.py [--apply]` | diz se o wiki está ligado às instruções globais do Claude; com `--apply`, acrescenta a seção Wiki de texto fixo (versão com ou sem o cérebro), sem mexer no resto |
 | `wiki_config.py --domain "..." --tags "Grupo: a, b; ..."` | grava o assunto e as tags num wiki recém-criado; confere as tags (10 a 20, minúsculas, sem acento, sem repetição) e recusa wiki já configurado |
 | `fetch_source.py URL [URL...] \| --lista ARQ` | captura uma ou várias URLs em `raw/` pelo caminho mais fiel, em paralelo, e carimba o hash; posts de X, Instagram, TikTok e YouTube vão pelo ScrapeCreators quando há a chave; recusa URL com credencial ou endereço interno |
+| `wiki_destinos.py FONTE... [--lista ARQ] [--json] \| --carimbar RESULTADO.json` | o plano dos destinos: os links que cada post aponta, com a origem e o estado (a baixar, já estava, fora do teto: 5 por fonte, lista abre todos, 30 por lote); `--lista` grava a lista para o `fetch_source.py`; `--carimbar` grava o `veio_de` dos baixados e faz a conta do relatório |
 | `raw_hash.py stamp ARQ [--url URL] [--autor --publicado --tipo --completa --motivo --veio-de --confiabilidade]` | grava `source_url`, `ingested` e `sha256` no frontmatter de uma fonte em `raw/`, e a ficha (autor, data de publicação, tipo, tamanho, completa, `veio_de`, `confiabilidade` pela régua do SCHEMA) |
 | `raw_hash.py check DIR --url URL` | antes de reingerir: diz `new`, `unchanged` ou `changed` |
 | `raw_diff.py DIR --url URL` (ou `ANTES DEPOIS`) | compara a captura nova de uma fonte com a anterior, em blocos: o que entrou, saiu, mudou e mudou de lugar, com as linhas |
@@ -234,8 +235,9 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
    - **Texto colado** pela pessoa (sem link) vai para `raw/articles/` como fonte, com
      `raw_hash.py stamp ARQ --tipo texto-colado` (e `--autor`/`--publicado` se o texto disser).
      Se o texto colado é uma lista de links, siga a **Ingestão em lote**.
-   - **Aprofunde também numa fonte só:** siga o material que o post aponta, abra os itens de uma lista,
-     leia o repositório inteiro e trate as imagens, como está no passo 4 da **Ingestão em lote**.
+   - **Aprofunde também numa fonte só:** siga o material que o post aponta, abra os itens de uma lista
+     e trate as imagens, como está no passo 4 da **Ingestão em lote**. Vale também para a fonte que já
+     estava em `raw/`.
    - **Post de rede social** (X, Instagram, TikTok, YouTube): com `SCRAPECREATORS_API_KEY` no ambiente, o
      script busca pela API do ScrapeCreators o autor, a data, os números e o texto inteiro, e a transcrição
      dos vídeos (vai para `raw/transcripts/`). Custa de 1 a 2 créditos da pessoa por post. Sem a chave,
@@ -414,7 +416,11 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      não mostrou. Nunca diga que leu tudo quando leu só uma parte. No relatório ao usuário e na entrada do
      `log.md`, ponha uma linha `Sem ler:` com cada trecho que ficou sem ler (e o que não foi aberto: links de
      uma lista, pastas de um repositório), ou `Sem ler: nada`; na página de estudo, isso vai em
-     `## O que ficou de fora`, com o porquê.
+     `## O que ficou de fora`, com o porquê. Cada item do `Sem ler:` leva um destes motivos: falhou (com o
+     erro), fora do teto, teto de leitura do destino ou pedido do dono. "Não abri" sem motivo é erro da
+     ingestão: volte e baixe antes de dizer que terminou.
+   - **Conte os destinos:** no relatório e no `log.md`, a linha que o `wiki_destinos.py --carimbar`
+     imprimiu: `Destinos: 18 baixados, 3 já estavam, 2 falharam, 1 fora do teto`, com o erro de cada falha.
    - Rode `wiki_lint.py` e corrija os erros que esta ingestão criou (link quebrado, citação solta, página
      fora do índice, frontmatter incompleto) antes de dizer que terminou.
    - `wiki_commit.py "ingest: <título da fonte>"` (salva no histórico; ver "Histórico").
@@ -567,15 +573,26 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    vez. Se a pessoa já disse que o custo não importa, não pergunte.
 3. **Nunca descarte um link por conta própria.** Só fica de fora o que a pessoa disse para tirar. Link
    que parece fora do assunto do wiki é processado e, se for o caso, comentado no resumo final.
-4. **Aprofunde: guarde o que a fonte aponta, não só o post.** Para cada fonte baixada:
-   - **Post que existe para apontar para um material** (guia, artigo, repositório, drive, página de
-     produto): baixe também esse destino, com o `fetch_source.py`. Os links do post aparecem na seção
-     "Links no post" da fonte. Um nível só: não siga os links de dentro do destino.
-   - **Post que é uma lista** (13 repositórios, 8 skills, 5 ferramentas): baixe cada item.
+4. **Aprofunde: guarde o que a fonte aponta, não só o post.** Vale para toda fonte do pedido, também a
+   que já estava em `raw/`: "já capturada" e "não baixe de novo" falam só da própria fonte. Só um pedido
+   que fala dos links ("não siga os links", "só o post") proíbe segui-los. Na dúvida, siga e diga na
+   primeira linha do relatório ("Segui os links dos posts; 'não baixe de novo' entendi como sobre as fontes").
+   - **Quem conta é o script:** `python3 "$S/wiki_destinos.py" <as fontes do pedido> --lista /tmp/destinos.txt`.
+     Ele lê os links de cada post (o material que o post aponta, cada item de uma lista), tira imagens,
+     perfis e hashtags, diz o que já estava em `raw/` e aplica o teto: até 5 por fonte; um post que é uma
+     lista abre todos os itens; até 30 por lote. Baixe a lista com `fetch_source.py --lista /tmp/destinos.txt`,
+     grave o JSON que ele imprimir e rode `wiki_destinos.py --carimbar /caminho/do/resultado.json`: ele grava
+     o `veio_de` de cada destino baixado e imprime a conta para o relatório. O mesmo JSON entra na fila
+     (`wiki_lote.py fila --de`), e cada destino é estudado como as outras fontes. Um nível só: não rode o
+     `wiki_destinos.py` nos destinos. Página e repositório não são post: o script não segue os links deles.
+   - **Teto de leitura de um destino grande** (repositório ou documentação longa): leia o README, a
+     documentação e as skills, nessa ordem, até umas 1.500 linhas. O resto vai em `## O que ficou de fora`
+     com as linhas (`- 1501-2263: teto de leitura do destino`) e no `Sem ler:` com esse motivo.
    - **Repositório do GitHub:** o script faz uma cópia rasa numa pasta temporária, guarda o README, a
      documentação, os SKILL/AGENTS/CLAUDE.md e os manifestos num texto só, com o commit, e apaga a cópia.
      Changelog, LICENSE e docs de versões antigas entram por último e curtos; a seção "Ficou de fora" diz
-     o que não entrou e por quê. Leia esse texto inteiro, não só o começo. Se o clone falha, o script
+     o que não entrou e por quê. Repositório que é a própria fonte do pedido: leia o texto inteiro, não só
+     o começo; repositório que é destino: o teto de leitura acima. Se o clone falha, o script
      recusa: página do GitHub nunca vai ao leitor web (traria a interface do site). Issue e PR (corpo e
      comentários), release (título e notas) e perfil (dados e README) vêm pelo `gh api`, em markdown limpo
      (`method: "gh-api"`); página da wiki vem do repositório `<repo>.wiki.git`. Sem o `gh`, o script recusa
@@ -623,7 +640,7 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
      adiadas com motivo; a página precisa listar a fonte em `sources:` e ter passado pelo revisor. Se a conta
      não fecha, resolva o que ele listou antes do commit da rodada.
 10. No resumo final: quantos links entraram, quais falharam e por quê (post apagado, página com login,
-   link quebrado), as páginas criadas e alteradas e as tags novas. Traga também o que o `fechar` imprimiu:
+   link quebrado), a linha `Destinos:` do passo 4, as páginas criadas e alteradas e as tags novas. Traga também o que o `fechar` imprimiu:
    a conta, "o que merece o seu olho" (até 5 itens), o que não foi conferido e o que resta na fila.
 
 ### Arquivamento

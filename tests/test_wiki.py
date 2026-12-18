@@ -3227,5 +3227,117 @@ class TestFechamento(unittest.TestCase):
         self.assertEqual(d["restam"], 3)
 
 
+def post_raw(w, nome, links, url=None, veio_de=None, texto=""):
+    """Um post do X em raw/articles/, no formato do fetch_source (seção "Links no post")."""
+    url = url or f"https://x.com/autor/status/{abs(hash(nome)) % 10**12}"
+    corpo = (f"# Post de @autor no X\n\n- Autor: Autor (@autor)\n- Link: {url}\n\n## Texto\n\n"
+             f"{texto or 'olha isso'}\n")
+    if links:
+        corpo += "\n## Links no post\n\n" + "".join(f"- {u}\n" for u in links)
+    rel = f"raw/articles/{nome}.md"
+    w.write(rel, corpo)
+    extra = ["--veio-de", veio_de] if veio_de else []
+    run("raw_hash.py", "stamp", str(w.root / rel), "--url", url, "--tipo", "post", *extra, check=True)
+    return rel
+
+
+def destinos(w, *args, check=True):
+    r = run("wiki_destinos.py", "--wiki", str(w.root), "--sem-rede", *args)
+    if check and r.returncode != 0:
+        raise AssertionError(r.stdout + r.stderr)
+    return r
+
+
+class TestDestinos(unittest.TestCase):
+    """wiki_destinos.py: o plano dos links que as fontes apontam, contado pelo script."""
+
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def plano(self, *fontes):
+        return json.loads(destinos(self.w, *fontes, "--json").stdout)
+
+    def test_d01_so_o_material_entra(self):
+        rel = post_raw(self.w, "p1", ["https://github.com/dono/repo", "https://x.com/fulano",
+                                      "https://x.com/hashtag/ia", "https://pbs.twimg.com/media/a.jpg",
+                                      "https://exemplo.test/guia.png", "https://github.com/dono"])
+        d = self.plano(rel)
+        f = d["fontes"][0]
+        self.assertEqual([(x["url"], x["estado"]) for x in f["destinos"]],
+                         [("https://github.com/dono/repo", "a baixar")])
+        self.assertEqual(d["total"], {"a baixar": 1, "já estava": 0, "fora do teto": 0})
+
+    def test_d02_teto_por_fonte_e_ja_estava(self):
+        links = [f"https://site{i}.test/artigo" for i in range(4)] + ["https://github.com/a/b", "https://github.com/c/d"]
+        self.w.write("raw/articles/velho.md", "já baixado\n")
+        run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/velho.md"), "--url", "https://site0.test/artigo", check=True)
+        d = self.plano(post_raw(self.w, "p2", links))
+        estados = [x["estado"] for x in d["fontes"][0]["destinos"]]
+        self.assertFalse(d["fontes"][0]["lista"])
+        self.assertEqual(estados, ["já estava"] + ["a baixar"] * 5)
+        links.append("https://site9.test/outro")
+        d = self.plano(post_raw(self.w, "p2b", links))
+        self.assertEqual(d["total"], {"a baixar": 5, "já estava": 1, "fora do teto": 1})
+        self.assertEqual(d["fontes"][0]["destinos"][-1]["motivo"], "5 por fonte")
+
+    def test_d03_lista_abre_todos_ate_o_teto_do_lote(self):
+        repos = [f"https://github.com/dono/r{i}" for i in range(8)]
+        d = self.plano(post_raw(self.w, "lista", repos))
+        self.assertTrue(d["fontes"][0]["lista"])
+        self.assertEqual(d["total"]["a baixar"], 8)
+        d = json.loads(destinos(self.w, post_raw(self.w, "lista2", repos + ["https://github.com/dono/r9"]),
+                                "--lote", "6", "--json").stdout)
+        self.assertEqual(d["total"], {"a baixar": 6, "já estava": 0, "fora do teto": 3})
+        self.assertEqual(d["fontes"][0]["destinos"][-1]["motivo"], "6 por lote")
+
+    def test_d04_um_nivel_e_nao_post(self):
+        dest = post_raw(self.w, "destino", ["https://github.com/a/b"], veio_de="https://x.com/o/status/1")
+        self.w.write("raw/articles/pagina.md", "# Página\n\nveja https://github.com/c/d\n")
+        run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/pagina.md"), "--url", "https://p.test/", "--tipo", "pagina", check=True)
+        d = self.plano(dest, "raw/articles/pagina.md")
+        self.assertEqual(d["total"]["a baixar"], 0)
+        self.assertIn("um nível só", d["fontes"][0]["nota"])
+        self.assertIn("não é post", d["fontes"][1]["nota"])
+
+    def test_d05_lista_para_o_fetch_e_conta_do_relatorio(self):
+        links = ["https://github.com/a/b", "https://site.test/guia", "https://site.test/pdf.pdf"]
+        rel = post_raw(self.w, "p5", links, url="https://x.com/o/status/5")
+        lista = self.w.root / "lista.txt"
+        texto = destinos(self.w, rel, "--lista", str(lista)).stdout
+        self.assertIn("3 a baixar", texto)
+        self.assertEqual(F.urls_in(lista.read_text()), links)
+        # o que o fetch_source.py imprimiria: um baixado, um que já estava, uma falha
+        self.w.write("raw/articles/b.md", "o repositório\n")
+        run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/b.md"), "--url", links[0], check=True)
+        res = {"total": 3, "ok": 2, "falhas": 1, "resultados": [
+            {"ok": True, "url": links[0], "path": str(self.w.root / "raw/articles/b.md")},
+            {"ok": True, "url": links[1], "path": str(self.w.root / "raw/articles/src.md"), "ja_existia": True},
+            {"ok": False, "url": links[2], "error": "página de login"}]}
+        rj = self.w.root / "res.json"
+        rj.write_text(json.dumps(res))
+        r = destinos(self.w, "--carimbar", str(rj), check=False)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Destinos: 1 baixado, 1 já estava, 1 falhou, 0 fora do teto", r.stdout)
+        self.assertIn("página de login", r.stdout)
+        ficha, _, _ = W.parse_frontmatter((self.w.root / "raw/articles/b.md").read_text())
+        self.assertEqual(ficha["veio_de"], "https://x.com/o/status/5")
+
+    def test_d06_tco_de_captura_antiga_e_aberto(self):
+        import wiki_destinos as D
+        rel = post_raw(self.w, "antigo", [], texto="1. repo https://t.co/AAA\n2. morto https://t.co/BBB")
+        old = F.tco_lookup
+        F.tco_lookup = lambda u: "https://github.com/dono/repo" if u.endswith("AAA") else None
+        try:
+            d = D.plano(self.w.root, [rel])
+        finally:
+            F.tco_lookup = old
+        f = d["fontes"][0]
+        self.assertEqual([x["url"] for x in f["destinos"]], ["https://github.com/dono/repo"])
+        self.assertEqual(f["ignorados"], {"t.co que não abriu": 1})
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
