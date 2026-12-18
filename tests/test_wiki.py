@@ -2949,11 +2949,12 @@ class TestRaso(unittest.TestCase):
         self.assertIn("20 linhas", hits[0][1])
         self.assertIn("menor faixa", (SKILL / "SKILL.md").read_text())
 
-    def _longa_com_por_cima(self, por_cima):
+    def _longa_com_por_cima(self, por_cima, regra=W.REGRA):
         self.w.write("raw/articles/longa.md", "---\nsource_url: https://example.com/l\n---\n" + "linha de conteúdo\n" * 300)
         self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"],
                     "[[beta]] [[gamma]]\n\nUma afirmação tirada da fonte longa. ^[raw/articles/longa.md:4-5]",
-                    extra=f"fontes_por_cima: [{por_cima}]\n", sources="[raw/articles/longa.md]")
+                    extra=f"fontes_por_cima: [{por_cima}]\n" + (f"regra: {regra}\n" if regra else ""),
+                    sources="[raw/articles/longa.md]")
         return {(c, p): (s, m) for c, s, p, m in self.w.checks()}
 
     def test_raso_03a_whole_source_por_cima_is_refused(self):
@@ -2966,6 +2967,25 @@ class TestRaso(unittest.TestCase):
         c = self._longa_com_por_cima("raw/articles/longa.md:4-303")
         self.assertEqual(c[("por-cima", "concepts/alpha.md")][0], "error")
         self.assertIn(("shallow", "raw/articles/longa.md"), c)
+
+    def test_raso_03e_old_page_with_whole_source_gets_a_light_notice(self):
+        for regra in (None, "1.1"):  # sem regra: ou de uma regra antiga: a 1.1 mandava marcar a fonte inteira
+            c = self._longa_com_por_cima("raw/articles/longa.md", regra=regra)
+            sev, msg = c[("por-cima", "concepts/alpha.md")]
+            self.assertEqual(sev, "info", regra)
+            self.assertIn("raw/articles/longa.md:", msg)  # a forma nova, com as linhas
+            self.assertNotIn(("shallow", "raw/articles/longa.md"), c)  # a isenção antiga fica para ela
+
+    def test_raso_03f_many_old_pages_are_grouped(self):
+        for k in range(10):
+            self.w.write(f"raw/articles/l{k}.md", "linha de conteúdo\n" * 300)
+            self.w.page(f"concepts/p{k}.md", f"P{k}", "concept", ["rag"], "Liga [[alpha]] e [[beta]].",
+                        extra=f"fontes_por_cima: [raw/articles/l{k}.md]\n", sources=f"[raw/articles/l{k}.md]")
+        self.w.reindex()
+        achados = [(s, p, m) for c, s, p, m in self.w.checks() if c == "por-cima"]
+        self.assertEqual(len(achados), 1, achados)
+        self.assertEqual(achados[0][0], "info")
+        self.assertIn("10", achados[0][1])
 
     def test_raso_03c_blocks_discount_only_their_lines(self):
         c = self._longa_com_por_cima("raw/articles/longa.md:100-250, raw/articles/longa.md:260-303")

@@ -455,8 +455,24 @@ def main() -> int:
         for s in shallow:
             v = cov["sources"][s]
             add("review", "shallow", s, f"fonte lida por cima: {v['lines']} linhas e {v['cites']} citação(ões) nas páginas", hint)
+    antigas = [(prp, entry) for prp, pv in cov["pages"].items()
+               for entry, why in pv.get("light_bad", []) if why == "inteira-antiga"]
+    forma = ("na forma nova, só os blocos sem conteúdo reutilizável, com as linhas (raw/pasta/fonte.md:INÍCIO-FIM), "
+             "e estude o resto; até lá a fonte continua isenta")
+    if len(antigas) > 8:
+        add("info", "por-cima", f"{len(antigas)} páginas",
+            f"{len(antigas)} páginas antigas marcam a fonte inteira em fontes_por_cima (a regra 1.1 pedia isso): "
+            "a regra atual marca só blocos, com as linhas", forma)
+    else:
+        for prp, entry in antigas:
+            src = W.parse_citation_entry(entry)
+            src = src[0] if src else entry
+            add("info", "por-cima", prp, f"página antiga marca a fonte inteira em fontes_por_cima ({entry}); a regra "
+                f"atual marca só os blocos, assim: {src}:120-180", forma)
     for prp, pv in cov["pages"].items():
         for entry, why in pv.get("light_bad", []):
+            if why == "inteira-antiga":
+                continue
             if why == "fora":
                 add("error", "por-cima", prp, f"fontes_por_cima: bloco fora do arquivo: {entry}")
             else:

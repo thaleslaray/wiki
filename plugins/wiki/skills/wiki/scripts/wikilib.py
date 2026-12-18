@@ -552,14 +552,18 @@ def body_lines(text: str) -> set:
 def light_blocks(data: dict, sources: dict) -> tuple[dict, list]:
     """`fontes_por_cima:` lists blocks of a source with nothing reusable, one by one, with the lines
     (raw/x.md:120-180). Returns ({path: set(lines)} of the valid blocks, [(entry, why)] refused):
-    an entry without lines, outside the file, or whose blocks cover the whole source is refused."""
+    an entry without lines, outside the file, or whose blocks cover the whole source is refused ("inteira").
+    Rule 1.1 told the agent to mark the whole source: on a page not of the current rule (`regra:` other than
+    REGRA, or none) that comes as "inteira-antiga", a light notice, and the old exemption stays."""
+    old = str(data.get("regra") or "").strip() != REGRA
+    whole = "inteira-antiga" if old else "inteira"
     ok: dict = {}
     bad: list = []
     for x in as_list(data.get("fontes_por_cima")):
         e = str(x).strip()
         pc = parse_citation_entry(e)
         if not pc or pc[1] is None:
-            bad.append((e, "inteira"))
+            bad.append((e, whole))
             continue
         path, a, b = pc
         n = sources.get(path, {}).get("lines")
@@ -570,7 +574,7 @@ def light_blocks(data: dict, sources: dict) -> tuple[dict, list]:
     for path in list(ok):
         body = sources.get(path, {}).get("body")
         if body and body <= ok[path]:
-            bad.append((path, "inteira"))
+            bad.append((path, whole))
             del ok[path]
     return ok, bad
 
@@ -606,6 +610,10 @@ def citation_coverage(root: Path) -> dict:
         for path, ls in blocks.items():
             if path in sources:
                 sources[path]["light"] |= ls
+        for entry, why in bad:  # the old whole-source mark (rule 1.1) keeps its exemption on old pages
+            pc = parse_citation_entry(entry) if why == "inteira-antiga" else None
+            if pc and pc[0] in sources:
+                sources[pc[0]]["light_whole"] = True
         pages[rel(root, p)] = {"listed": [str(x).strip() for x in as_list(data.get("sources"))],
                                "cited": cited, "light_ok": set(blocks), "light_bad": bad}
     return {"sources": sources, "pages": pages}
@@ -613,9 +621,10 @@ def citation_coverage(root: Path) -> dict:
 
 def shallow_sources(cov: dict) -> list[str]:
     """Long sources with almost no citation. Blocks a page declared light on purpose (fontes_por_cima,
-    one by one) do not count toward the length; the rest still has to be studied."""
-    return sorted(s for s, v in cov["sources"].items()
-                  if v["lines"] - len(v.get("light", set())) >= SHALLOW_MIN_LINES and v["cites"] <= SHALLOW_MAX_CITES)
+    one by one) do not count toward the length; the rest still has to be studied. A source an old page
+    (not of the current rule) marked whole, as rule 1.1 asked, stays exempt."""
+    return sorted(s for s, v in cov["sources"].items() if not v.get("light_whole")
+                  and v["lines"] - len(v.get("light", set())) >= SHALLOW_MIN_LINES and v["cites"] <= SHALLOW_MAX_CITES)
 
 
 # ---------------------------------------------------------------- blocks (from bench/scripts/medir.py)
