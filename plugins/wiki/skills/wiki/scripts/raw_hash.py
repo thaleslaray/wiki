@@ -11,8 +11,9 @@ usage:
       The ficha (autor, publicado, tipo, tamanho, completa, motivo_incompleta, veio_de)
       is written when any ficha option is given or the file already has one; then
       tamanho (lines of the body) is recounted and completa defaults to nao-conferido.
-      confiabilidade comes from the SCHEMA's fixed rule (tipo + origin) whenever a ficha
-      option is given; --confiabilidade overrides it.
+      confiabilidade comes from the SCHEMA's fixed rule (tipo + origin) when the source has
+      no confiabilidade line yet, or when the tipo or the origin change; --confiabilidade
+      overrides it and marks it (confiabilidade_manual: sim), and later stamps keep it.
       Without ficha options an old source keeps its header line for line, so the
       ^[raw/...:N] citations into it do not move.
   raw_hash.py check FILE [--url URL]
@@ -32,10 +33,13 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import hashlib
 import json
+import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -46,7 +50,8 @@ TIPOS = {"pagina": "pagina", "página": "pagina", "post": "post", "repositorio":
          "repositório": "repositorio", "pdf": "pdf", "texto-colado": "texto-colado", "texto colado": "texto-colado",
          "transcricao": "transcricao", "transcrição": "transcricao"}
 COMPLETA = ("sim", "nao", "nao-conferido")
-FICHA = ("autor", "publicado", "tipo", "tamanho", "completa", "motivo_incompleta", "veio_de", "confiabilidade")
+FICHA = ("autor", "publicado", "tipo", "tamanho", "completa", "motivo_incompleta", "veio_de", "confiabilidade",
+         "confiabilidade_manual")
 CONFIABILIDADE = ("alta", "media", "baixa")
 # A régua fixa do SCHEMA ("Confiabilidade da fonte"): pelo tipo e pela origem (source_url, ou veio_de).
 _SOCIAL = ("x.com", "twitter.com", "instagram.com", "tiktok.com", "youtube.com", "youtu.be", "facebook.com",
@@ -120,12 +125,19 @@ def stamp(path: Path, url: str | None, date: str | None, ficha: dict | None = No
             if ficha["completa"] != "nao":
                 ficha["motivo_incompleta"] = None  # the reason goes away with the problem
         ficha["tamanho"] = len(body.splitlines())
-        if "confiabilidade" in ficha:
+        oldv = lambda k: old_lines.get(k, "").split(":", 1)[-1].strip() or None
+        tipo = ficha.get("tipo") or oldv("tipo")
+        vd = ficha.get("veio_de") or oldv("veio_de")
+        if "confiabilidade" in ficha:  # a correção do dono: fica marcada, e nenhum carimbo depois a desfaz
             ficha["confiabilidade"] = ficha["confiabilidade"].strip().lower().replace("é", "e")
-        elif ficha.keys() - {"tamanho"}:  # a ficha mudou: a régua roda de novo; sem opções, nada se move
-            tipo = ficha.get("tipo") or (old_lines.get("tipo", "").split(":", 1)[-1].strip() or None)
-            vd = ficha.get("veio_de") or (old_lines.get("veio_de", "").split(":", 1)[-1].strip() or None)
-            ficha["confiabilidade"] = regua_confiabilidade(tipo, src or vd)
+            ficha["confiabilidade_manual"] = "sim"
+        elif oldv("confiabilidade_manual") == "sim":
+            pass  # corrigida à mão antes: a linha antiga fica
+        elif "confiabilidade" not in old_lines:
+            if ficha.keys() - {"tamanho"}:  # ficha nova: a régua roda; sem opções, nada se move
+                ficha["confiabilidade"] = regua_confiabilidade(tipo, src or vd)
+        elif tipo != oldv("tipo") or src != old.get("source_url") or vd != oldv("veio_de"):
+            ficha["confiabilidade"] = regua_confiabilidade(tipo, src or vd)  # o tipo ou a origem mudaram
         for k in FICHA:
             if k in ficha:
                 if ficha[k] is not None and str(ficha[k]).strip() != "":
@@ -186,21 +198,36 @@ def _merge(ranges: list) -> list:
 
 
 def _note_read(path: Path, a: int, b: int) -> None:
+    """Notes lines a-b of the source as shown. Subagents read in parallel: the read-modify-write runs under a
+    lock (.wiki/leituras.lock) and the new JSON goes to a temporary file swapped in with os.replace, so no
+    reading is lost and a half-written file never exists."""
     store, key = _readings(path)
     if store is None or b < a:
         return
-    try:
-        data = json.loads(store.read_text(encoding="utf-8")) if store.exists() else {}
-    except (OSError, ValueError):
-        data = {}
     digest = W.body_sha256(W.read(path))
-    item = data.get(key) if isinstance(data.get(key), dict) and data[key].get("sha256") == digest else None
-    item = item or {"sha256": digest, "lidas": []}
-    item["lidas"] = _merge(item["lidas"] + [[a, b]])
-    data[key] = item
     try:
         store.parent.mkdir(parents=True, exist_ok=True)
-        store.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        with open(store.with_name(store.name + ".lock"), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                data = json.loads(store.read_text(encoding="utf-8")) if store.exists() else {}
+            except ValueError:
+                store.replace(store.with_name(store.name + ".corrompido"))  # kept aside, never wiped
+                data = {}
+            if not isinstance(data, dict):
+                data = {}
+            item = data.get(key) if isinstance(data.get(key), dict) and data[key].get("sha256") == digest else None
+            item = item or {"sha256": digest, "lidas": []}
+            item["lidas"] = _merge(item["lidas"] + [[a, b]])
+            data[key] = item
+            fd, tmp = tempfile.mkstemp(dir=store.parent, prefix=store.name + ".", suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    json.dump(data, fh, ensure_ascii=False, indent=1)
+                os.replace(tmp, store)
+            except BaseException:
+                Path(tmp).unlink(missing_ok=True)
+                raise
     except OSError:
         pass  # a reading note never blocks the reading
 

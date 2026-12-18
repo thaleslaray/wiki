@@ -402,11 +402,14 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      acrescente às páginas o que importa, com citação. Se um trecho de fato não interessa (instalação,
      licença, código), marque só esse bloco, com as linhas, em `fontes_por_cima: [raw/...:120-180]` no
      cabeçalho da página que usa a fonte, um bloco por vez, e diga o porquê no `log.md`. A fonte inteira
-     não se marca: o lint recusa, e o que sobra fora dos blocos continua contando como lido por cima. Toda fonte que está em `sources:` precisa de pelo menos uma frase que a cite.
+     não se marca: o lint recusa (em página antiga, sem a `regra:` atual, é só um aviso leve com a forma nova), e o que sobra fora dos blocos continua contando como lido por cima. Toda fonte que está em `sources:` precisa de pelo menos uma frase que a cite.
    - **Cada bloco tem destino:** o mesmo `wiki_cobertura.py <fontes>` reprova a fonte com bloco de 40 linhas
      sem destino e diz quais. Cada bloco precisa de uma citação de até 15 linhas ou de estar em
      `## O que ficou de fora` na página de estudo, assim: `- 81-120: licença e instalação` (ou em
-     `fontes_por_cima:` com as linhas).
+     `fontes_por_cima:` com as linhas). Num repositório (`tipo: repositorio` na ficha ou cabeçalho
+     `# Repositório ...`), só contam os blocos dos arquivos que explicam o projeto (as seções
+     `## Arquivo:` de README, docs e SKILL/AGENTS/CLAUDE.md), até 75 blocos (3000 linhas); o código, as
+     listas e o que passa do teto saem como "informados", sem reprovar: diga no `Sem ler:` o que não leu.
    - **Diga o escopo exato:** `raw_hash.py escopo <as fontes desta ingestão>` mostra as linhas que o `numbered`
      não mostrou. Nunca diga que leu tudo quando leu só uma parte. No relatório ao usuário e na entrada do
      `log.md`, ponha uma linha `Sem ler:` com cada trecho que ficou sem ler (e o que não foi aberto: links de

@@ -1358,6 +1358,58 @@ class TestCoberturaPorBlocos(unittest.TestCase):
         self.assertEqual(self.linha(d, "raw/articles/curta.md")["blocos_uteis"], 1)
 
 
+class TestCoberturaDeRepositorio(unittest.TestCase):
+    """Revisão, 1: num repositório só os arquivos que explicam o projeto precisam de destino, até um teto."""
+
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def repo(self, nome, arquivos, ficha="", titulo="Repositório dono/"):
+        head = (f"{ficha}# {titulo}{nome}\n\n- Link: https://github.com/dono/{nome}\n\n"
+                "## Arquivos lidos\n\n" + "".join(f"- {a}\n" for a, _ in arquivos) + "\n")
+        corpo = "".join(f"## Arquivo: {a}\n\n" + "".join(f"{a} linha {i}\n" for i in range(1, n + 1)) + "\n"
+                        for a, n in arquivos)
+        self.w.write(f"raw/repos/{nome}.md", head + corpo)
+        return (head + corpo).splitlines()
+
+    def cobertura(self, fonte):
+        r = run("wiki_cobertura.py", fonte, "--json", "--wiki", str(self.w.root))
+        return r.returncode, next(x for x in json.loads(r.stdout)["fontes"] if x["fonte"] == fonte), r
+
+    def test_920_repository_code_is_informed_not_failed(self):
+        linhas = self.repo("proj", [("README.md", 70), ("src/main.py", 2000), ("src/util.py", 900)])
+        ini = linhas.index("## Arquivo: README.md") + 1
+        notas = [f"[^{k}]: raw/repos/proj.md:{a}-{a + 2}" for k, a in enumerate(range(1, ini + 80, 20), 1)]
+        corpo = "\n\n".join(f"O projeto diz a coisa {k}. [^{k}]" for k in range(1, len(notas) + 1))
+        self.w.page("sources/proj.md", "Estudo", "summary", ["rag"], "Liga [[alpha]] e [[beta]].\n\n" + corpo
+                    + "\n\n" + "\n".join(notas) + "\n", sources="[raw/repos/proj.md]")
+        code, f, r = self.cobertura("raw/repos/proj.md")
+        self.assertEqual(code, 0, f)
+        self.assertEqual(f["blocos_sem_destino"], [])
+        self.assertFalse(f["reprovada"])
+        self.assertGreater(f["blocos_informados"], 60)  # o código dos dois .py, ~2900 linhas, fora da conta
+        out = run("wiki_cobertura.py", "raw/repos/proj.md", "--wiki", str(self.w.root)).stdout
+        self.assertIn("informados", out)
+
+    def test_921_explaining_files_have_a_ceiling(self):
+        self.repo("docs", [("README.md", 60), ("docs/guia.md", 4000)], ficha="---\ntipo: repositorio\n---\n",
+                  titulo="Projeto ")  # sem o cabeçalho da captura: vale o tipo da ficha
+        code, f, _ = self.cobertura("raw/repos/docs.md")
+        self.assertEqual(code, 1)
+        self.assertEqual(len(f["blocos_sem_destino"]), 75)  # o teto: README e docs até 75 blocos (3000 linhas)
+        self.assertGreater(f["blocos_informados"], 20)
+
+    def test_922_ordinary_source_has_no_informed_blocks(self):
+        self.w.write("raw/articles/longa.md", "".join(f"linha {i}\n" for i in range(1, 121)))
+        code, f, _ = self.cobertura("raw/articles/longa.md")
+        self.assertEqual(code, 1)
+        self.assertEqual(len(f["blocos_sem_destino"]), 3)
+        self.assertEqual(f["blocos_informados"], 0)
+
+
 class TestLoteAbaixoDaMediana(unittest.TestCase):
     """Frente D, 02: o fim do lote não sai mais fino; fonte bem abaixo da mediana do lote reprova."""
 
@@ -2455,6 +2507,26 @@ class TestConfiabilidade(unittest.TestCase):
         r = run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/src.md"), "--confiabilidade", "otima")
         self.assertEqual(r.returncode, 2)
 
+    def restamp(self, nome, *args):
+        p = self.w.root / f"raw/articles/{nome}.md"
+        run("raw_hash.py", "stamp", str(p), *args, check=True)
+        return W.parse_frontmatter(p.read_text())[0]
+
+    def test_703_correcao_manual_fica_ao_carimbar_outra_opcao(self):
+        self.fonte("anuncio", "https://www.anthropic.com/news/x", "--tipo", "pagina", "--confiabilidade", "alta")
+        self.assertEqual(self.restamp("anuncio", "--autor", "Anthropic")["confiabilidade"], "alta")
+        self.assertEqual(self.restamp("anuncio", "--tipo", "post")["confiabilidade"], "alta")  # corrigida: fica
+        self.assertEqual(self.restamp("anuncio", "--completa", "sim")["confiabilidade"], "alta")
+
+    def test_704_regua_so_roda_de_novo_quando_tipo_ou_origem_mudam(self):
+        p = self.w.root / "raw/articles/blog.md"
+        self.fonte("blog", "https://blog.exemplo.com/a", "--tipo", "pagina")
+        t = p.read_text().replace("confiabilidade: media", "confiabilidade: baixa")  # o dono editou à mão
+        p.write_text(t)
+        self.assertEqual(self.restamp("blog", "--autor", "Ana")["confiabilidade"], "baixa")
+        self.assertEqual(self.restamp("blog", "--url", "https://github.com/ana/x")["confiabilidade"], "alta")
+        self.assertEqual(self.restamp("blog", "--tipo", "post")["confiabilidade"], "baixa")
+
     def conceito(self, confianca, *fontes):
         self.w.page("concepts/tema.md", "Tema", "concept", ["rag"], "Liga [[alpha]] e [[beta]].",
                     sources="[" + ", ".join(f"raw/articles/{f}.md" for f in fontes) + "]")
@@ -2704,6 +2776,30 @@ class TestDiffEntreCapturas(unittest.TestCase):
         for classe in ("**novo**", "**aprofunda**", "**reorganiza**", "**supera**", "**não muda**"):
             self.assertIn(classe, text)
 
+    def test_940_big_recaptures_finish_in_a_few_seconds(self):
+        import random
+        rnd = random.Random(7)
+        voc = [f"pal{k}" for k in range(400)]
+        par = lambda: " ".join(rnd.choice(voc) for _ in range(18))
+        self.w.write("raw/repos/grande.md", "".join(f"{par()}\n\n" for _ in range(3000)))
+        self.w.write("raw/repos/grande-2.md", "".join(f"{par()}\n\n" for _ in range(3000)))
+        t0 = time.monotonic()
+        r = subprocess.run([sys.executable, "-I", str(S / "raw_diff.py"), str(self.w.root / "raw/repos/grande.md"),
+                            str(self.w.root / "raw/repos/grande-2.md"), "--json"],
+                           capture_output=True, text=True, timeout=60)
+        self.assertLess(time.monotonic() - t0, 15)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        d = json.loads(r.stdout)
+        self.assertIn("pares", d["aviso"])  # passou do limite de pares: diz que comparou só os vizinhos
+        self.assertIn("pares", r.stderr)
+        for lado in ("antes", "depois"):  # nenhum bloco some da saída: cada um é igual ou aparece numa mudança
+            n = sum(len(x[lado]["texto"].split("\n\n")) for x in d["blocos"] if lado in x)
+            self.assertEqual(n + d["iguais"], 3000, lado)
+
+    def test_941_small_diff_has_no_warning(self):
+        a, b = self.w.root / "raw/articles/x-readme.md", self.w.root / "raw/articles/x-readme-2.md"
+        self.assertNotIn("aviso", json.loads(self.diff(str(a), str(b), "--json")))
+
 
 class TestAfirmacaoSuperada(unittest.TestCase):
     """A afirmação superada fica na página, marcada, com a data, a substituta e a fonte."""
@@ -2788,6 +2884,39 @@ class TestEscopoDaLeitura(unittest.TestCase):
         self.assertIn("Sem ler:", text)
 
 
+class TestLeiturasEmParalelo(unittest.TestCase):
+    """Revisão, 2: subagentes em paralelo anotando fontes diferentes não perdem leituras."""
+
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def test_930_parallel_readings_of_different_sources_all_stay(self):
+        n = 24
+        for k in range(n):
+            self.w.write(f"raw/articles/f{k}.md", "".join(f"linha {i} de f{k}\n" for i in range(1, 6)))
+        for rodada in range(3):
+            ps = [subprocess.Popen([sys.executable, "-I", str(S / "raw_hash.py"), "numbered",
+                                    str(self.w.root / f"raw/articles/f{k}.md"), "--from", str(rodada + 1),
+                                    "--to", str(rodada + 1)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                  for k in range(n)]
+            for p in ps:
+                self.assertEqual(p.wait(), 0, p.stderr.read())
+        data = json.loads((self.w.root / ".wiki/leituras.json").read_text(encoding="utf-8"))
+        perdidas = [k for k in range(n) if data.get(f"raw/articles/f{k}.md", {}).get("lidas") != [[1, 3]]]
+        self.assertEqual(perdidas, [])
+        self.assertFalse(list((self.w.root / ".wiki").glob("*.tmp*")))  # o temporário não fica para trás
+
+    def test_931_half_written_file_is_kept_aside_not_wiped(self):
+        self.w.write(".wiki/leituras.json", '{"raw/articles/outra.md": {"sha256": "x", "lidas": [[1,')
+        run("raw_hash.py", "numbered", str(self.w.root / "raw/articles/src.md"), check=True)
+        guardado = (self.w.root / ".wiki/leituras.json.corrompido").read_text(encoding="utf-8")
+        self.assertIn("raw/articles/outra.md", guardado)
+        self.assertIn("raw/articles/src.md", json.loads((self.w.root / ".wiki/leituras.json").read_text()))
+
+
 class TestRaso(unittest.TestCase):
     """Frente raso: regras que empurravam as páginas para o raso."""
 
@@ -2820,11 +2949,12 @@ class TestRaso(unittest.TestCase):
         self.assertIn("20 linhas", hits[0][1])
         self.assertIn("menor faixa", (SKILL / "SKILL.md").read_text())
 
-    def _longa_com_por_cima(self, por_cima):
+    def _longa_com_por_cima(self, por_cima, regra=W.REGRA):
         self.w.write("raw/articles/longa.md", "---\nsource_url: https://example.com/l\n---\n" + "linha de conteúdo\n" * 300)
         self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"],
                     "[[beta]] [[gamma]]\n\nUma afirmação tirada da fonte longa. ^[raw/articles/longa.md:4-5]",
-                    extra=f"fontes_por_cima: [{por_cima}]\n", sources="[raw/articles/longa.md]")
+                    extra=f"fontes_por_cima: [{por_cima}]\n" + (f"regra: {regra}\n" if regra else ""),
+                    sources="[raw/articles/longa.md]")
         return {(c, p): (s, m) for c, s, p, m in self.w.checks()}
 
     def test_raso_03a_whole_source_por_cima_is_refused(self):
@@ -2837,6 +2967,25 @@ class TestRaso(unittest.TestCase):
         c = self._longa_com_por_cima("raw/articles/longa.md:4-303")
         self.assertEqual(c[("por-cima", "concepts/alpha.md")][0], "error")
         self.assertIn(("shallow", "raw/articles/longa.md"), c)
+
+    def test_raso_03e_old_page_with_whole_source_gets_a_light_notice(self):
+        for regra in (None, "1.1"):  # sem regra: ou de uma regra antiga: a 1.1 mandava marcar a fonte inteira
+            c = self._longa_com_por_cima("raw/articles/longa.md", regra=regra)
+            sev, msg = c[("por-cima", "concepts/alpha.md")]
+            self.assertEqual(sev, "info", regra)
+            self.assertIn("raw/articles/longa.md:", msg)  # a forma nova, com as linhas
+            self.assertNotIn(("shallow", "raw/articles/longa.md"), c)  # a isenção antiga fica para ela
+
+    def test_raso_03f_many_old_pages_are_grouped(self):
+        for k in range(10):
+            self.w.write(f"raw/articles/l{k}.md", "linha de conteúdo\n" * 300)
+            self.w.page(f"concepts/p{k}.md", f"P{k}", "concept", ["rag"], "Liga [[alpha]] e [[beta]].",
+                        extra=f"fontes_por_cima: [raw/articles/l{k}.md]\n", sources=f"[raw/articles/l{k}.md]")
+        self.w.reindex()
+        achados = [(s, p, m) for c, s, p, m in self.w.checks() if c == "por-cima"]
+        self.assertEqual(len(achados), 1, achados)
+        self.assertEqual(achados[0][0], "info")
+        self.assertIn("10", achados[0][1])
 
     def test_raso_03c_blocks_discount_only_their_lines(self):
         c = self._longa_com_por_cima("raw/articles/longa.md:100-250, raw/articles/longa.md:260-303")
@@ -2921,6 +3070,23 @@ class TestFilaDoLote(unittest.TestCase):
         self.assertNotEqual(lote(self.w, "marcar", rel, "--adiada", " ", check=False).returncode, 0)
         self.assertNotEqual(lote(self.w, "marcar", "raw/articles/fora.md", "--adiada", "x", check=False).returncode, 0)
         self.assertEqual(json.loads(lote(self.w, "proxima", "--json").stdout)["restam"], 1)
+
+    def test_c06_arquivos_de_pasta_do_drive_entram_na_fila(self):
+        rels = [fonte_raw(self.w, f"d{i}") for i in range(3)]
+        pasta = {"ok": False, "method": "drive-pasta", "url": "https://drive.google.com/drive/folders/abc",
+                 "arquivos": [{"ok": True, "path": str(self.w.root / rels[0])},
+                              {"ok": True, "path": str(self.w.root / rels[1])},
+                              {"ok": False, "error": "falhou o download"},
+                              {"ok": True, "dry_run": True}]}
+        avulsa = {"ok": True, "path": str(self.w.root / rels[2])}
+        p = self.w.root.parent / f"{self.w.root.name}-drive.json"
+        self.addCleanup(lambda: p.unlink(missing_ok=True))
+        for conteudo, esperadas in (({"resultados": [pasta, avulsa]}, rels), (pasta, rels[:2])):  # lote ou pasta só
+            p.write_text(json.dumps(conteudo))
+            (self.w.root / "raw/_fila.md").unlink(missing_ok=True)
+            lote(self.w, "fila", "--de", str(p))
+            d = json.loads(lote(self.w, "proxima", "--json").stdout)
+            self.assertEqual(sorted(i["fonte"] for i in d["fontes"]), esperadas)
 
     def test_c05_fila_nao_e_fonte(self):
         lote(self.w, "fila", fonte_raw(self.w, "a"))
