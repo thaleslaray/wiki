@@ -120,7 +120,13 @@ def fontes_do_resultado(root: Path, arq: str) -> list[str]:
     txt = sys.stdin.read() if arq == "-" else Path(arq).read_text(encoding="utf-8")
     d = json.loads(txt)
     res = d.get("resultados", [d]) if isinstance(d, dict) else d
-    return [r["path"] for r in res if r.get("ok") and r.get("path")]
+    out = []
+    for r in res:
+        if r.get("ok") and r.get("path"):
+            out.append(r["path"])
+        # a Drive folder has no path of its own: its files come in `arquivos`, each ok or not on its own
+        out += [x["path"] for x in r.get("arquivos") or [] if isinstance(x, dict) and x.get("ok") and x.get("path")]
+    return out
 
 
 # ---------------------------------------------------------------- commands

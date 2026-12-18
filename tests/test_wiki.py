@@ -3051,6 +3051,23 @@ class TestFilaDoLote(unittest.TestCase):
         self.assertNotEqual(lote(self.w, "marcar", "raw/articles/fora.md", "--adiada", "x", check=False).returncode, 0)
         self.assertEqual(json.loads(lote(self.w, "proxima", "--json").stdout)["restam"], 1)
 
+    def test_c06_arquivos_de_pasta_do_drive_entram_na_fila(self):
+        rels = [fonte_raw(self.w, f"d{i}") for i in range(3)]
+        pasta = {"ok": False, "method": "drive-pasta", "url": "https://drive.google.com/drive/folders/abc",
+                 "arquivos": [{"ok": True, "path": str(self.w.root / rels[0])},
+                              {"ok": True, "path": str(self.w.root / rels[1])},
+                              {"ok": False, "error": "falhou o download"},
+                              {"ok": True, "dry_run": True}]}
+        avulsa = {"ok": True, "path": str(self.w.root / rels[2])}
+        p = self.w.root.parent / f"{self.w.root.name}-drive.json"
+        self.addCleanup(lambda: p.unlink(missing_ok=True))
+        for conteudo, esperadas in (({"resultados": [pasta, avulsa]}, rels), (pasta, rels[:2])):  # lote ou pasta só
+            p.write_text(json.dumps(conteudo))
+            (self.w.root / "raw/_fila.md").unlink(missing_ok=True)
+            lote(self.w, "fila", "--de", str(p))
+            d = json.loads(lote(self.w, "proxima", "--json").stdout)
+            self.assertEqual(sorted(i["fonte"] for i in d["fontes"]), esperadas)
+
     def test_c05_fila_nao_e_fonte(self):
         lote(self.w, "fila", fonte_raw(self.w, "a"))
         self.assertNotIn("raw/_fila.md", W.citation_coverage(self.w.root)["sources"])
