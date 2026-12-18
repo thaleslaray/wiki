@@ -118,8 +118,11 @@ Uma página por conceito: definição; o que se sabe hoje; questões em aberto; 
 Com 3 fontes ou mais, e o sim do dono, a página ganha a síntese completa, nesta ordem:
 
 1. `## Entendimento atual`: a tese em 2 a 4 frases, o foco, o que já é chão firme e a próxima conexão a
-   investigar. É reescrita no lugar quando uma fonte nova muda o entendimento.
-2. `## Por fonte`: blocos `### Acréscimos de AAAA-MM-DD`, um por ingestão, que só crescem. Cada bloco diz a
+   investigar, e o **quadro atual**: a tabela ou a lista do que existe hoje no tema (as ferramentas, as opções,
+   os números), sempre completa. É reescrita no lugar quando uma fonte nova muda o entendimento; o quadro atual
+   é atualizado a cada fonte que acrescenta um item ou muda um dado, mesmo quando o efeito é "aprofunda".
+2. `## Por fonte`: blocos `### Acréscimos de AAAA-MM-DD`, um por ingestão, que só crescem. São o histórico:
+   quem abre a página acha o estado de hoje no quadro atual, não aqui. Cada bloco diz a
    fonte, o que ela trouxe e o efeito no tema: **aprofunda**, **supera**, **reorganiza** ou **não muda**.
 3. `## Convergências e divergências`: onde as fontes concordam e onde não.
 4. `## Contradições e alertas`: as contradições abertas, com as duas versões, data e fonte.

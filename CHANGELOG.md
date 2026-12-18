@@ -2,6 +2,9 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.2.1 (18/12/2026)
+- **Quadro atual na síntese:** o "Entendimento atual" traz a tabela ou a lista completa do que existe hoje no tema (ferramentas, opções, números), atualizada a cada fonte nova, mesmo quando ela só aprofunda. Os blocos de "Por fonte" continuam como histórico. Na 1.2.0, a tabela antiga ficava congelada no primeiro bloco e a ferramenta nova não entrava nela. No teste com fontes chegando uma por vez, num julgamento cego: entendimento do tema 88,6% na 1.1.0 contra 94,3%, o que já estava foi 100% preservado, contradições registradas de 62,5% para 91,7% e nenhum erro.
+
 ## 1.2.0 (18/12/2026)
 - **Revisão da manhã:** `wiki_revisao.py` monta uma fila de decisão de tamanho fixo: primeiro os testes em aberto (teste com mais de 14 dias pergunta "desistiu?"), depois até 10 fontes novas, das mais antigas para as mais novas e agrupadas por tema, 1 ou 2 fontes antigas que voltam e até 2 temas que cresceram. Para testar, aplicar e descartar, a sugestão do agente fica escondida até você decidir; as sugestões de guardar aceitam "ok" em lote.
 - **Decisões gravadas na fonte:** `wiki_decidir.py --lote "1 guardar; 2 testar o_que='...' como_saber='...'"` grava no cabeçalho da página de estudo a decisão (guardar, testar, aplicar, ensinar, descartar, aprofundar ou depois), o teste, o destino, o resultado, a sua frase e a sua posição, registra no `log.md` e mostra ao lado o que o agente sugeria. Se uma parte do lote estiver errada, nada é gravado.

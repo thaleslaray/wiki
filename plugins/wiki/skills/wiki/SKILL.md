@@ -310,8 +310,10 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
    - **Conceito com a síntese completa** (tem `## Entendimento atual`; ver Concept Pages no SCHEMA, ou em
      `references/templates/SCHEMA.md` num wiki antigo que não tem essa parte): classifique
      o efeito da fonte no tema, numa palavra: **aprofunda**, **supera**, **reorganiza** ou **não muda**. Acrescente
-     em `## Por fonte` um bloco `### Acréscimos de AAAA-MM-DD` com a fonte, o que ela trouxe e o efeito. Só
-     reescreva o `## Entendimento atual` quando o efeito não for "não muda", e atualize as convergências,
+     em `## Por fonte` um bloco `### Acréscimos de AAAA-MM-DD` com a fonte, o que ela trouxe e o efeito. Ponha
+     no **quadro atual** (a tabela ou a lista do "Entendimento atual") todo item ou dado novo que a fonte trouxer,
+     mesmo com o efeito "aprofunda": o quadro é onde se acha o estado de hoje. Só reescreva a tese do
+     `## Entendimento atual` quando o efeito não for "não muda", e atualize as convergências,
      contradições e lacunas que a fonte tocar. Recalcule a confiança pela regra do SCHEMA (várias fontes da
      mesma origem contam como uma). Conceito sem síntese não ganha a síntese na ingestão: quem propõe é a
      revisão da manhã, a partir de 3 fontes.
@@ -464,7 +466,9 @@ Quando o dono disser "sintetiza o que eu tenho sobre X" ou aceitar a proposta da
    quais contam como a mesma origem, as contradições e as lacunas que achou.
 ③ Com o OK, escreva as seis seções da síntese (Concept Pages no SCHEMA; num wiki antigo, em
    `references/templates/SCHEMA.md`), com nota de rodapé em cada fato.
-   O que já estava na página não se perde: vai para "Por fonte" como o primeiro bloco de acréscimos.
+   O que já estava na página não se perde: vai para "Por fonte" como o primeiro bloco de acréscimos, e a tabela ou
+   a lista do que existe (ferramentas, opções, números) vai também, completa e com todos os dados, para o quadro
+   atual do "Entendimento atual".
 ④ `wiki_lint.py`, `wiki_index.py`, `## [AAAA-MM-DD] synthesize | Tema` no `log.md` e
    `wiki_commit.py "synthesize: <tema>"`.
 
