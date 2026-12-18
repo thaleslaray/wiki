@@ -2,6 +2,10 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.4.3 (18/12/2026)
+- **O destino entra na página do post:** o material que um post aponta (itens de uma lista, artigo citado) entra na página de estudo do post, numa seção por destino, em vez de ganhar página própria; só o destino que é o assunto do post tem página (`wiki_lote.py fila --proprio`). No benchmark: "Como funciona" 79% → 85% contra a 1.1.0, mesma utilidade, 31 páginas e custo médio de US$ 8,83 (a 1.4.1 gastava US$ 16).
+- **Legível no Obsidian:** `wiki_legivel.py` junta as linhas quebradas no meio do parágrafo e troca a citação `^[raw/...]` no meio do texto por nota de rodapé, sem mudar o que a página diz; o modelo do Obsidian abre em modo leitura, com quebra de linha normal e o cabeçalho escondido; regra nova: um parágrafo por linha.
+
 ## 1.4.2 (18/12/2026)
 - **Síntese com cor própria no grafo:** a página com a síntese completa grava `sintese: completa` no cabeçalho, e o grafo do Obsidian a pinta de amarelo, na frente da cor da pasta. `wiki_obsidian.py aplicar` acrescenta a cor nova a um grafo que já existe, sem mexer nas outras; a verificação avisa a síntese sem a marca.
 
