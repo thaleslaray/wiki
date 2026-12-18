@@ -15,6 +15,10 @@ Picks the most faithful route for each kind of URL, in this order:
   0a. A GitHub repository (root or /tree/...) -> shallow clone in a temporary folder; the README,
                                         docs, SKILL/AGENTS/CLAUDE.md, changelog and manifests are joined
                                         into one text with the commit id; the clone is deleted
+  0c. A GitHub issue, PR, release or profile -> `gh api` (body and comments; title and notes; data
+                                        and profile README) as clean markdown, method "gh-api"; a wiki
+                                        page from the <repo>.wiki.git repository. Without gh: refused,
+                                        saying how to fix it. Never the web reader.
   0b. An image (image/*)               -> saved as it is in raw/assets/
   0. A post on X, Instagram, TikTok or YouTube, when SCRAPECREATORS_API_KEY is set
                                      -> the ScrapeCreators API: author, date, numbers, the full
@@ -566,10 +570,239 @@ def repo_url(url: str) -> str | None:
 
 
 def github_page(url: str) -> bool:
-    """A github.com page that is not a repository nor a file (issue, PR, release, profile...)."""
+    """A github.com page that is not a repository nor a file (issue, PR, release, wiki, profile...)."""
     u = urllib.parse.urlparse(url)
     return (u.netloc.lower() in ("github.com", "www.github.com") and not repo_url(url)
             and "/blob/" not in u.path and "/raw/" not in u.path)
+
+
+# ---------------------------------------------------------------- issue, PR, release, wiki e perfil do GitHub
+class GhErro(Exception):
+    """`gh api` answered with an error (404, no permission, not signed in...)."""
+
+
+class GhAusente(GhErro):
+    """The GitHub CLI is not installed."""
+
+
+def gh_api(path: str, accept: str | None = None):
+    """The answer of `gh api <path>`: parsed JSON, or the text itself when `accept` asks for a raw body."""
+    if not shutil.which("gh"):
+        raise GhAusente("o gh (GitHub CLI) não está instalado")
+    cmd = ["gh", "api", path] + (["-H", f"Accept: {accept}"] if accept else [])
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1"))
+    except subprocess.TimeoutExpired:
+        raise GhErro("o gh api não respondeu em 60 s")
+    if r.returncode != 0:
+        msg = (r.stderr or r.stdout).strip().splitlines()
+        raise GhErro(msg[0] if msg else f"gh api saiu com o código {r.returncode}")
+    return r.stdout if accept else json.loads(r.stdout or "null")
+
+
+def _clonar(clone: str, dest: Path) -> bool:
+    """Shallow clone of a git repository into dest. False on any failure."""
+    if not shutil.which("git"):
+        return False
+    try:
+        r = subprocess.run(["git", "clone", "--depth", "1", "--quiet", clone, str(dest)], capture_output=True,
+                           text=True, timeout=240, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+    except subprocess.TimeoutExpired:
+        return False
+    return r.returncode == 0
+
+
+_GH_NOME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+# first path segments of github.com that are pages of the site, not a user or an organization
+_GH_SITE = {"about", "apps", "collections", "contact", "codespaces", "customer-stories", "dashboard", "discussions",
+            "education", "enterprise", "events", "explore", "features", "home", "issues", "join", "login",
+            "logout", "marketplace", "mobile", "new", "nonprofit", "notifications", "orgs", "organizations",
+            "pricing", "pulls", "readme", "resources", "search", "security", "sessions", "settings", "signup",
+            "site", "solutions", "sponsors", "stars", "team", "topics", "trending", "users", "watching",
+            "why-github", "copilot", "premium-support"}
+_GH_POR_PAGINA = 100
+_GH_MAX_PAGINAS = 10  # up to 1.000 comments per list
+
+
+def github_alvo(url: str) -> tuple[str, ...] | None:
+    """What a github.com page is, read from its path: ("issue"|"pull", owner, repo, n), ("release", owner,
+    repo, tag or "" for the list or "latest"), ("wiki", owner, repo, page), ("perfil", owner); None when
+    it is none of these (the site's own pages, discussions, actions...)."""
+    parts = [urllib.parse.unquote(p) for p in urllib.parse.urlparse(url).path.split("/") if p]
+    if not parts or not all(_GH_NOME.fullmatch(p) for p in parts[:2]) or ".." in parts[:2]:
+        return None
+    if len(parts) == 1:
+        return None if parts[0].lower() in _GH_SITE else ("perfil", parts[0])
+    owner, repo, rest = parts[0], parts[1].removesuffix(".git"), parts[2:]
+    if owner.lower() in _GH_SITE:
+        return None
+    if len(rest) >= 2 and rest[0] in ("issues", "pull") and rest[1].isdigit():
+        return ("issue" if rest[0] == "issues" else "pull", owner, repo, rest[1])
+    if rest and rest[0] == "releases":
+        if len(rest) == 1:
+            return ("release", owner, repo, "")
+        if rest[1] == "latest" and len(rest) == 2:
+            return ("release", owner, repo, "latest")
+        if rest[1] == "tag" and len(rest) >= 3:
+            return ("release", owner, repo, "/".join(rest[2:]))
+        return None
+    if rest and rest[0] == "wiki":
+        if len(rest) == 1:
+            return ("wiki", owner, repo, "Home")
+        return ("wiki", owner, repo, rest[1]) if len(rest) == 2 and not rest[1].startswith("_") else None
+    return None
+
+
+def _gh_lista(path: str) -> list:
+    """Every item of a paged list of the API (comments), up to _GH_MAX_PAGINAS pages."""
+    out = []
+    for page in range(1, _GH_MAX_PAGINAS + 1):
+        sep = "&" if "?" in path else "?"
+        got = gh_api(f"{path}{sep}per_page={_GH_POR_PAGINA}&page={page}") or []
+        out += got
+        if len(got) < _GH_POR_PAGINA:
+            break
+    return out
+
+
+def _gh_quem(d: dict | None) -> str:
+    return "@" + ((d or {}).get("user") or (d or {}).get("author") or {}).get("login", "?")
+
+
+def _gh_dia(ts: str | None) -> str:
+    return (ts or "")[:10] or "?"
+
+
+def _gh_corpo(body: str | None) -> str:
+    return (body or "").replace("\r\n", "\n").strip() or "(sem texto)"
+
+
+def _gh_comentarios(titulo: str, itens: list, com_arquivo: bool = False) -> str:
+    if not itens:
+        return f"## {titulo}\n\nNenhum.\n"
+    blocos = []
+    for c in itens:
+        onde = f", em `{c.get('path')}`" if com_arquivo and c.get("path") else ""
+        blocos.append(f"### {_gh_quem(c)}, {_gh_dia(c.get('created_at'))}{onde}\n\n{_gh_corpo(c.get('body'))}\n")
+    return f"## {titulo} ({len(itens)})\n\n" + "\n".join(blocos)
+
+
+def _gh_issue(kind: str, owner: str, repo: str, n: str, url: str) -> tuple[str, str]:
+    if kind == "pull":
+        d = gh_api(f"repos/{owner}/{repo}/pulls/{n}")
+        estado = "mesclado" if d.get("merged") else d.get("state", "?")
+        head = (f"# Pull request #{n}: {d.get('title', '')}\n\n- Link: {url}\n- Repositório: {owner}/{repo}\n"
+                f"- Estado: {estado}\n- Autor: {_gh_quem(d)}\n- Aberto em: {_gh_dia(d.get('created_at'))}\n"
+                f"- Ramos: {(d.get('head') or {}).get('ref', '?')} → {(d.get('base') or {}).get('ref', '?')}\n")
+        extra = "\n" + _gh_comentarios("Comentários de revisão no código",
+                                         _gh_lista(f"repos/{owner}/{repo}/pulls/{n}/comments"), com_arquivo=True)
+    else:
+        d = gh_api(f"repos/{owner}/{repo}/issues/{n}")
+        rotulos = ", ".join(l.get("name", "") for l in d.get("labels") or []) or "nenhum"
+        head = (f"# Issue #{n}: {d.get('title', '')}\n\n- Link: {url}\n- Repositório: {owner}/{repo}\n"
+                f"- Estado: {d.get('state', '?')}\n- Autor: {_gh_quem(d)}\n- Aberta em: {_gh_dia(d.get('created_at'))}\n"
+                f"- Rótulos: {rotulos}\n")
+        extra = ""
+    comentarios = _gh_comentarios("Comentários", _gh_lista(f"repos/{owner}/{repo}/issues/{n}/comments"))
+    text = f"{head}\n## Descrição\n\n{_gh_corpo(d.get('body'))}\n\n{comentarios}{extra}"
+    nome = "issue" if kind == "issue" else "pr"
+    return text, f"github-{owner}-{repo}-{nome}-{n}-{d.get('title', '')}"
+
+
+def _gh_release(owner: str, repo: str, tag: str, url: str) -> tuple[str, str]:
+    def uma(r: dict, nivel: str) -> str:
+        return (f"{nivel} {r.get('name') or r.get('tag_name', '')}\n\n- Tag: {r.get('tag_name', '?')}\n"
+                f"- Publicada em: {_gh_dia(r.get('published_at'))}\n\n{_gh_corpo(r.get('body'))}\n")
+    if tag:
+        path = (f"repos/{owner}/{repo}/releases/latest" if tag == "latest"
+                else f"repos/{owner}/{repo}/releases/tags/{urllib.parse.quote(tag, safe='')}")
+        r = gh_api(path)
+        titulo = r.get("name") or r.get("tag_name", "")
+        return (f"# Release de {owner}/{repo}: {titulo}\n\n- Link: {url}\n- Autor: {_gh_quem(r)}\n\n"
+                + uma(r, "##"), f"github-{owner}-{repo}-release-{r.get('tag_name') or titulo}")
+    rs = gh_api(f"repos/{owner}/{repo}/releases?per_page=30") or []
+    corpo = "\n".join(uma(r, "##") for r in rs) or "Nenhuma release publicada.\n"
+    return (f"# Releases de {owner}/{repo}\n\n- Link: {url}\n- Mostradas: as {len(rs)} mais recentes\n\n"
+            + corpo, f"github-{owner}-{repo}-releases")
+
+
+def _gh_perfil(owner: str, url: str) -> tuple[str, str]:
+    d = gh_api(f"users/{owner}")
+    login = d.get("login", owner)
+    linhas = [f"- {rot}: {d[k]}" for rot, k in (("Tipo", "type"), ("Bio", "bio"), ("Empresa", "company"),
+                                                 ("Local", "location"), ("Site", "blog"),
+                                                 ("Repositórios públicos", "public_repos"),
+                                                 ("Seguidores", "followers")) if d.get(k) not in (None, "")]
+    readme = None
+    caminhos = [f"repos/{login}/{login}/readme"]
+    if d.get("type") == "Organization":
+        caminhos.insert(0, f"repos/{login}/.github/contents/profile/README.md")
+    for c in caminhos:
+        try:
+            readme = gh_api(c, accept="application/vnd.github.raw")
+            break
+        except GhAusente:
+            raise
+        except GhErro:
+            continue
+    nome = f"{d['name']} (@{login})" if d.get("name") else f"@{login}"
+    text = (f"# Perfil do GitHub: {nome}\n\n- Link: {url}\n" + "\n".join(linhas) + "\n\n## README do perfil\n\n"
+            + ((readme or "").strip() or "O perfil não tem README.") + "\n")
+    return text, f"github-perfil-{login}"
+
+
+_WIKI_EXT = (".md", ".markdown", ".mediawiki", ".wiki", ".textile", ".rst", ".asciidoc", ".adoc", ".org",
+             ".creole", ".pod", ".rdoc", ".txt")
+
+
+def _gh_wiki(owner: str, repo: str, page: str, url: str) -> tuple[str, str]:
+    clone = f"https://github.com/{owner}/{repo}.wiki.git"
+    with tempfile.TemporaryDirectory() as td:
+        dest = Path(td) / "wiki"
+        if not _clonar(clone, dest):
+            raise GhErro(f"não consegui clonar a wiki pelo repositório {clone} (wiki vazia, privada, inexistente, "
+                         "sem git ou sem rede)")
+        want = page.replace(" ", "-").lower()
+        files = [f for f in dest.rglob("*") if f.is_file() and ".git" not in f.relative_to(dest).parts
+                 and f.suffix.lower() in _WIKI_EXT]
+        hit = next((f for f in files if f.stem.replace(" ", "-").lower() == want), None)
+        if not hit:
+            nomes = ", ".join(sorted(f.stem for f in files)[:20]) or "nenhuma"
+            raise GhErro(f"a página '{page}' não está no repositório {clone} (páginas: {nomes})")
+        body = hit.read_text(encoding="utf-8", errors="replace").strip()
+    return (f"# Wiki de {owner}/{repo}: {page.replace('-', ' ')}\n\n- Link: {url}\n- Arquivo: {hit.name}\n\n"
+            f"{body}\n", f"github-{owner}-{repo}-wiki-{page}")
+
+
+def via_github_page(url: str) -> tuple[int, str, str, str]:
+    """A github.com page other than a repository or a file, through `gh api` (the wiki through its own
+    repository), as clean markdown without the site's interface. (0, text, name, method) or
+    (code, "", reason, method). Never goes to the web reader."""
+    alvo = github_alvo(url)
+    if not alvo:
+        return 4, "", ("URL recusada: página do GitHub que não sei ler pela API (só repositório, arquivo, issue, "
+                       "PR, release, wiki e perfil); o leitor web traria a interface do site. Mande o link do "
+                       "repositório, do arquivo ou cole o texto."), "gh-api"
+    method = "git-clone (wiki)" if alvo[0] == "wiki" else "gh-api"
+    try:
+        if alvo[0] in ("issue", "pull"):
+            text, name = _gh_issue(*alvo, url)
+        elif alvo[0] == "release":
+            text, name = _gh_release(*alvo[1:], url)
+        elif alvo[0] == "wiki":
+            text, name = _gh_wiki(*alvo[1:], url)
+        else:
+            text, name = _gh_perfil(alvo[1], url)
+    except GhAusente:
+        return 2, "", ("esta página do GitHub é lida pelo gh (GitHub CLI), que não está instalado: instale "
+                       "(brew install gh) e entre com `gh auth login`, ou cole o texto da página."), method
+    except GhErro as e:
+        dica = " Se o gh não estiver conectado, rode `gh auth login`." if method == "gh-api" else ""
+        return 2, "", f"não consegui ler a página do GitHub: {e}.{dica}", method
+    except (ValueError, AttributeError, TypeError) as e:  # an answer of an unexpected shape
+        return 2, "", f"o gh api devolveu uma resposta inesperada ({e}).", method
+    return 0, text, name, method
 
 
 def _repo_low(rel: Path) -> bool:
@@ -1031,18 +1264,19 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
     if refused:
         return 4, {"ok": False, "error": f"URL recusada: {refused}. Nada foi baixado.", "url": None}
 
-    if github_page(url):  # the web reader would bring the site's interface (sign-in, stars, menus)
-        return 4, {"ok": False, "url": url,
-                   "error": "URL recusada: página do GitHub que não é um repositório nem um arquivo "
-                            "(issue, PR, release, perfil); o leitor web traria a interface do site. "
-                            "Mande o link do repositório ou do arquivo. Nada foi baixado."}
+    gh = None
+    if github_page(url):  # never the web reader: it would bring the site's interface (sign-in, stars, menus)
+        code, gtext, gname, gmethod = via_github_page(url)
+        if code:
+            return code, {"ok": False, "method": gmethod, "url": url, "error": gname + " Nada foi guardado."}
+        gh = (gtext, gname, "articles", gmethod)
     if x_article(url):
         return 3, {"ok": False, "error": "artigo do X (x.com/i/article/...): formato não suportado ainda. "
                    "Cole o texto do artigo ou mande o link do post que o publicou.", "url": url}
     if drive_folder_id(url):
         return _drive_folder(url, root, dry_run, again)
 
-    social = via_scrapecreators(url)
+    social = gh[:3] if gh else via_scrapecreators(url)
     sub_override = None
     if not social and repo_url(url):
         got = via_repo(repo_url(url), url)
@@ -1054,7 +1288,7 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
     try:
         if social:
             text, title, sub_override = social
-            method = "scrapecreators" if social_kind(url) else "git-clone"
+            method = gh[3] if gh else "scrapecreators" if social_kind(url) else "git-clone"
         raw = None if social else raw_endpoint(url)
         if social:
             pass
@@ -1132,7 +1366,7 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
     if exa_cortado(text) is not None:  # never save a cut text as if it were whole
         return 3, {"ok": False, "error": f"cortada: o leitor parou no caractere {exa_cortado(text)} e o resto não "
                    "veio; nada foi guardado." + hint, "method": method}
-    if method not in ("scrapecreators", "git-clone") and looks_like_login_wall(text):
+    if method not in ("scrapecreators", "git-clone", "gh-api", "git-clone (wiki)") and looks_like_login_wall(text):
         return 3, {"ok": False, "error": "parece uma página de login, não o conteúdo." + hint, "method": method}
     motivo = nao_leitura(text) if method in WEB_READERS else None
     if motivo:

@@ -520,8 +520,11 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
      documentação, os SKILL/AGENTS/CLAUDE.md e os manifestos num texto só, com o commit, e apaga a cópia.
      Changelog, LICENSE e docs de versões antigas entram por último e curtos; a seção "Ficou de fora" diz
      o que não entrou e por quê. Leia esse texto inteiro, não só o começo. Se o clone falha, o script
-     recusa: página do GitHub nunca vai ao leitor web (traria a interface do site); issue, PR, release e
-     perfil também são recusados. README com HTML sai como `.txt`: é o script que decide; nunca renomeie
+     recusa: página do GitHub nunca vai ao leitor web (traria a interface do site). Issue e PR (corpo e
+     comentários), release (título e notas) e perfil (dados e README) vêm pelo `gh api`, em markdown limpo
+     (`method: "gh-api"`); página da wiki vem do repositório `<repo>.wiki.git`. Sem o `gh`, o script recusa
+     e diz como resolver (instalar e rodar `gh auth login`); outras páginas do GitHub (discussions,
+     actions, páginas do site) seguem recusadas. README com HTML sai como `.txt`: é o script que decide; nunca renomeie
      uma fonte guardada.
    - **Imagem** (seção "Imagens" da fonte, ou link de imagem): baixe; o script guarda em `raw/assets/`.
      Abra com o Read. Gráfico, diagrama ou foto de produto fica como imagem e entra na página com

@@ -1693,11 +1693,16 @@ class TestRepoClone(unittest.TestCase):
 
     def test_444_other_github_pages_never_reach_the_web_reader(self):
         F.http_get = F.via_firecrawl = F.via_context_dev = F.via_exa_keyless = self.no_web
-        for u in ("https://github.com/ana/projeto/issues/1", "https://github.com/ana",
-                  "https://github.com/ana/projeto/releases"):
-            code, d = F.fetch_one(u, self.root)
-            self.assertEqual(code, 4, u)
-            self.assertIn("GitHub", d["error"], u)
+        saved_gh = F.gh_api
+        F.gh_api = lambda *a, **kw: self.fail("estas páginas não têm leitura pela API")
+        try:
+            for u in ("https://github.com/ana/projeto/discussions/1", "https://github.com/features",
+                      "https://github.com/ana/projeto/issues", "https://github.com/ana/projeto/actions"):
+                code, d = F.fetch_one(u, self.root)
+                self.assertEqual(code, 4, u)
+                self.assertIn("GitHub", d["error"], u)
+        finally:
+            F.gh_api = saved_gh
 
     def test_445_real_clone_through_fetch_one(self):
         repo = self.repo()
@@ -1709,6 +1714,151 @@ class TestRepoClone(unittest.TestCase):
         body = Path(d["path"]).read_text()
         self.assertNotIn("You must be signed in", body)
         self.assertIn("## Ficou de fora", body)
+
+
+class TestGithubPaginas(unittest.TestCase):
+    """Revisão: issue, PR, release, wiki e perfil do GitHub pelo `gh api` (respostas fixas), nunca pelo leitor web."""
+
+    ISSUE = {"number": 7, "title": "Captura trava com t.co", "state": "open", "user": {"login": "ana"},
+             "created_at": "2026-12-01T10:00:00Z", "labels": [{"name": "bug"}], "comments": 2,
+             "body": "Quando o post tem muitos links curtos, a captura fica presa por minutos."}
+    COMENTARIOS = [{"user": {"login": "bia"}, "created_at": "2026-12-02T09:00:00Z",
+                    "body": "Reproduzi com 40 links: levou quase dez minutos."},
+                   {"user": {"login": "ana"}, "created_at": "2026-12-03T09:00:00Z",
+                    "body": "Vou limitar o tempo total da expansão."}]
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "raw" / "articles").mkdir(parents=True)
+        names = ("gh_api", "_clonar", "http_get", "via_context_dev", "via_firecrawl", "via_exa_keyless")
+        self.saved = {n: getattr(F, n) for n in names}
+        self.answers = {}
+        self.asked = []
+
+        def fake_gh(path, accept=None):
+            self.asked.append(path)
+            if path not in self.answers:
+                raise F.GhErro("HTTP 404: Not Found")
+            return self.answers[path]
+        F.gh_api = fake_gh
+        F.http_get = F.via_context_dev = F.via_firecrawl = F.via_exa_keyless = self.no_web
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            setattr(F, k, v)
+        self.tmp.cleanup()
+
+    def no_web(self, *a, **kw):
+        raise AssertionError("página do GitHub não pode ir ao leitor web")
+
+    def _files(self):
+        return [p for p in (self.root / "raw").rglob("*") if p.is_file()]
+
+    def _ok(self, url):
+        code, d = F.fetch_one(url, self.root)
+        self.assertEqual(code, 0, d)
+        self.assertTrue(d["ok"], d)
+        body = Path(d["path"]).read_text()
+        self.assertNotIn("Sign in", body)
+        self.assertIn(f"source_url: {url}", body)
+        return d, body
+
+    def test_450_issue_with_body_and_comments(self):
+        self.answers["repos/ana/projeto/issues/7"] = self.ISSUE
+        self.answers["repos/ana/projeto/issues/7/comments?per_page=100&page=1"] = self.COMENTARIOS
+        d, body = self._ok("https://github.com/ana/projeto/issues/7")
+        self.assertEqual(d["method"], "gh-api")
+        self.assertIn("# Issue #7: Captura trava com t.co", body)
+        self.assertIn("a captura fica presa por minutos", body)
+        self.assertIn("Reproduzi com 40 links", body)
+        self.assertIn("Vou limitar o tempo total", body)
+        self.assertIn("@bia", body)
+        self.assertLess(body.index("Reproduzi"), body.index("Vou limitar"))
+
+    def test_451_pull_request_with_body_and_comments(self):
+        self.answers["repos/ana/projeto/pulls/9"] = {
+            "number": 9, "title": "Limita a expansão do t.co", "state": "closed", "merged": True,
+            "user": {"login": "ana"}, "created_at": "2026-12-04T10:00:00Z", "body": "Fecha a #7 com um limite de 15 s.",
+            "base": {"ref": "main"}, "head": {"ref": "tco"}}
+        self.answers["repos/ana/projeto/issues/9/comments?per_page=100&page=1"] = self.COMENTARIOS[:1]
+        self.answers["repos/ana/projeto/pulls/9/comments?per_page=100&page=1"] = [
+            {"user": {"login": "bia"}, "created_at": "2026-12-05T10:00:00Z", "path": "fetch_source.py",
+             "body": "Aqui falta conferir o host de cada salto."}]
+        d, body = self._ok("https://github.com/ana/projeto/pull/9/files")
+        self.assertEqual(d["method"], "gh-api")
+        self.assertIn("# Pull request #9: Limita a expansão do t.co", body)
+        self.assertIn("Fecha a #7 com um limite de 15 s.", body)
+        self.assertIn("Reproduzi com 40 links", body)
+        self.assertIn("fetch_source.py", body)
+        self.assertIn("conferir o host de cada salto", body)
+
+    def test_452_release_title_and_notes(self):
+        self.answers["repos/ana/projeto/releases/tags/v1.2.0"] = {
+            "name": "Versão 1.2", "tag_name": "v1.2.0", "published_at": "2026-12-06T10:00:00Z",
+            "author": {"login": "ana"}, "body": "## Novidades\n\n- t.co com limite de tempo"}
+        d, body = self._ok("https://github.com/ana/projeto/releases/tag/v1.2.0")
+        self.assertEqual(d["method"], "gh-api")
+        self.assertIn("Versão 1.2", body)
+        self.assertIn("t.co com limite de tempo", body)
+        self.answers["repos/ana/projeto/releases?per_page=30"] = [
+            {"name": "Versão 1.1", "tag_name": "v1.1.0", "published_at": "2026-11-01T10:00:00Z",
+             "body": "Corrige a captura de PDFs grandes."}]
+        d, body = self._ok("https://github.com/ana/projeto/releases")
+        self.assertIn("Versão 1.1", body)
+        self.assertIn("Corrige a captura de PDFs grandes.", body)
+
+    def test_453_profile_with_readme(self):
+        self.answers["users/ana"] = {"login": "ana", "name": "Ana Souza", "type": "User",
+                                     "bio": "Escrevo ferramentas de estudo.", "public_repos": 12, "followers": 30}
+        self.answers["repos/ana/ana/readme"] = "# Oi, sou a Ana\n\nAqui estão os projetos em que trabalho agora."
+        d, body = self._ok("https://github.com/ana")
+        self.assertEqual(d["method"], "gh-api")
+        self.assertIn("Ana Souza (@ana)", body)
+        self.assertIn("Escrevo ferramentas de estudo.", body)
+        self.assertIn("os projetos em que trabalho agora", body)
+
+    def test_454_wiki_page_from_the_wiki_repository(self):
+        cloned = []
+
+        def fake_clone(clone, dest):
+            cloned.append(clone)
+            dest.mkdir(parents=True)
+            (dest / "Home.md").write_text("# Início\n\nBem-vindo à wiki do projeto, com o guia e as dúvidas comuns.\n")
+            (dest / "Guia-de-uso.md").write_text("# Guia de uso\n\nInstale, rode o script e confira a pasta raw.\n")
+            return True
+        F._clonar = fake_clone
+        d, body = self._ok("https://github.com/ana/projeto/wiki/Guia-de-uso")
+        self.assertEqual(cloned, ["https://github.com/ana/projeto.wiki.git"])
+        self.assertIn("rode o script e confira a pasta raw", body)
+        self.assertNotIn("Bem-vindo", body)
+        d, body = self._ok("https://github.com/ana/projeto/wiki")
+        self.assertIn("Bem-vindo à wiki do projeto", body)
+
+    def test_455_wiki_failure_is_refused_with_a_reason(self):
+        F._clonar = lambda clone, dest: False
+        code, d = F.fetch_one("https://github.com/ana/projeto/wiki/Guia", self.root)
+        self.assertEqual(code, 2, d)
+        self.assertIn("projeto.wiki.git", d["error"])
+        self.assertEqual(self._files(), [])
+
+    def test_456_without_gh_refuses_saying_how_to_fix(self):
+        def sem_gh(path, accept=None):
+            raise F.GhAusente("gh não instalado")
+        F.gh_api = sem_gh
+        for u in ("https://github.com/ana/projeto/issues/7", "https://github.com/ana"):
+            code, d = F.fetch_one(u, self.root)
+            self.assertEqual(code, 2, d)
+            self.assertFalse(d["ok"])
+            self.assertIn("gh auth login", d["error"])
+            self.assertIn("instale", d["error"])
+        self.assertEqual(self._files(), [])
+
+    def test_457_missing_issue_is_refused(self):
+        code, d = F.fetch_one("https://github.com/ana/projeto/issues/404", self.root)
+        self.assertEqual(code, 2, d)
+        self.assertIn("404", d["error"])
+        self.assertEqual(self._files(), [])
 
 
 class TestTcoXDrive(unittest.TestCase):
