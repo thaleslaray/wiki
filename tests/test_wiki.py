@@ -2212,6 +2212,134 @@ class TestFichaDaFonte(unittest.TestCase):
         self.assertEqual(data["sha256"], out["sha256"])
 
 
+class TestConfiabilidade(unittest.TestCase):
+    """Frente dono, tarefa 01: confiabilidade da fonte pela régua fixa, e o lint confere a confiança do conceito."""
+
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def fonte(self, nome, url, *args):
+        p = self.w.root / f"raw/articles/{nome}.md"
+        self.w.write(f"raw/articles/{nome}.md", f"texto de {nome}\nsegunda linha\n")
+        run("raw_hash.py", "stamp", str(p), "--url", url, "--date", "2026-12-15", *args, check=True)
+        return W.parse_frontmatter(p.read_text())[0]
+
+    def test_700_regua_pelo_tipo_e_pela_origem(self):
+        casos = [("doc", "https://docs.anthropic.com/pt/guia", ("--tipo", "pagina"), "alta"),
+                 ("repo", "https://github.com/karpathy/nanochat", ("--tipo", "repositorio"), "alta"),
+                 ("paper", "https://arxiv.org/abs/2401.00001", ("--tipo", "pdf"), "alta"),
+                 ("blog", "https://blog.exemplo.com/post-sobre-rag", ("--tipo", "pagina"), "media"),
+                 ("tweet", "https://x.com/fulano/status/1", ("--tipo", "post"), "baixa"),
+                 ("video", "https://www.youtube.com/watch?v=abc", ("--tipo", "transcricao"), "baixa"),
+                 ("colado", "https://colado.local/x", ("--tipo", "texto-colado"), "baixa")]
+        for nome, url, args, esperado in casos:
+            self.assertEqual(self.fonte(nome, url, *args).get("confiabilidade"), esperado, nome)
+
+    def test_701_dono_corrige_a_regua_e_fonte_antiga_nao_muda(self):
+        self.assertEqual(self.fonte("anuncio", "https://www.anthropic.com/news/x", "--tipo", "pagina",
+                                    "--confiabilidade", "alta")["confiabilidade"], "alta")
+        before = (self.w.root / "raw/articles/src.md").read_text()
+        run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/src.md"), check=True)
+        self.assertEqual(before, (self.w.root / "raw/articles/src.md").read_text())
+        r = run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/src.md"), "--confiabilidade", "otima")
+        self.assertEqual(r.returncode, 2)
+
+    def conceito(self, confianca, *fontes):
+        self.w.page("concepts/tema.md", "Tema", "concept", ["rag"], "Liga [[alpha]] e [[beta]].",
+                    sources="[" + ", ".join(f"raw/articles/{f}.md" for f in fontes) + "]")
+        t = (self.w.root / "concepts/tema.md").read_text().replace("confidence: medium", f"confidence: {confianca}")
+        self.w.write("concepts/tema.md", t)
+        self.w.reindex()
+        return [f for f in self.w.lint()["findings"] if f["check"] == "confianca-fontes"]
+
+    def test_702_lint_confere_a_confianca_contra_as_fontes(self):
+        self.fonte("doc", "https://docs.ex.com/guia", "--tipo", "pagina")
+        self.fonte("blog", "https://blog.ex.org/a", "--tipo", "pagina")
+        self.fonte("blog2", "https://outro.ex.net/b", "--tipo", "pagina")
+        self.fonte("t1", "https://x.com/ana/status/1", "--tipo", "post", "--autor", "Ana")
+        self.fonte("t2", "https://x.com/ana/status/2", "--tipo", "post", "--autor", "Ana")
+        self.assertEqual(self.conceito("high", "doc", "blog"), [])
+        achado = self.conceito("high", "blog", "blog2")
+        self.assertEqual([f["severity"] for f in achado], ["info"])
+        self.assertIn("nenhuma de confiabilidade alta", achado[0]["message"])
+        self.assertIn("só fontes de confiabilidade baixa", self.conceito("medium", "t1", "t2")[0]["message"])
+        self.assertIn("mesma origem", self.conceito("high", "t1", "t2")[0]["message"])
+        self.assertEqual(self.conceito("low", "t1", "t2"), [])
+        self.assertEqual(self.conceito("medium", "blog"), [])  # fonte antiga ou única: a régua não força nada
+
+
+class TestEscritoPor(unittest.TestCase):
+    """Frente dono, tarefa 04: escrito_por marca quem escreveu; [!research], o que veio de fora da fonte."""
+
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def achados(self, extra="", corpo="Liga [[beta]] e [[gamma]]."):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], corpo, extra=extra)
+        return [(f["check"], f["severity"], f["message"]) for f in self.w.lint()["findings"]
+                if f["path"] == "concepts/alpha.md"]
+
+    def test_710_escrito_por_valido_passa_e_invalido_nao(self):
+        base = self.achados()
+        for v in ("ia", "dono", "ia-revisado"):
+            self.assertEqual(self.achados(f"escrito_por: {v}\n"), base, v)
+        ruim = self.achados("escrito_por: robo\n")
+        self.assertIn("escrito-por", [c for c, _, _ in ruim])
+        self.assertTrue(any(s == "error" and "robo" in m for c, s, m in ruim if c == "escrito-por"))
+
+    def test_711_research_com_fonte_passa_e_sem_fonte_avisa(self):
+        base = self.achados()
+        com = ("Liga [[beta]] e [[gamma]].\n\n> [!research] Buscado fora da fonte em 2026-12-17\n"
+               "> A licença mudou para MIT em 2026. https://github.com/ex/repo/blob/main/LICENSE\n")
+        self.assertEqual(self.achados(corpo=com), base)
+        sem = "Liga [[beta]] e [[gamma]].\n\n> [!research] Buscado fora da fonte\n> A licença mudou para MIT.\n"
+        r = [x for x in self.achados(corpo=sem) if x[0] == "research"]
+        self.assertEqual([s for _, s, _ in r], ["info"])
+        self.assertIn("de onde veio", r[0][2])
+
+
+class TestRegrasDoDono(unittest.TestCase):
+    """Frente dono, tarefa 05: a correção do dono vira regra no SCHEMA, e as páginas que a quebram são listadas."""
+
+    def setUp(self):
+        self.w = Wiki()
+        self.w.page("concepts/delta.md", "Delta", "concept", ["rag"], "Uma página órfã liga [[alpha]] e [[beta]].")
+        self.w.reindex()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def regra(self, *args):
+        return run("wiki_regras.py", *args, "--wiki", str(self.w.root), "--today", TODAY)
+
+    def test_720_correcao_vira_linha_no_schema_e_lista_as_paginas(self):
+        r = self.regra("add", 'Não chamar página solta de "órfã"', "--procura", "órfã", "--procura", "orfa")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        schema = (self.w.root / "SCHEMA.md").read_text()
+        self.assertIn("## Preferências / Não fazer", schema)
+        self.assertIn('- Não chamar página solta de "órfã" (procura: órfã | orfa)', schema)
+        self.assertIn(f"## [{TODAY}] update | Regra nova: Não chamar", (self.w.root / "log.md").read_text())
+        self.assertIn("concepts/delta.md", r.stdout)
+        self.assertNotIn("concepts/alpha.md", r.stdout)
+        c = self.regra("check")
+        self.assertIn("concepts/delta.md", c.stdout)
+        self.assertIn("regra", [f["check"] for f in self.w.lint()["findings"] if f["path"] == "concepts/delta.md"])
+
+    def test_721_regra_repetida_ou_vazia_nao_muda_nada(self):
+        self.assertEqual(self.regra("add", "Sem emoji nos títulos").returncode, 0)
+        antes = ((self.w.root / "SCHEMA.md").read_text(), (self.w.root / "log.md").read_text())
+        for args in (("add", "sem emoji nos títulos"), ("add", "  ")):
+            self.assertEqual(self.regra(*args).returncode, 2, args)
+        self.assertEqual(((self.w.root / "SCHEMA.md").read_text(), (self.w.root / "log.md").read_text()), antes)
+        self.assertIn("Sem emoji nos títulos", self.regra("list").stdout)
+
+
 class TestDocsEspelho(unittest.TestCase):
     """Tarefa 08: documentação que volta como menu ou cortada é tentada pelo <url>.md e pelo /llms.txt."""
 

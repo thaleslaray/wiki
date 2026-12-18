@@ -5,11 +5,14 @@ usage:
   raw_hash.py stamp FILE [--url URL] [--date YYYY-MM-DD]
                   [--autor NOME] [--publicado AAAA-MM-DD] [--tipo TIPO]
                   [--completa sim|nao|nao-conferido] [--motivo TEXTO] [--veio-de URL]
+                  [--confiabilidade alta|media|baixa]
       Adds or refreshes source_url / ingested / sha256 on a raw file.
       The hash covers only the body (everything after the closing ---).
       The ficha (autor, publicado, tipo, tamanho, completa, motivo_incompleta, veio_de)
       is written when any ficha option is given or the file already has one; then
       tamanho (lines of the body) is recounted and completa defaults to nao-conferido.
+      confiabilidade comes from the SCHEMA's fixed rule (tipo + origin) whenever a ficha
+      option is given; --confiabilidade overrides it.
       Without ficha options an old source keeps its header line for line, so the
       ^[raw/...:N] citations into it do not move.
   raw_hash.py check FILE [--url URL]
@@ -43,7 +46,37 @@ TIPOS = {"pagina": "pagina", "página": "pagina", "post": "post", "repositorio":
          "repositório": "repositorio", "pdf": "pdf", "texto-colado": "texto-colado", "texto colado": "texto-colado",
          "transcricao": "transcricao", "transcrição": "transcricao"}
 COMPLETA = ("sim", "nao", "nao-conferido")
-FICHA = ("autor", "publicado", "tipo", "tamanho", "completa", "motivo_incompleta", "veio_de")
+FICHA = ("autor", "publicado", "tipo", "tamanho", "completa", "motivo_incompleta", "veio_de", "confiabilidade")
+CONFIABILIDADE = ("alta", "media", "baixa")
+# A régua fixa do SCHEMA ("Confiabilidade da fonte"): pelo tipo e pela origem (source_url, ou veio_de).
+_SOCIAL = ("x.com", "twitter.com", "instagram.com", "tiktok.com", "youtube.com", "youtu.be", "facebook.com",
+           "linkedin.com", "threads.net", "threads.com", "reddit.com", "bsky.app")
+_REPO = ("github.com", "gitlab.com", "codeberg.org", "bitbucket.org")
+_ARTIGO = ("arxiv.org", "doi.org", "openreview.net", "aclanthology.org", "acm.org", "ieee.org", "nature.com",
+           "science.org", "sciencedirect.com", "springer.com", "ncbi.nlm.nih.gov", "biorxiv.org", "medrxiv.org")
+_DOC_PATH = re.compile(r"/(docs?|documentation|reference|api-reference|manual|guides?)(/|$)", re.I)
+
+
+def _host_in(host: str, hosts: tuple) -> bool:
+    return any(host == h or host.endswith("." + h) for h in hosts)
+
+
+def regua_confiabilidade(tipo: str | None, origem: str | None) -> str:
+    """alta | media | baixa, pela régua fixa: documentação, repositório e artigo científico são alta;
+    post, rede social e texto colado sem origem são baixa; o resto (blog, página, PDF qualquer) é media."""
+    from urllib.parse import urlparse
+    u = urlparse(origem or "")
+    host = (u.hostname or "").lower().removeprefix("www.")
+    if tipo == "post" or _host_in(host, _SOCIAL):
+        return "baixa"
+    if tipo == "repositorio" or _host_in(host, _REPO) or _host_in(host, _ARTIGO):
+        return "alta"
+    if host.split(".")[0] in ("docs", "developer", "developers", "learn") or host.endswith("readthedocs.io") \
+            or _DOC_PATH.search(u.path or ""):
+        return "alta"
+    if tipo == "texto-colado":
+        return "baixa"
+    return "media"
 _OWN = re.compile(r"^(source_url|ingested|sha256|" + "|".join(FICHA) + r"):")
 
 
@@ -58,6 +91,9 @@ def check_ficha(ficha: dict) -> str | None:
     d = ficha.get("publicado")
     if d is not None and not re.fullmatch(r"\d{4}(-\d{2}(-\d{2})?)?", d.strip()):
         return "--publicado deve ser AAAA-MM-DD (ou AAAA-MM, ou AAAA), a data que a própria fonte diz"
+    k = ficha.get("confiabilidade")
+    if k is not None and k.strip().lower().replace("é", "e") not in CONFIABILIDADE:
+        return "--confiabilidade deve ser alta, media ou baixa"
     return None
 
 
@@ -84,6 +120,12 @@ def stamp(path: Path, url: str | None, date: str | None, ficha: dict | None = No
             if ficha["completa"] != "nao":
                 ficha["motivo_incompleta"] = None  # the reason goes away with the problem
         ficha["tamanho"] = len(body.splitlines())
+        if "confiabilidade" in ficha:
+            ficha["confiabilidade"] = ficha["confiabilidade"].strip().lower().replace("é", "e")
+        elif ficha.keys() - {"tamanho"}:  # a ficha mudou: a régua roda de novo; sem opções, nada se move
+            tipo = ficha.get("tipo") or (old_lines.get("tipo", "").split(":", 1)[-1].strip() or None)
+            vd = ficha.get("veio_de") or (old_lines.get("veio_de", "").split(":", 1)[-1].strip() or None)
+            ficha["confiabilidade"] = regua_confiabilidade(tipo, src or vd)
         for k in FICHA:
             if k in ficha:
                 if ficha[k] is not None and str(ficha[k]).strip() != "":
@@ -208,11 +250,12 @@ def main() -> int:
     ap.add_argument("--completa", help="sim | nao | nao-conferido")
     ap.add_argument("--motivo", help="why the source is incomplete (with --completa nao)")
     ap.add_argument("--veio-de", dest="veio_de", help="the source this one was downloaded from (post, Drive folder)")
+    ap.add_argument("--confiabilidade", help="alta | media | baixa: só quando a régua do SCHEMA erra")
     x = ap.parse_args()
     p = Path(x.path).expanduser()
     if x.cmd == "stamp":
         ficha = {"autor": x.autor, "publicado": x.publicado, "tipo": x.tipo, "completa": x.completa,
-                 "motivo_incompleta": x.motivo, "veio_de": x.veio_de}
+                 "motivo_incompleta": x.motivo, "veio_de": x.veio_de, "confiabilidade": x.confiabilidade}
         problem = check_ficha(ficha)
         if problem:
             print(problem, file=sys.stderr)

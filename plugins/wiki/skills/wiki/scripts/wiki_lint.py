@@ -22,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wikilib as W
 import wiki_revisao as R  # noqa: E402
+import wiki_regras as RG  # noqa: E402
 
 REQUIRED = ("title", "created", "updated", "type", "tags", "sources")
 TYPES = {"entity", "concept", "comparison", "query", "summary"}
@@ -36,7 +37,12 @@ LABEL = {
     "shallow": "lida por cima", "listed-not-cited": "fonte só listada", "fila": "fila de decisão", "sintese": "síntese",
     "raw-ficha": "fonte sem ficha", "raw-incompleta": "fonte incompleta",
     "citation-wide": "citação larga", "por-cima": "lida por cima",
+    "confianca-fontes": "confiança × fontes", "escrito-por": "quem escreveu", "research": "buscado fora da fonte",
+    "regra": "regra do dono",
 }
+ESCRITO_POR = ("ia", "dono", "ia-revisado")
+RESEARCH_RE = re.compile(r"^>\s*\[!research\][^\n]*(?:\n>[^\n]*)*", re.M | re.I)
+_DE_ONDE = re.compile(r"https?://|\^\[raw/|\[\^[^\]\s]+\]|\[\[")
 
 LABEL["superada"] = "afirmação superada"
 SUPERADA_RE = re.compile(r"^>\s*\[!superada\][ \t]*(.*)$", re.I)
@@ -248,6 +254,14 @@ def main() -> int:
         elif conf is None and len(srcs) == 1:
             add("info", "confidence", rp, "só uma fonte e sem nível de confiança marcado")
 
+        # quem escreveu (escrito_por) e o que veio de fora da fonte (> [!research])
+        if data.get("escrito_por") is not None and data["escrito_por"] not in ESCRITO_POR:
+            add("error", "escrito-por", rp, f"escrito_por: '{data['escrito_por']}' não vale (use {', '.join(ESCRITO_POR)})")
+        for bloco in RESEARCH_RE.findall(W.strip_code(body)):
+            if not _DE_ONDE.search(bloco):
+                add("info", "research", rp, "bloco [!research] sem dizer de onde veio (link, fonte em raw/ ou página)",
+                    "acrescente o link ou a citação; o que é só memória vai para ## A conferir")
+
         # fila de decisão (páginas de estudo em sources/)
         if rp.startswith("sources/"):
             for campo, validos in (("status", R.STATUS), ("decisao", R.DECISOES), ("sugestao", R.DECISOES),
@@ -359,6 +373,38 @@ def main() -> int:
             motivo = str(data.get("motivo_incompleta") or "sem motivo anotado")
             add("review", "raw-incompleta", rp, f"fonte guardada incompleta: {motivo}",
                 "busque o texto inteiro (outro leitor, o PDF, colar o texto) e guarde a nova versão; ou aceite como está")
+
+    # confiança da página × confiabilidade das fontes (régua do SCHEMA, "Concept Pages"); aviso leve
+    ficha_raw = {}
+    for p in raws:
+        d, _, _ = W.parse_frontmatter(W.read(p)) if p.suffix.lower() in (".md", ".markdown", ".txt") else (None, "", None)
+        if d:
+            host = re.sub(r"^www\.", "", re.sub(r"^\w+://([^/]+).*$", r"\1", str(d.get("source_url") or "")))
+            ficha_raw[W.rel(root, p)] = (str(d.get("confiabilidade") or ""), str(d.get("autor") or host).lower())
+    for rp, inf in info.items():
+        conf = inf["data"].get("confidence")
+        fichas = [ficha_raw.get(str(s).strip()) for s in W.as_list(inf["data"].get("sources"))]
+        if rp.startswith("sources/") or conf not in ("high", "medium") or len(fichas) < 2 or None in fichas:
+            continue
+        niveis = [n for n, _ in fichas]
+        if "" in niveis:
+            continue  # fonte antiga sem confiabilidade: a régua não tem com o que comparar
+        motivos = []
+        if set(niveis) == {"baixa"}:
+            motivos.append("só fontes de confiabilidade baixa (post, rede social): a régua pede low")
+        if conf == "high" and "alta" not in niveis:
+            motivos.append("high sem nenhuma de confiabilidade alta (documentação, artigo, repositório)")
+        if conf == "high" and len({o for _, o in fichas}) < 2:
+            motivos.append("high com fontes da mesma origem, que contam como uma")
+        if motivos:
+            add("info", "confianca-fontes", rp, f"confiança {conf}, mas " + "; ".join(motivos),
+                "ajuste confidence: pela régua do SCHEMA, ou diga na página por que fica assim")
+
+    # regras do dono (SCHEMA, "Preferências / Não fazer"): páginas que quebram uma regra com termo de busca
+    for texto, termos in RG.rules_of(schema_text):
+        for rp in RG.breaking_pages(root, termos):
+            add("review", "regra", rp, f"quebra a regra do dono: {texto}",
+                "mostre ao dono e corrija com o OK dele (wiki_regras.py check lista todas)")
 
     # stale: page updated far older than the newest raw source mentioning it
     for rp, inf in info.items():

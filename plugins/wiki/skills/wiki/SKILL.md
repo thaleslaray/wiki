@@ -63,12 +63,13 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wikilib.py --status` | diz o estado do wiki: `criar`, `configurar`, `pronto` ou `ocupada`, e a pasta |
 | `wiki_init.py` | cria o wiki a partir dos modelos fixos, sempre igual; confere a estrutura e salva no histórico; recusa pasta que já tem wiki ou outras coisas |
 | `wiki_tags.py list \| add "Grupo" tag` | mostra a lista de tags e o uso de cada uma; `add` é o único jeito de criar tag nova: confere o formato, recusa tag repetida ou parecida com uma da lista e registra no `log.md` |
+| `wiki_regras.py add "regra" [--procura TERMO] \| list \| check` | grava a correção do dono em "Preferências / Não fazer" no SCHEMA, registra no `log.md` e lista as páginas que quebram a regra |
 | `wiki_obsidian.py conferir \| aplicar \| abrir` | confere e completa a configuração do Obsidian do wiki (sem mudar o que já existe) e abre o cofre no Obsidian, no Mac |
 | `wiki_cobertura.py [FONTE...] [--rasas]` | mostra, por fonte, quantas linhas e citações ela tem nas páginas e marca as lidas por cima (150+ linhas, no máximo 1 citação) |
 | `wiki_ligar.py [--apply]` | diz se o wiki está ligado às instruções globais do Claude; com `--apply`, acrescenta a seção Wiki de texto fixo (versão com ou sem o cérebro), sem mexer no resto |
 | `wiki_config.py --domain "..." --tags "Grupo: a, b; ..."` | grava o assunto e as tags num wiki recém-criado; confere as tags (10 a 20, minúsculas, sem acento, sem repetição) e recusa wiki já configurado |
 | `fetch_source.py URL [URL...] \| --lista ARQ` | captura uma ou várias URLs em `raw/` pelo caminho mais fiel, em paralelo, e carimba o hash; posts de X, Instagram, TikTok e YouTube vão pelo ScrapeCreators quando há a chave; recusa URL com credencial ou endereço interno |
-| `raw_hash.py stamp ARQ [--url URL] [--autor --publicado --tipo --completa --motivo --veio-de]` | grava `source_url`, `ingested` e `sha256` no frontmatter de uma fonte em `raw/`, e a ficha (autor, data de publicação, tipo, tamanho, completa, `veio_de`) |
+| `raw_hash.py stamp ARQ [--url URL] [--autor --publicado --tipo --completa --motivo --veio-de --confiabilidade]` | grava `source_url`, `ingested` e `sha256` no frontmatter de uma fonte em `raw/`, e a ficha (autor, data de publicação, tipo, tamanho, completa, `veio_de`, `confiabilidade` pela régua do SCHEMA) |
 | `raw_hash.py check DIR --url URL` | antes de reingerir: diz `new`, `unchanged` ou `changed` |
 | `raw_diff.py DIR --url URL` (ou `ANTES DEPOIS`) | compara a captura nova de uma fonte com a anterior, em blocos: o que entrou, saiu, mudou e mudou de lugar, com as linhas |
 | `raw_hash.py numbered ARQ [--from N --to M]` | mostra a fonte com o número de cada linha, para citar com `[^n]: raw/...:N-M` |
@@ -356,6 +357,8 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      lista à mão.** Se o script recusar porque a tag é parecida com uma da lista, use a da lista. Assunto
      de passagem não ganha tag.
    - **summary:** toda página tem uma linha de `summary:` no frontmatter (vira a linha do índice).
+   - **Quem escreveu:** página que você cria leva `escrito_por: ia`; vira `ia-revisado` quando o dono diz que
+     leu e aprovou, e `dono` quando ele mesmo escreveu. Não mude o de uma página escrita pelo dono.
    - **Proveniência:** em páginas que juntam 3 ou mais fontes, cite com as linhas de `raw_hash.py numbered`, em
      **nota de rodapé**, para o texto ficar limpo de ler: `[^1]` no fim da frase e, no fim da página, uma linha por
      nota, `[^1]: raw/articles/fonte.md:12-18`. Numere as notas na ordem em que aparecem. Não use a forma antiga
@@ -369,7 +372,8 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
        `[^2]: raw/a.md:10-12, raw/a.md:40`;
      - o que é conclusão sua, e não da fonte, fica sem citação e dito como tal ("leitura deste wiki").
    - **Confiança:** tema opinativo, que muda rápido, ou de uma fonte só: `confidence: medium` ou `low`.
-     `high` só com apoio de várias fontes.
+     `high` só com apoio de várias fontes de origens diferentes e pelo menos uma com `confiabilidade: alta`
+     na ficha; só fontes `baixa` pede `low`. O lint avisa quando a confiança não bate com as fontes.
 
 ⑤ **Atualize a navegação:**
    - `wiki_index.py` (reconstrói o índice com as páginas novas e a contagem).
@@ -420,7 +424,8 @@ Quando o usuário perguntar algo do domínio do wiki:
 ⑤ **O que você descobriu fora do wiki volta para o wiki** (não fica só na conversa):
    - **Conferiu numa fonte agora** (repositório, site oficial, documento): capture a fonte em `raw/`
      (`fetch_source.py`) e atualize a página com a informação, a citação e a data ("conferido em
-     AAAA-MM-DD"). Se isso resolve uma contradição, registre a resolução na página, mantendo as duas versões
+     AAAA-MM-DD"). O que veio de fora das fontes da página vai num bloco
+     `> [!research] Buscado fora da fonte em AAAA-MM-DD`, com o link ou a citação dentro. Se isso resolve uma contradição, registre a resolução na página, mantendo as duas versões
      com data; quem decide apagar a versão errada é o usuário.
    - **Só sabe de memória, sem conferir:** não grave como fato. Acrescente à seção `## A conferir` da página
      ("do conhecimento do modelo, sem fonte, em AAAA-MM-DD") e ofereça conferir.
@@ -609,6 +614,14 @@ com uma cor por pasta (conceitos, entidades, comparações, perguntas) e setas.
   o antigo em `graph.json.antes`. Com o Obsidian aberto, diga para fechar (Cmd+Q) e abrir de novo.
 - **Nunca edite à mão** os arquivos de `.obsidian/`.
 - Sincronização entre máquinas e o Obsidian sem interface (servidores): `references/obsidian.md`.
+
+### Correção do dono vira regra
+
+Quando o dono corrige algo que vale para o wiki todo ("não chame de órfã", "não use emoji no título"),
+grave como regra: `python3 "$S/wiki_regras.py" add "a regra, nas palavras dele" --procura "termo"` (um
+`--procura` por forma de achar a quebra; sem termo, leia as páginas que a regra pode tocar). Nunca edite a
+seção à mão. Mostre ao dono a lista de páginas que o script dá e corrija com o OK dele (10 ou mais, mostre o
+plano antes). Leia as regras do SCHEMA antes de escrever; a verificação lista as páginas que voltarem a quebrar.
 
 ## Armadilhas
 

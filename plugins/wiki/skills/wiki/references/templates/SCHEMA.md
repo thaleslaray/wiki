@@ -45,8 +45,12 @@ confidence: high | medium | low
 contested: true
 contradictions: [outra-pagina]
 fontes_por_cima: [raw/articles/fonte.md:120-180]   # só blocos sem conteúdo reutilizável, um a um, com as linhas
+escrito_por: ia | dono | ia-revisado        # quem escreveu a página; ia-revisado = o dono leu e aprovou
 ---
 ```
+
+O que o agente buscou fora das fontes da página (uma conferência na web, um dado novo) vai num bloco
+`> [!research]`, com a data e de onde veio (link, fonte em `raw/` ou página). O lint avisa o bloco sem origem.
 
 `confidence` e `contested` são recomendados em temas opinativos ou que mudam rápido.
 O lint lista `contested: true` e `confidence: low` para revisão.
@@ -93,8 +97,18 @@ tamanho: 120                  # linhas do corpo, contadas pelo script
 completa: sim                 # sim | nao | nao-conferido
 motivo_incompleta: "..."      # só com completa: nao
 veio_de: https://...          # quando foi baixada a partir de outra (link do post, pasta do Drive)
+confiabilidade: media         # alta | media | baixa, pela régua abaixo
 ---
 ```
+
+**Confiabilidade da fonte** (régua fixa, aplicada pelo script a partir do `tipo` e da origem, o `source_url`):
+
+- `alta`: documentação oficial (`docs.`, `developer.`, caminho `/docs/`), repositório (GitHub, GitLab) e
+  artigo científico (arXiv, DOI, revistas);
+- `baixa`: post e rede social (X, Instagram, TikTok, YouTube, LinkedIn, Reddit) e texto colado;
+- `media`: o resto (blog, página de notícia, PDF qualquer, transcrição de aula).
+
+Quando a régua erra (um anúncio oficial fora de `docs.`), o dono corrige com `--confiabilidade`.
 
 As linhas de `autor` em diante são a ficha da fonte; o `sha256` cobre só o corpo, então a ficha não o muda.
 Fonte antiga sem ficha continua valendo (o lint só avisa, em "Para saber"); `completa: nao` aparece no
@@ -142,7 +156,7 @@ Com 3 fontes ou mais, e o sim do dono, a página ganha a síntese completa, nest
 6. `## Fontes`: a lista das fontes, com `[[nome]]` da página de estudo.
 
 O "Entendimento atual" só muda quando o efeito não é "não muda". Confiança do conceito: `high` só quando
-várias fontes concordam e pelo menos uma é de confiabilidade alta (documentação, artigo, repositório);
+várias fontes concordam e pelo menos uma tem `confiabilidade: alta` na ficha (documentação, artigo, repositório);
 `low` com uma fonte só ou só redes sociais; contradição aberta acrescenta `contested: true`. Várias
 fontes da mesma origem (o mesmo autor, o mesmo anúncio repetido) contam como uma: repetição não é consenso.
 
@@ -150,6 +164,10 @@ fontes da mesma origem (o mesmo autor, o mesmo anúncio repetido) contam como um
 
 Comparações lado a lado: o que se compara e por quê; dimensões (de preferência em tabela);
 veredito ou síntese; fontes.
+
+## Preferências / Não fazer
+
+<!-- Correções do dono que valem para o wiki todo. Regra nova entra só pelo scripts/wiki_regras.py add. -->
 
 ## Update Policy
 
