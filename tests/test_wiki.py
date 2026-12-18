@@ -2212,6 +2212,65 @@ class TestFichaDaFonte(unittest.TestCase):
         self.assertEqual(data["sha256"], out["sha256"])
 
 
+class TestConfiabilidade(unittest.TestCase):
+    """Frente dono, tarefa 01: confiabilidade da fonte pela régua fixa, e o lint confere a confiança do conceito."""
+
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def fonte(self, nome, url, *args):
+        p = self.w.root / f"raw/articles/{nome}.md"
+        self.w.write(f"raw/articles/{nome}.md", f"texto de {nome}\nsegunda linha\n")
+        run("raw_hash.py", "stamp", str(p), "--url", url, "--date", "2026-12-15", *args, check=True)
+        return W.parse_frontmatter(p.read_text())[0]
+
+    def test_700_regua_pelo_tipo_e_pela_origem(self):
+        casos = [("doc", "https://docs.anthropic.com/pt/guia", ("--tipo", "pagina"), "alta"),
+                 ("repo", "https://github.com/karpathy/nanochat", ("--tipo", "repositorio"), "alta"),
+                 ("paper", "https://arxiv.org/abs/2401.00001", ("--tipo", "pdf"), "alta"),
+                 ("blog", "https://blog.exemplo.com/post-sobre-rag", ("--tipo", "pagina"), "media"),
+                 ("tweet", "https://x.com/fulano/status/1", ("--tipo", "post"), "baixa"),
+                 ("video", "https://www.youtube.com/watch?v=abc", ("--tipo", "transcricao"), "baixa"),
+                 ("colado", "https://colado.local/x", ("--tipo", "texto-colado"), "baixa")]
+        for nome, url, args, esperado in casos:
+            self.assertEqual(self.fonte(nome, url, *args).get("confiabilidade"), esperado, nome)
+
+    def test_701_dono_corrige_a_regua_e_fonte_antiga_nao_muda(self):
+        self.assertEqual(self.fonte("anuncio", "https://www.anthropic.com/news/x", "--tipo", "pagina",
+                                    "--confiabilidade", "alta")["confiabilidade"], "alta")
+        before = (self.w.root / "raw/articles/src.md").read_text()
+        run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/src.md"), check=True)
+        self.assertEqual(before, (self.w.root / "raw/articles/src.md").read_text())
+        r = run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/src.md"), "--confiabilidade", "otima")
+        self.assertEqual(r.returncode, 2)
+
+    def conceito(self, confianca, *fontes):
+        self.w.page("concepts/tema.md", "Tema", "concept", ["rag"], "Liga [[alpha]] e [[beta]].",
+                    sources="[" + ", ".join(f"raw/articles/{f}.md" for f in fontes) + "]")
+        t = (self.w.root / "concepts/tema.md").read_text().replace("confidence: medium", f"confidence: {confianca}")
+        self.w.write("concepts/tema.md", t)
+        self.w.reindex()
+        return [f for f in self.w.lint()["findings"] if f["check"] == "confianca-fontes"]
+
+    def test_702_lint_confere_a_confianca_contra_as_fontes(self):
+        self.fonte("doc", "https://docs.ex.com/guia", "--tipo", "pagina")
+        self.fonte("blog", "https://blog.ex.org/a", "--tipo", "pagina")
+        self.fonte("blog2", "https://outro.ex.net/b", "--tipo", "pagina")
+        self.fonte("t1", "https://x.com/ana/status/1", "--tipo", "post", "--autor", "Ana")
+        self.fonte("t2", "https://x.com/ana/status/2", "--tipo", "post", "--autor", "Ana")
+        self.assertEqual(self.conceito("high", "doc", "blog"), [])
+        achado = self.conceito("high", "blog", "blog2")
+        self.assertEqual([f["severity"] for f in achado], ["info"])
+        self.assertIn("nenhuma de confiabilidade alta", achado[0]["message"])
+        self.assertIn("só fontes de confiabilidade baixa", self.conceito("medium", "t1", "t2")[0]["message"])
+        self.assertIn("mesma origem", self.conceito("high", "t1", "t2")[0]["message"])
+        self.assertEqual(self.conceito("low", "t1", "t2"), [])
+        self.assertEqual(self.conceito("medium", "blog"), [])  # fonte antiga ou única: a régua não força nada
+
+
 class TestDocsEspelho(unittest.TestCase):
     """Tarefa 08: documentação que volta como menu ou cortada é tentada pelo <url>.md e pelo /llms.txt."""
 

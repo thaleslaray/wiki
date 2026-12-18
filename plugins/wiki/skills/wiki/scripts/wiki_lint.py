@@ -35,6 +35,7 @@ LABEL = {
     "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura", "citation-lines": "citação sem linha",
     "shallow": "lida por cima", "listed-not-cited": "fonte só listada", "fila": "fila de decisão", "sintese": "síntese",
     "raw-ficha": "fonte sem ficha", "raw-incompleta": "fonte incompleta",
+    "confianca-fontes": "confiança × fontes",
 }
 
 SEVERITY = [
@@ -319,6 +320,32 @@ def main() -> int:
             motivo = str(data.get("motivo_incompleta") or "sem motivo anotado")
             add("review", "raw-incompleta", rp, f"fonte guardada incompleta: {motivo}",
                 "busque o texto inteiro (outro leitor, o PDF, colar o texto) e guarde a nova versão; ou aceite como está")
+
+    # confiança da página × confiabilidade das fontes (régua do SCHEMA, "Concept Pages"); aviso leve
+    ficha_raw = {}
+    for p in raws:
+        d, _, _ = W.parse_frontmatter(W.read(p)) if p.suffix.lower() in (".md", ".markdown", ".txt") else (None, "", None)
+        if d:
+            host = re.sub(r"^www\.", "", re.sub(r"^\w+://([^/]+).*$", r"\1", str(d.get("source_url") or "")))
+            ficha_raw[W.rel(root, p)] = (str(d.get("confiabilidade") or ""), str(d.get("autor") or host).lower())
+    for rp, inf in info.items():
+        conf = inf["data"].get("confidence")
+        fichas = [ficha_raw.get(str(s).strip()) for s in W.as_list(inf["data"].get("sources"))]
+        if rp.startswith("sources/") or conf not in ("high", "medium") or len(fichas) < 2 or None in fichas:
+            continue
+        niveis = [n for n, _ in fichas]
+        if "" in niveis:
+            continue  # fonte antiga sem confiabilidade: a régua não tem com o que comparar
+        motivos = []
+        if set(niveis) == {"baixa"}:
+            motivos.append("só fontes de confiabilidade baixa (post, rede social): a régua pede low")
+        if conf == "high" and "alta" not in niveis:
+            motivos.append("high sem nenhuma de confiabilidade alta (documentação, artigo, repositório)")
+        if conf == "high" and len({o for _, o in fichas}) < 2:
+            motivos.append("high com fontes da mesma origem, que contam como uma")
+        if motivos:
+            add("info", "confianca-fontes", rp, f"confiança {conf}, mas " + "; ".join(motivos),
+                "ajuste confidence: pela régua do SCHEMA, ou diga na página por que fica assim")
 
     # stale: page updated far older than the newest raw source mentioning it
     for rp, inf in info.items():

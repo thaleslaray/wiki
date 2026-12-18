@@ -68,7 +68,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_ligar.py [--apply]` | diz se o wiki está ligado às instruções globais do Claude; com `--apply`, acrescenta a seção Wiki de texto fixo (versão com ou sem o cérebro), sem mexer no resto |
 | `wiki_config.py --domain "..." --tags "Grupo: a, b; ..."` | grava o assunto e as tags num wiki recém-criado; confere as tags (10 a 20, minúsculas, sem acento, sem repetição) e recusa wiki já configurado |
 | `fetch_source.py URL [URL...] \| --lista ARQ` | captura uma ou várias URLs em `raw/` pelo caminho mais fiel, em paralelo, e carimba o hash; posts de X, Instagram, TikTok e YouTube vão pelo ScrapeCreators quando há a chave; recusa URL com credencial ou endereço interno |
-| `raw_hash.py stamp ARQ [--url URL] [--autor --publicado --tipo --completa --motivo --veio-de]` | grava `source_url`, `ingested` e `sha256` no frontmatter de uma fonte em `raw/`, e a ficha (autor, data de publicação, tipo, tamanho, completa, `veio_de`) |
+| `raw_hash.py stamp ARQ [--url URL] [--autor --publicado --tipo --completa --motivo --veio-de --confiabilidade]` | grava `source_url`, `ingested` e `sha256` no frontmatter de uma fonte em `raw/`, e a ficha (autor, data de publicação, tipo, tamanho, completa, `veio_de`, `confiabilidade` pela régua do SCHEMA) |
 | `raw_hash.py check DIR --url URL` | antes de reingerir: diz `new`, `unchanged` ou `changed` |
 | `raw_hash.py numbered ARQ [--from N --to M]` | mostra a fonte com o número de cada linha, para citar com `[^n]: raw/...:N-M` |
 | `wiki_citations.py PAGINA... \| --sample 10` | põe cada afirmação citada ao lado das linhas que ela cita, para conferir |
@@ -350,7 +350,8 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
        `[^2]: raw/a.md:10-12, raw/a.md:40`;
      - o que é conclusão sua, e não da fonte, fica sem citação e dito como tal ("leitura deste wiki").
    - **Confiança:** tema opinativo, que muda rápido, ou de uma fonte só: `confidence: medium` ou `low`.
-     `high` só com apoio de várias fontes.
+     `high` só com apoio de várias fontes de origens diferentes e pelo menos uma com `confiabilidade: alta`
+     na ficha; só fontes `baixa` pede `low`. O lint avisa quando a confiança não bate com as fontes.
 
 ⑤ **Atualize a navegação:**
    - `wiki_index.py` (reconstrói o índice com as páginas novas e a contagem).
