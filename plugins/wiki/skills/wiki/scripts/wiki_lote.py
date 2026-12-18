@@ -5,6 +5,10 @@ uso:
   wiki_lote.py fila --de RESULTADO.json | FONTE...   monta (ou estende) a fila em raw/_fila.md
   wiki_lote.py proxima [--json]                       a rodada a fazer agora (o ponto de retomada)
   wiki_lote.py marcar FONTE --feita PAG | --juntada PAG | --adiada "motivo"
+  wiki_lote.py mapa FONTE --cria PAG... --ganha "PAG=o que ganhou"... --contradiz "PAG=o quê"...
+                                                      grava em .wiki/estado.json o que a fonte criou e o que
+                                                      cada página ganhou, e imprime as linhas para o log
+  wiki_lote.py estado FONTE [--json]                  na reingestão: igual, mudou ou sem estado, e o que refazer
   wiki_lote.py inventario ARQ.json                    confere o inventário de blocos que o subagente devolveu
 
 A fila é escrita só por este script. Cada rodada tem no máximo 10 fontes profundas; as fontes
@@ -26,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wikilib as W  # noqa: E402
 
 FILA = "raw/_fila.md"
+ESTADO = ".wiki/estado.json"
 POR_RODADA = 10
 LEVE_MAX = 40                       # linhas: abaixo disso, post ou texto colado é fonte leve
 TIPOS_LEVES = ("post", "texto-colado")
@@ -255,6 +260,97 @@ def cmd_inventario(root: Path, a) -> int:
     return 1 if falhou else 0
 
 
+def ler_estado(root: Path) -> dict:
+    p = root / ESTADO
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"fontes": {}}
+
+
+def gravar_estado(root: Path, est: dict) -> None:
+    (root / ".wiki").mkdir(exist_ok=True)
+    gi = root / ".gitignore"
+    atual = gi.read_text(encoding="utf-8") if gi.exists() else ""
+    if ".wiki/" not in atual.split():
+        gi.write_text(atual + ("" if atual.endswith("\n") or not atual else "\n") + ".wiki/\n", encoding="utf-8")
+    (root / ESTADO).write_text(json.dumps(est, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def pares(valores: list[str], opcao: str) -> tuple[dict, list[str]]:
+    out, probs = {}, []
+    for v in valores:
+        pag, _, txt = v.partition("=")
+        if not txt.strip():
+            probs.append(f"{opcao} '{v}': use PAGINA=o que mudou")
+        out[pag.strip()] = txt.strip()
+    return out, probs
+
+
+def cmd_mapa(root: Path, a) -> int:
+    rel = relativo(root, a.fonte)
+    probs = [] if rel and (root / rel).is_file() else [f"a fonte {a.fonte} não existe"]
+    ganha, p1 = pares(a.ganha, "--ganha")
+    contradiz, p2 = pares(a.contradiz, "--contradiz")
+    probs += p1 + p2
+    cria = [relativo(root, c) or c for c in a.cria]
+    for pag in [*cria, *ganha, *contradiz]:
+        if not pag.endswith(".md") or not (root / pag).is_file():
+            probs.append(f"a página {pag} não existe")
+    if not (cria or ganha):
+        probs.append("o mapa precisa de pelo menos uma página criada (--cria) ou que ganhou algo (--ganha)")
+    if probs:
+        for p in probs:
+            print(f"recusado: {p}", file=sys.stderr)
+        return 1
+    text = W.read(root / rel)
+    fm, _, _ = W.parse_frontmatter(text)
+    est = ler_estado(root)
+    est["fontes"][rel] = {"sha256": W.body_sha256(text), "source_url": (fm or {}).get("source_url"),
+                          "data": a.today, "cria": cria, "ganha": ganha, "contradiz": contradiz}
+    gravar_estado(root, est)
+    nome = lambda pag: f"[[{Path(pag).stem}]]"  # noqa: E731
+    print(f"mapa de {rel} gravado em {ESTADO}. Para a entrada do log.md:")
+    print(f"- fonte: {rel}")
+    for pag in cria:
+        print(f"- cria: {nome(pag)}")
+    for pag, txt in ganha.items():
+        print(f"- ganha: {nome(pag)}: {txt}")
+    for pag, txt in contradiz.items():
+        print(f"- contradiz: {nome(pag)}: {txt}")
+    return 0
+
+
+def cmd_estado(root: Path, a) -> int:
+    rel = relativo(root, a.fonte)
+    if not rel or not (root / rel).is_file():
+        print(f"a fonte {a.fonte} não existe", file=sys.stderr)
+        return 1
+    text = W.read(root / rel)
+    fm, _, _ = W.parse_frontmatter(text)
+    url = (fm or {}).get("source_url")
+    fontes = ler_estado(root)["fontes"]
+    anterior = rel if rel in fontes else next(
+        (k for k, v in sorted(fontes.items(), key=lambda kv: kv[1].get("data") or "", reverse=True)
+         if url and v.get("source_url") == url), None)
+    if anterior is None:
+        d = {"fonte": rel, "situacao": "sem estado", "anterior": None, "refazer": []}
+    else:
+        e = fontes[anterior]
+        igual = e["sha256"] == W.body_sha256(text)
+        refazer = list(dict.fromkeys([*e["cria"], *e["ganha"], *e["contradiz"]]))
+        d = {"fonte": rel, "situacao": "igual" if igual else "mudou", "anterior": anterior,
+             "refazer": [] if igual else refazer, "mapa": e}
+    if a.json:
+        print(json.dumps(d, ensure_ascii=False, indent=1))
+    elif d["situacao"] == "sem estado":
+        print(f"{rel}: sem estado (nenhuma ingestão anterior gravada): ingira como fonte nova")
+    elif d["situacao"] == "igual":
+        print(f"{rel}: igual a {anterior}, ingerida em {d['mapa']['data']}: nada a refazer")
+    else:
+        print(f"{rel}: mudou desde {anterior} ({d['mapa']['data']}). Páginas que vieram dela, a revisar:")
+        for pag in d["refazer"]:
+            print(f"- {pag}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--wiki")
@@ -272,7 +368,15 @@ def main() -> int:
         g.add_argument(f"--{e}")
     i = sub.add_parser("inventario")
     i.add_argument("arquivo")
-    for s in (f, p, m, i):
+    mp = sub.add_parser("mapa")
+    mp.add_argument("fonte")
+    mp.add_argument("--cria", nargs="+", default=[])
+    mp.add_argument("--ganha", nargs="+", default=[])
+    mp.add_argument("--contradiz", nargs="+", default=[])
+    es = sub.add_parser("estado")
+    es.add_argument("fonte")
+    es.add_argument("--json", action="store_true")
+    for s in (f, p, m, i, mp, es):
         s.add_argument("--wiki", default=argparse.SUPPRESS)
         s.add_argument("--today", default=argparse.SUPPRESS)
     a = ap.parse_args()
@@ -280,7 +384,8 @@ def main() -> int:
     if not W.is_wiki(root):
         print(f"não há wiki em {root}", file=sys.stderr)
         return 1
-    return {"fila": cmd_fila, "proxima": cmd_proxima, "marcar": cmd_marcar, "inventario": cmd_inventario}[a.cmd](root, a)
+    return {"fila": cmd_fila, "proxima": cmd_proxima, "marcar": cmd_marcar, "inventario": cmd_inventario,
+            "mapa": cmd_mapa, "estado": cmd_estado}[a.cmd](root, a)
 
 
 if __name__ == "__main__":

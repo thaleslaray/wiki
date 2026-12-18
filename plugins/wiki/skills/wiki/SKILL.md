@@ -75,7 +75,8 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_interesses.py` | domínio, o que entrou por último, tags e páginas recentes: a base do "Para você" |
 | `wiki_revisao.py [--semana]` | monta a revisão da manhã (testes em aberto, até 10 fontes novas, as que voltam, temas que cresceram) e grava os números em `.wiki/`; com `--semana`, o placar dos últimos 7 dias |
 | `wiki_decidir.py --lote "1 guardar; 2 testar o_que='...' como_saber='...'"` | grava as decisões do dono no cabeçalho das fontes e no `log.md`; recusa o lote inteiro se uma parte estiver errada |
-| `wiki_lote.py fila \| proxima \| marcar` | a fila do lote em `raw/_fila.md`: até 10 fontes profundas por rodada, as leves direto; diz a rodada a fazer e marca cada fonte como feita, juntada ou adiada |
+| `wiki_lote.py fila \| proxima \| marcar \| inventario` | a fila do lote em `raw/_fila.md`: até 10 fontes profundas por rodada, as leves direto; diz a rodada a fazer e marca cada fonte como feita, juntada ou adiada; confere o inventário de blocos |
+| `wiki_lote.py mapa \| estado FONTE` | grava em `.wiki/estado.json` o que cada fonte criou e o que cada página ganhou; na reingestão, diz se a fonte mudou e o que refazer |
 | `wiki_index.py` | reconstrói o `index.md` a partir do `summary:` das páginas (`--check` só confere) |
 | `wiki_lint.py [--json]` | todas as checagens de forma do lint; não altera nada |
 | `wiki_graph.py edges\|paths A B\|neighbors A\|aliases` | modo grafo: tabela de arestas e caminhos de até 2 saltos |
@@ -196,7 +197,8 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      `raw_hash.py check "$W/raw" --url URL`.
      `new`: siga. `unchanged`: baixe de novo para `/tmp` e compare; se for igual, não processe nada e
      registre no log. `changed`: capture a versão nova num arquivo novo (raw é imutável), reingira e diga
-     ao usuário o que mudou.
+     ao usuário o que mudou. Antes de reingerir, rode `wiki_lote.py estado ARQUIVO_NOVO`: ele lê
+     `.wiki/estado.json` e diz se a fonte mudou e quais páginas vieram da versão anterior. Refaça só essas.
    - **URL (página, PDF, gist, GitHub):** `python3 "$S/fetch_source.py" URL --name nome-descritivo`.
      Ele escolhe o caminho mais fiel: endpoint raw para gist e GitHub; `pdftotext` para PDF (guarda o
      `.pdf` e a extração `.md` em `raw/papers/`); para HTML, context.dev, depois Firecrawl, depois o Exa
@@ -356,6 +358,9 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
 ⑤ **Atualize a navegação:**
    - `wiki_index.py` (reconstrói o índice com as páginas novas e a contagem).
    - Acrescente ao `log.md`: `## [AAAA-MM-DD] ingest | Título da fonte`, listando cada arquivo criado ou alterado.
+   - **Mapa da fonte:** `wiki_lote.py mapa FONTE --cria sources/x.md --ganha "concepts/y.md=o que ganhou"
+     --contradiz "concepts/z.md=o quê"`. Ele grava em `.wiki/estado.json` a fonte, o hash e as páginas que
+     vieram dela, e imprime as linhas do mapa: cole na entrada do `log.md`.
    - Se você sabe (ou acha) algo que contradiz ou completa a fonte, mas não tem fonte para isso agora, não
      grave como fato: registre na seção `## A conferir` da página, com "do conhecimento do modelo, sem fonte".
 

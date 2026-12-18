@@ -2416,5 +2416,50 @@ class TestInventarioDeBlocos(unittest.TestCase):
         self.assertIn("não existe", r.stdout)
 
 
+class TestMapaEEstado(unittest.TestCase):
+    """C4: each ingestion records what the source created and what each page gained, in .wiki/estado.json."""
+
+    def setUp(self):
+        self.w = Wiki()
+        self.rel = fonte_raw(self.w, "artigo", 30, url="https://x.test/artigo")
+        self.w.page("sources/artigo.md", "Artigo", "summary", ["rag"], "Liga [[alpha]] e [[beta]].",
+                    sources="[" + self.rel + "]")
+
+    def mapa(self):
+        return lote(self.w, "mapa", self.rel, "--cria", "sources/artigo.md",
+                    "--ganha", "concepts/alpha.md=o mecanismo de recuperação",
+                    "--contradiz", "concepts/beta.md=diz que o índice é diário, não semanal")
+
+    def test_c09_mapa_grava_estado_e_linhas_do_log(self):
+        r = self.mapa()
+        est = json.loads((self.w.root / ".wiki/estado.json").read_text())
+        e = est["fontes"][self.rel]
+        self.assertEqual(e["sha256"], W.body_sha256(W.read(self.w.root / self.rel)))
+        self.assertEqual(e["source_url"], "https://x.test/artigo")
+        self.assertEqual(e["cria"], ["sources/artigo.md"])
+        self.assertEqual(e["ganha"], {"concepts/alpha.md": "o mecanismo de recuperação"})
+        self.assertIn("concepts/beta.md", e["contradiz"])
+        self.assertIn("- ganha: [[alpha]]: o mecanismo de recuperação", r.stdout)
+        self.assertIn(".wiki/", W.read(self.w.root / ".gitignore"))
+
+    def test_c10_mapa_recusa_pagina_que_nao_existe(self):
+        r = lote(self.w, "mapa", self.rel, "--ganha", "concepts/nao-existe.md=x", check=False)
+        self.assertEqual(r.returncode, 1)
+        self.assertFalse((self.w.root / ".wiki/estado.json").exists())
+
+    def test_c11_reingestao_le_o_estado(self):
+        self.mapa()
+        igual = json.loads(lote(self.w, "estado", self.rel, "--json").stdout)
+        self.assertEqual(igual["situacao"], "igual")
+        nova = "raw/articles/artigo-2.md"
+        self.w.write(nova, "texto novo da mesma página\n")
+        run("raw_hash.py", "stamp", str(self.w.root / nova), "--url", "https://x.test/artigo", check=True)
+        d = json.loads(lote(self.w, "estado", nova, "--json").stdout)
+        self.assertEqual((d["situacao"], d["anterior"]), ("mudou", self.rel))
+        self.assertEqual(d["refazer"], ["sources/artigo.md", "concepts/alpha.md", "concepts/beta.md"])
+        sem = json.loads(lote(self.w, "estado", fonte_raw(self.w, "outra"), "--json").stdout)
+        self.assertEqual(sem["situacao"], "sem estado")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
