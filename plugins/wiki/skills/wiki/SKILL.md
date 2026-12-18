@@ -273,6 +273,11 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      entra nela como fonte (em `sources:` e numa linha "quem anunciou, quando e o que prometeu"). Assim quem abre
      a página tem a história inteira num lugar só. Post que é uma lista de vários itens continua com a própria
      página.
+   - **O destino entra na página do post.** O material que um post aponta (os itens de uma lista, o artigo citado,
+     a ferramenta mencionada) não ganha página de estudo própria: entra na página do post, numa seção por destino
+     (`### Nome do destino`), com o que é, como funciona em poucas linhas e as citações ao `raw/` do destino. A
+     página do post lista os destinos em `sources:`. Só ganha página própria o destino que é o assunto do post
+     (a regra acima), e ele entra na fila com `wiki_lote.py fila --proprio ARQ`.
    - **Leia a fonte inteira antes de escrever,** em pedaços de até 200 linhas
      (`raw_hash.py numbered ARQ --from N --to M`), do começo ao fim. Não pare no começo e não escolha trechos
      por busca.
@@ -399,7 +404,8 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
    - Rode `wiki_citations.py` com as páginas que você criou ou alterou e leia cada par afirmação × linhas.
      Corrija toda citação cujas linhas não dizem o que a frase diz (troque o intervalo, divida a frase ou
      tire a afirmação). Citação não é prova até ser conferida.
-   - **Confira a profundidade:** `wiki_cobertura.py <as fontes desta ingestão>`. Fonte marcada
+   - **Confira a profundidade:** `wiki_cobertura.py <as fontes do pedido>` (os destinos ficam fora desta conta:
+     a página do post diz o que leu de cada um, dentro do teto de leitura). Fonte marcada
      "POR CIMA" (150 linhas ou mais e no máximo 1 citação) não foi estudada: volte a ela, leia inteira e
      acrescente às páginas o que importa, com citação. Se um trecho de fato não interessa (instalação,
      licença, código), marque só esse bloco, com as linhas, em `fontes_por_cima: [raw/...:120-180]` no
@@ -584,7 +590,8 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
      lista abre todos os itens; até 30 por lote. Baixe a lista com `fetch_source.py --lista /tmp/destinos.txt`,
      grave o JSON que ele imprimir e rode `wiki_destinos.py --carimbar /caminho/do/resultado.json`: ele grava
      o `veio_de` de cada destino baixado e imprime a conta para o relatório. O mesmo JSON entra na fila
-     (`wiki_lote.py fila --de`), e cada destino é estudado como as outras fontes. Um nível só: não rode o
+     (`wiki_lote.py fila --de`): o destino vai junto com o post e é estudado dentro da página dele (passo ③b); só o
+     destino que é o assunto do post ganha rodada e página própria (`--proprio`). Um nível só: não rode o
      `wiki_destinos.py` nos destinos. Página e repositório não são post: o script não segue os links deles.
    - **Teto de leitura de um destino grande** (repositório ou documentação longa): leia o README, a
      documentação e as skills, nessa ordem, até umas 1.500 linhas. O resto vai em `## O que ficou de fora`

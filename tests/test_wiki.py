@@ -3092,6 +3092,23 @@ class TestFilaDoLote(unittest.TestCase):
         lote(self.w, "fila", rels[3], fonte_raw(self.w, "nova"))
         self.assertEqual(json.loads(lote(self.w, "proxima", "--json").stdout)["rodadas"], 4)
 
+    def test_c05_destino_vai_com_o_post_e_nao_ganha_rodada(self):
+        post = fonte_raw(self.w, "post-lista", 30, "post")
+        destinos = []
+        for i in range(3):
+            rel = fonte_raw(self.w, f"repo-{i}", 400, "repositorio")
+            run("raw_hash.py", "stamp", str(self.w.root / rel), "--veio-de", "https://x.test/post-lista", check=True)
+            destinos.append(rel)
+        r = lote(self.w, "fila", "--de", self.resultado([post] + destinos))
+        d = json.loads(lote(self.w, "proxima", "--json").stdout)
+        self.assertEqual([i["fonte"] for i in d["fontes"]], [post])
+        self.assertIn("3 destino(s) vão na página do post", r.stdout)
+        # o destino que é o assunto do post entra com --proprio
+        lote(self.w, "fila", "--proprio", destinos[0])
+        fila = W.read(self.w.root / "raw/_fila.md")
+        self.assertIn(destinos[0], fila)
+        self.assertNotIn(destinos[1], fila)
+
     def test_c04_marcar_recusa_o_que_nao_fecha(self):
         rel = fonte_raw(self.w, "a")
         lote(self.w, "fila", rel)

@@ -130,14 +130,21 @@ def fontes_do_resultado(root: Path, arq: str) -> list[str]:
 
 
 # ---------------------------------------------------------------- commands
+def veio_de(root: Path, rel: str) -> str | None:
+    fm, _, _ = W.parse_frontmatter(W.read(root / rel))
+    v = (fm or {}).get("veio_de")
+    return str(v) if v else None
+
+
 def cmd_fila(root: Path, a) -> int:
     pedidas = list(a.fontes)
     if a.de:
         pedidas += fontes_do_resultado(root, a.de)
     itens = ler_fila(root)
     ja = {i["fonte"] for i in itens} | com_pagina(root)
-    novas, fora = [], []
-    for p in pedidas:
+    novas, fora, com_post = [], [], []
+    proprios = {relativo(root, x) for x in (a.proprio or [])}
+    for p in [*pedidas, *(a.proprio or [])]:
         rel = relativo(root, p)
         if not rel or not rel.startswith("raw/") or not (root / rel).is_file():
             fora.append(f"{p}: não é uma fonte em raw/")
@@ -145,6 +152,9 @@ def cmd_fila(root: Path, a) -> int:
         if Path(rel).suffix.lower() not in (".md", ".txt") or rel == FILA:
             continue  # images and PDFs travel with their text
         if rel in ja:
+            continue
+        if rel not in proprios and veio_de(root, rel):
+            com_post.append(rel)  # a destination is studied inside the study page of the post that points to it
             continue
         ja.add(rel)
         novas.append((rel, *peso(root, rel)))
@@ -162,6 +172,9 @@ def cmd_fila(root: Path, a) -> int:
     leves = sum(1 for n in novas if n[1] == "leve")
     print(f"fila: {len(novas)} fonte(s) nova(s) ({len(profundas)} profunda(s), {leves} leve(s)); "
           f"{len(rodadas(itens))} rodada(s) em {FILA}")
+    if com_post:
+        print(f"{len(com_post)} destino(s) vão na página do post que apontou para eles, sem rodada própria "
+              "(o destino que é o assunto do post entra com --proprio)")
     for f in fora:
         print(f"fora da fila: {f}")
     return 0 if not fora else 1
@@ -427,6 +440,7 @@ def main() -> int:
     f = sub.add_parser("fila")
     f.add_argument("fontes", nargs="*")
     f.add_argument("--de")
+    f.add_argument("--proprio", nargs="+", default=[], help="destinos que são o assunto do post: ganham página própria")
     p = sub.add_parser("proxima")
     p.add_argument("--json", action="store_true")
     m = sub.add_parser("marcar")
