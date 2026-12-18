@@ -2308,5 +2308,66 @@ class TestDocsEspelho(unittest.TestCase):
         self.assertEqual(self.got, [self.URL])
 
 
+class TestDiffEntreCapturas(unittest.TestCase):
+    """Reingestão: a captura nova de uma fonte que mudou é comparada com a anterior, em blocos."""
+
+    ANTES = ("# Ferramenta X\n\nInstale com pip install x.\n\n## Limites\n\nO plano grátis tem 10 GB.\n\n"
+             "## Uso\n\nRode x init na pasta.\n\n## Licença\n\nMIT.\n")
+    DEPOIS = ("# Ferramenta X\n\nInstale com pip install x.\n\n## Licença\n\nMIT.\n\n## Limites\n\n"
+              "O plano grátis tem 5 GB.\n\n## Novidades\n\nAgora tem modo offline.\n")
+
+    def setUp(self):
+        self.w = Wiki()
+        self.w.write("raw/articles/x-readme.md", self.ANTES)
+        self.w.write("raw/articles/x-readme-2.md", self.DEPOIS)
+        for n, d in (("x-readme.md", "2026-12-01"), ("x-readme-2.md", "2026-12-17")):
+            run("raw_hash.py", "stamp", str(self.w.root / "raw/articles" / n), "--url", "https://x.test/readme",
+                "--date", d, check=True)
+
+    def diff(self, *args):
+        r = run("raw_diff.py", *args, check=True)
+        return r.stdout
+
+    def test_tomtom_01_mostra_o_que_entrou_saiu_e_mudou(self):
+        a, b = self.w.root / "raw/articles/x-readme.md", self.w.root / "raw/articles/x-readme-2.md"
+        out = json.loads(self.diff(str(a), str(b), "--json"))
+        tipos = sorted(x["tipo"] for x in out["blocos"])
+        self.assertEqual(tipos, ["entrou", "mudou", "mudou-de-lugar", "saiu"], out)
+        mudou = next(x for x in out["blocos"] if x["tipo"] == "mudou")
+        self.assertIn("10 GB", mudou["antes"]["texto"])
+        self.assertIn("5 GB", mudou["depois"]["texto"])
+        entrou = next(x for x in out["blocos"] if x["tipo"] == "entrou")
+        self.assertIn("modo offline", entrou["depois"]["texto"])
+        saiu = next(x for x in out["blocos"] if x["tipo"] == "saiu")
+        self.assertIn("x init", saiu["antes"]["texto"])
+
+    def test_tomtom_02_linhas_batem_com_o_arquivo_para_citar(self):
+        b = self.w.root / "raw/articles/x-readme-2.md"
+        out = json.loads(self.diff(str(self.w.root / "raw/articles/x-readme.md"), str(b), "--json"))
+        entrou = next(x for x in out["blocos"] if x["tipo"] == "entrou")
+        linhas = b.read_text().splitlines()
+        ini, fim = entrou["depois"]["linhas"]
+        self.assertIn("modo offline", "\n".join(linhas[ini - 1:fim]))
+
+    def test_tomtom_03_acha_as_duas_capturas_pela_url(self):
+        out = self.diff(str(self.w.root / "raw"), "--url", "https://x.test/readme")
+        self.assertIn("raw/articles/x-readme.md", out)
+        self.assertIn("raw/articles/x-readme-2.md", out)
+        self.assertIn("mudou", out)
+        self.assertIn("+ O plano grátis tem 5 GB.", out)
+        self.assertIn("- O plano grátis tem 10 GB.", out)
+
+    def test_tomtom_04_captura_igual_diz_que_nada_mudou(self):
+        self.w.write("raw/articles/x-readme-3.md", self.DEPOIS)
+        out = self.diff(str(self.w.root / "raw/articles/x-readme-2.md"), str(self.w.root / "raw/articles/x-readme-3.md"))
+        self.assertIn("nenhuma mudança no texto", out)
+
+    def test_tomtom_05_skill_manda_classificar_cada_bloco(self):
+        text = (SKILL / "SKILL.md").read_text()
+        self.assertIn("raw_diff.py", text)
+        for classe in ("**novo**", "**aprofunda**", "**reorganiza**", "**supera**", "**não muda**"):
+            self.assertIn(classe, text)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
