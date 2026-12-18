@@ -5,7 +5,7 @@ usage: wiki_cobertura.py [FONTE ...] [--rasas] [--json] [--wiki PATH]
 
 FONTE   raw paths (raw/articles/x.md) or file names; without them, every source.
 --rasas only the sources read on the surface: 150 lines or more and at most one citation in
-        the pages, unless a page lists them in `fontes_por_cima:` (light on purpose).
+        the pages, not counting the blocks a page lists in `fontes_por_cima:` (light on purpose, block by block).
 Blocks: each source is cut in blocks of 40 lines; every block needs a citation of up to 15 lines or to be
 listed in the page's `## O que ficou de fora` ("- 81-120: licença"). With FONTE named, a source with a block
 without destination fails (exit 1); without FONTE it only reports.

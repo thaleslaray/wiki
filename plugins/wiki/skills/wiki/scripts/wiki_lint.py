@@ -22,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wikilib as W
 import wiki_revisao as R  # noqa: E402
+import wiki_regras as RG  # noqa: E402
 
 REQUIRED = ("title", "created", "updated", "type", "tags", "sources")
 TYPES = {"entity", "concept", "comparison", "query", "summary"}
@@ -34,8 +35,44 @@ LABEL = {
     "merge-candidate": "possível duplicata", "log": "registro", "raw-format": "formato da fonte",
     "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura", "citation-lines": "citação sem linha",
     "shallow": "lida por cima", "listed-not-cited": "fonte só listada", "fila": "fila de decisão", "sintese": "síntese",
-    "raw-ficha": "fonte sem ficha", "regra": "versão da regra", "duas-donas": "assunto com duas páginas", "raw-incompleta": "fonte incompleta",
+    "raw-ficha": "fonte sem ficha", "raw-incompleta": "fonte incompleta",
+    "citation-wide": "citação larga", "por-cima": "lida por cima",
+    "confianca-fontes": "confiança × fontes", "escrito-por": "quem escreveu", "research": "buscado fora da fonte",
+    "regra": "regra do dono", "versao-regra": "versão da regra", "duas-donas": "assunto com duas páginas",
 }
+ESCRITO_POR = ("ia", "dono", "ia-revisado")
+RESEARCH_RE = re.compile(r"^>\s*\[!research\][^\n]*(?:\n>[^\n]*)*", re.M | re.I)
+_DE_ONDE = re.compile(r"https?://|\^\[raw/|\[\^[^\]\s]+\]|\[\[")
+
+LABEL["superada"] = "afirmação superada"
+SUPERADA_RE = re.compile(r"^>\s*\[!superada\][ \t]*(.*)$", re.I)
+_CITA = re.compile(r"\[\^[^\]\s]+\]|\^\[raw/[^\]]+\]")
+
+
+def superadas(body: str) -> list[tuple[int, str]]:
+    """Each '> [!superada] AAAA-MM-DD' block needs '> Antes:' and '> Agora:' with its source."""
+    lines = W.strip_code(body).splitlines()
+    out = []
+    for n, line in enumerate(lines, 1):
+        m = SUPERADA_RE.match(line)
+        if not m:
+            continue
+        campos = {}
+        for nxt in lines[n:]:
+            if not nxt.startswith(">"):
+                break
+            if f := re.match(r"^>\s*(Antes|Agora):\s*(.*)$", nxt, re.I):
+                campos[f.group(1).lower()] = f.group(2).strip()
+        if not re.search(r"\d{4}-\d{2}-\d{2}", m.group(1)):
+            out.append((n, "afirmação superada sem a data (> [!superada] AAAA-MM-DD)"))
+        if not campos.get("antes"):
+            out.append((n, "afirmação superada sem a afirmação antiga (> Antes: ...)"))
+        if not campos.get("agora"):
+            out.append((n, "afirmação superada sem a substituta (> Agora: ...)"))
+        elif not _CITA.search(campos["agora"]):
+            out.append((n, "a substituta da afirmação superada não diz a fonte (nota [^n] no fim de > Agora:)"))
+    return out
+
 
 SEVERITY = [
     ("error", "Corrigir primeiro"),
@@ -72,6 +109,7 @@ def main() -> int:
     ap.add_argument("--stale-days", type=int, default=90)
     ap.add_argument("--max-lines", type=int, default=200)
     ap.add_argument("--min-links", type=int, default=2)
+    ap.add_argument("--max-cite-lines", type=int, default=15)
     a = ap.parse_args()
 
     root = W.wiki_root(a.wiki)
@@ -203,6 +241,10 @@ def main() -> int:
                     n = W.read(cp).count("\n") + 1
                     if start < 1 or end < start or end > n:
                         add("error", "citation", rp, f"intervalo fora do arquivo: {entry} (o arquivo tem {n} linhas)")
+                    elif end - start + 1 > a.max_cite_lines:
+                        add("warn", "citation-wide", rp, f"citação larga na linha {cit['line']}: {entry.strip()} cobre "
+                            f"{end - start + 1} linhas (teto ~{a.max_cite_lines}); faixa larga não prova a frase",
+                            "cite a menor faixa que sustenta a frase, ou divida a frase e dê uma nota a cada parte")
 
         # provenance markers on pages synthesizing 3+ sources
         if len(srcs) >= 3 and not cits:
@@ -221,6 +263,14 @@ def main() -> int:
             add("review", "confidence", rp, "confiança baixa (confidence: low): confira antes de usar")
         elif conf is None and len(srcs) == 1:
             add("info", "confidence", rp, "só uma fonte e sem nível de confiança marcado")
+
+        # quem escreveu (escrito_por) e o que veio de fora da fonte (> [!research])
+        if data.get("escrito_por") is not None and data["escrito_por"] not in ESCRITO_POR:
+            add("error", "escrito-por", rp, f"escrito_por: '{data['escrito_por']}' não vale (use {', '.join(ESCRITO_POR)})")
+        for bloco in RESEARCH_RE.findall(W.strip_code(body)):
+            if not _DE_ONDE.search(bloco):
+                add("info", "research", rp, "bloco [!research] sem dizer de onde veio (link, fonte em raw/ ou página)",
+                    "acrescente o link ou a citação; o que é só memória vai para ## A conferir")
 
         # fila de decisão (páginas de estudo em sources/)
         if rp.startswith("sources/"):
@@ -254,7 +304,11 @@ def main() -> int:
         # size (a página de estudo de uma fonte acompanha o tamanho da fonte: não se divide;
         # o conceito com síntese completa divide por número de fontes, não por linhas)
         if n_lines > a.max_lines and not rp.startswith("sources/") and not sintese_completa:
-            add("warn", "size", rp, f"{n_lines} linhas (limite {a.max_lines}); vale dividir em páginas menores")
+            add("warn", "size", rp, f"{n_lines} linhas (limite {a.max_lines}); divida em páginas menores ligadas entre si, nunca encurte nem resuma para caber")
+
+        # afirmação superada: fica na página, com a data, a substituta e a fonte
+        for n, msg in superadas(body):
+            add("error", "superada", rp, f"linha {n}: {msg}", "veja a Update Policy no SCHEMA.md")
 
     # ---------------- links
     for rp, inf in info.items():
@@ -330,6 +384,38 @@ def main() -> int:
             add("review", "raw-incompleta", rp, f"fonte guardada incompleta: {motivo}",
                 "busque o texto inteiro (outro leitor, o PDF, colar o texto) e guarde a nova versão; ou aceite como está")
 
+    # confiança da página × confiabilidade das fontes (régua do SCHEMA, "Concept Pages"); aviso leve
+    ficha_raw = {}
+    for p in raws:
+        d, _, _ = W.parse_frontmatter(W.read(p)) if p.suffix.lower() in (".md", ".markdown", ".txt") else (None, "", None)
+        if d:
+            host = re.sub(r"^www\.", "", re.sub(r"^\w+://([^/]+).*$", r"\1", str(d.get("source_url") or "")))
+            ficha_raw[W.rel(root, p)] = (str(d.get("confiabilidade") or ""), str(d.get("autor") or host).lower())
+    for rp, inf in info.items():
+        conf = inf["data"].get("confidence")
+        fichas = [ficha_raw.get(str(s).strip()) for s in W.as_list(inf["data"].get("sources"))]
+        if rp.startswith("sources/") or conf not in ("high", "medium") or len(fichas) < 2 or None in fichas:
+            continue
+        niveis = [n for n, _ in fichas]
+        if "" in niveis:
+            continue  # fonte antiga sem confiabilidade: a régua não tem com o que comparar
+        motivos = []
+        if set(niveis) == {"baixa"}:
+            motivos.append("só fontes de confiabilidade baixa (post, rede social): a régua pede low")
+        if conf == "high" and "alta" not in niveis:
+            motivos.append("high sem nenhuma de confiabilidade alta (documentação, artigo, repositório)")
+        if conf == "high" and len({o for _, o in fichas}) < 2:
+            motivos.append("high com fontes da mesma origem, que contam como uma")
+        if motivos:
+            add("info", "confianca-fontes", rp, f"confiança {conf}, mas " + "; ".join(motivos),
+                "ajuste confidence: pela régua do SCHEMA, ou diga na página por que fica assim")
+
+    # regras do dono (SCHEMA, "Preferências / Não fazer"): páginas que quebram uma regra com termo de busca
+    for texto, termos in RG.rules_of(schema_text):
+        for rp in RG.breaking_pages(root, termos):
+            add("review", "regra", rp, f"quebra a regra do dono: {texto}",
+                "mostre ao dono e corrija com o OK dele (wiki_regras.py check lista todas)")
+
     # stale: page updated far older than the newest raw source mentioning it
     for rp, inf in info.items():
         d = inf["data"]
@@ -359,8 +445,8 @@ def main() -> int:
     # ---------------- depth: sources read only on the surface, sources listed but never cited
     cov = W.citation_coverage(root)
     shallow = W.shallow_sources(cov)
-    hint = ("estude a fonte e acrescente o que importa, com citação; se o resto não interessa, ponha a fonte em "
-            "fontes_por_cima: no cabeçalho da página que a usa")
+    hint = ("estude a fonte e acrescente o que importa, com citação; o bloco que não interessa vai, com as linhas, "
+            "em fontes_por_cima: no cabeçalho da página que a usa (raw/...:120-180)")
     if len(shallow) > 8:
         add("review", "shallow", f"{len(shallow)} fontes",
             f"{len(shallow)} fontes longas lidas por cima ({W.SHALLOW_MIN_LINES}+ linhas e no máximo "
@@ -369,6 +455,14 @@ def main() -> int:
         for s in shallow:
             v = cov["sources"][s]
             add("review", "shallow", s, f"fonte lida por cima: {v['lines']} linhas e {v['cites']} citação(ões) nas páginas", hint)
+    for prp, pv in cov["pages"].items():
+        for entry, why in pv.get("light_bad", []):
+            if why == "fora":
+                add("error", "por-cima", prp, f"fontes_por_cima: bloco fora do arquivo: {entry}")
+            else:
+                add("error", "por-cima", prp, f"fontes_por_cima marca a fonte inteira ({entry}); marque só os blocos sem "
+                    "conteúdo reutilizável, um a um, com as linhas", "use raw/pasta/fonte.md:INÍCIO-FIM para cada bloco "
+                    "(instalação, licença, código) e estude o resto")
     for prp, pv in cov["pages"].items():
         listed = [s for s in pv["listed"] if s.startswith("raw/") and not s.startswith("raw/assets/")]
         if len(listed) < 3:
@@ -443,7 +537,7 @@ def main() -> int:
     antigas = {v: ps for v, ps in por_regra.items() if v != W.REGRA}
     if antigas:
         n = sum(len(ps) for ps in antigas.values())
-        add("info", "regra", f"{n} páginas", f"{n} de {len(info)} páginas não são da regra atual ({W.REGRA}): "
+        add("info", "versao-regra", f"{n} páginas", f"{n} de {len(info)} páginas não são da regra atual ({W.REGRA}): "
             + ", ".join(f"{v} ({len(ps)})" for v, ps in sorted(antigas.items())) + "; normal em página antiga",
             "a lista por versão sai em --json (por_regra); refaça só as antigas, quando quiser")
 
