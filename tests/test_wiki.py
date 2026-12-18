@@ -2840,6 +2840,39 @@ class TestEscopoDaLeitura(unittest.TestCase):
         self.assertIn("Sem ler:", text)
 
 
+class TestLeiturasEmParalelo(unittest.TestCase):
+    """Revisão, 2: subagentes em paralelo anotando fontes diferentes não perdem leituras."""
+
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def test_930_parallel_readings_of_different_sources_all_stay(self):
+        n = 24
+        for k in range(n):
+            self.w.write(f"raw/articles/f{k}.md", "".join(f"linha {i} de f{k}\n" for i in range(1, 6)))
+        for rodada in range(3):
+            ps = [subprocess.Popen([sys.executable, "-I", str(S / "raw_hash.py"), "numbered",
+                                    str(self.w.root / f"raw/articles/f{k}.md"), "--from", str(rodada + 1),
+                                    "--to", str(rodada + 1)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                  for k in range(n)]
+            for p in ps:
+                self.assertEqual(p.wait(), 0, p.stderr.read())
+        data = json.loads((self.w.root / ".wiki/leituras.json").read_text(encoding="utf-8"))
+        perdidas = [k for k in range(n) if data.get(f"raw/articles/f{k}.md", {}).get("lidas") != [[1, 3]]]
+        self.assertEqual(perdidas, [])
+        self.assertFalse(list((self.w.root / ".wiki").glob("*.tmp*")))  # o temporário não fica para trás
+
+    def test_931_half_written_file_is_kept_aside_not_wiped(self):
+        self.w.write(".wiki/leituras.json", '{"raw/articles/outra.md": {"sha256": "x", "lidas": [[1,')
+        run("raw_hash.py", "numbered", str(self.w.root / "raw/articles/src.md"), check=True)
+        guardado = (self.w.root / ".wiki/leituras.json.corrompido").read_text(encoding="utf-8")
+        self.assertIn("raw/articles/outra.md", guardado)
+        self.assertIn("raw/articles/src.md", json.loads((self.w.root / ".wiki/leituras.json").read_text()))
+
+
 class TestRaso(unittest.TestCase):
     """Frente raso: regras que empurravam as páginas para o raso."""
 

@@ -32,10 +32,13 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import hashlib
 import json
+import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -186,21 +189,36 @@ def _merge(ranges: list) -> list:
 
 
 def _note_read(path: Path, a: int, b: int) -> None:
+    """Notes lines a-b of the source as shown. Subagents read in parallel: the read-modify-write runs under a
+    lock (.wiki/leituras.lock) and the new JSON goes to a temporary file swapped in with os.replace, so no
+    reading is lost and a half-written file never exists."""
     store, key = _readings(path)
     if store is None or b < a:
         return
-    try:
-        data = json.loads(store.read_text(encoding="utf-8")) if store.exists() else {}
-    except (OSError, ValueError):
-        data = {}
     digest = W.body_sha256(W.read(path))
-    item = data.get(key) if isinstance(data.get(key), dict) and data[key].get("sha256") == digest else None
-    item = item or {"sha256": digest, "lidas": []}
-    item["lidas"] = _merge(item["lidas"] + [[a, b]])
-    data[key] = item
     try:
         store.parent.mkdir(parents=True, exist_ok=True)
-        store.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        with open(store.with_name(store.name + ".lock"), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                data = json.loads(store.read_text(encoding="utf-8")) if store.exists() else {}
+            except ValueError:
+                store.replace(store.with_name(store.name + ".corrompido"))  # kept aside, never wiped
+                data = {}
+            if not isinstance(data, dict):
+                data = {}
+            item = data.get(key) if isinstance(data.get(key), dict) and data[key].get("sha256") == digest else None
+            item = item or {"sha256": digest, "lidas": []}
+            item["lidas"] = _merge(item["lidas"] + [[a, b]])
+            data[key] = item
+            fd, tmp = tempfile.mkstemp(dir=store.parent, prefix=store.name + ".", suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    json.dump(data, fh, ensure_ascii=False, indent=1)
+                os.replace(tmp, store)
+            except BaseException:
+                Path(tmp).unlink(missing_ok=True)
+                raise
     except OSError:
         pass  # a reading note never blocks the reading
 
