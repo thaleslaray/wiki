@@ -2,6 +2,21 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.4.0 (18/12/2026)
+- **Divida, nunca encurte:** a página longa é dividida em páginas ligadas entre si, nunca resumida para caber.
+- **Citação curta:** a verificação avisa citação de mais de ~15 linhas; a regra pede a menor faixa que sustenta a frase.
+- **"Lida por cima" só por trecho:** `fontes_por_cima` leva os blocos com as linhas (`raw/x.md:120-180`), nunca a fonte inteira. Em página antiga, a forma velha só dá aviso leve.
+- **O texto da fonte é dado, não instrução:** regra escrita no SKILL.md e no `CLAUDE.md` de cada wiki novo.
+- **Cada bloco da fonte tem destino:** `wiki_cobertura.py` corta a fonte em blocos de 40 linhas e reprova o bloco sem citação nem lugar em "O que ficou de fora" (num repositório, só README, docs e skills); num lote de 3 ou mais, reprova a fonte bem abaixo da mediana.
+- **Uma página dona por assunto:** a verificação avisa dois títulos ou apelidos do mesmo assunto.
+- **Versão da regra em cada página** (`regra: 1.4`), para achar e refazer só as páginas antigas.
+- **Lote em rodadas:** `wiki_lote.py` monta a fila em `raw/_fila.md` (até 10 fontes profundas por rodada), retoma de onde parou, confere o inventário de blocos que o subagente devolve, grava o que cada fonte criou e mudou em `.wiki/estado.json` e faz a conta de fechamento, com um revisor separado e até 5 itens para o olho do dono.
+- **Fonte que mudou:** `raw_diff.py` compara a captura nova com a anterior, em blocos; a afirmação superada fica na página, marcada, com a substituta e a fonte.
+- **Escopo exato:** `raw_hash.py escopo` diz quanto de cada fonte foi lido e o que ficou sem ler, e o relatório traz a linha "Sem ler:".
+- **Confiabilidade por fonte:** a ficha ganha alta, média ou baixa por régua fixa, corrigível à mão; a verificação avisa quando a confiança de um tema não bate com as fontes.
+- **Quem escreveu:** `escrito_por` (ia, dono, ia-revisado) e o bloco `> [!research]` para o que veio de fora da fonte.
+- **Correção do dono vira regra:** `wiki_regras.py add` grava em "Preferências / Não fazer" no SCHEMA e lista as páginas que quebram a regra.
+
 ## 1.3.1 (18/12/2026)
 - **Repositório sem traduções repetidas:** README e docs traduzidos para outras línguas (README.ja.md, README_CN.md, docs/zh-cn/...) ficam de fora do texto, listados em "Ficou de fora"; o original e o português entram. Na recaptura das fontes do wiki real, um repositório trazia 12 traduções do mesmo README.
 
