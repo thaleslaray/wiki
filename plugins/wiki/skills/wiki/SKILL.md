@@ -75,7 +75,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_interesses.py` | domínio, o que entrou por último, tags e páginas recentes: a base do "Para você" |
 | `wiki_revisao.py [--semana]` | monta a revisão da manhã (testes em aberto, até 10 fontes novas, as que voltam, temas que cresceram) e grava os números em `.wiki/`; com `--semana`, o placar dos últimos 7 dias |
 | `wiki_decidir.py --lote "1 guardar; 2 testar o_que='...' como_saber='...'"` | grava as decisões do dono no cabeçalho das fontes e no `log.md`; recusa o lote inteiro se uma parte estiver errada |
-| `wiki_lote.py fila \| proxima \| marcar \| inventario` | a fila do lote em `raw/_fila.md`: até 10 fontes profundas por rodada, as leves direto; diz a rodada a fazer e marca cada fonte como feita, juntada ou adiada; confere o inventário de blocos |
+| `wiki_lote.py fila \| proxima \| marcar \| inventario \| fechar` | a fila do lote em `raw/_fila.md`: até 10 fontes profundas por rodada, as leves direto; diz a rodada a fazer e marca cada fonte como feita, juntada ou adiada; confere o inventário de blocos; `fechar` faz a conta de fechamento da rodada |
 | `wiki_lote.py mapa \| estado FONTE` | grava em `.wiki/estado.json` o que cada fonte criou e o que cada página ganhou; na reingestão, diz se a fonte mudou e o que refazer |
 | `wiki_index.py` | reconstrói o `index.md` a partir do `summary:` das páginas (`--check` só confere) |
 | `wiki_lint.py [--json]` | todas as checagens de forma do lint; não altera nada |
@@ -568,8 +568,18 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    sem linha.
 8. `wiki_index.py` uma vez no fim de cada rodada, uma entrada de log e um `wiki_commit.py` por rodada.
 9. Rode `wiki_cobertura.py` com as fontes do lote e trate as "POR CIMA" como no passo ⑥ da Ingestão.
+9b. **Feche a rodada.**
+   - **Revisor separado:** um subagente que não escreveu as páginas, só de leitura, confere cada página de
+     estudo da rodada contra o `raw/`: o assunto, os números, o mecanismo e os rótulos ("o autor afirma",
+     "evidência", "leitura deste wiki"). Ele não muda nada e devolve um JSON:
+     `[{"pagina": "sources/x.md", "veredito": "ok", "problemas": []}]` (`"corrigir"` com os problemas).
+     Corrija o que ele apontou.
+   - **Conta:** `python3 "$S/wiki_lote.py" fechar --revisao ARQ.json`. Fontes da rodada = feitas + juntadas +
+     adiadas com motivo; a página precisa listar a fonte em `sources:` e ter passado pelo revisor. Se a conta
+     não fecha, resolva o que ele listou antes do commit da rodada.
 10. No resumo final: quantos links entraram, quais falharam e por quê (post apagado, página com login,
-   link quebrado), as páginas criadas e alteradas e as tags novas.
+   link quebrado), as páginas criadas e alteradas e as tags novas. Traga também o que o `fechar` imprimiu:
+   a conta, "o que merece o seu olho" (até 5 itens), o que não foi conferido e o que resta na fila.
 
 ### Arquivamento
 

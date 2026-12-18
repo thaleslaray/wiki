@@ -9,6 +9,9 @@ uso:
                                                       grava em .wiki/estado.json o que a fonte criou e o que
                                                       cada página ganhou, e imprime as linhas para o log
   wiki_lote.py estado FONTE [--json]                  na reingestão: igual, mudou ou sem estado, e o que refazer
+  wiki_lote.py fechar [--rodada N] [--revisao ARQ.json] [--json]
+                                                      a conta de fechamento: fontes da rodada = feitas +
+                                                      juntadas + adiadas com motivo, cada página revisada
   wiki_lote.py inventario ARQ.json                    confere o inventário de blocos que o subagente devolveu
 
 A fila é escrita só por este script. Cada rodada tem no máximo 10 fontes profundas; as fontes
@@ -35,6 +38,7 @@ POR_RODADA = 10
 LEVE_MAX = 40                       # linhas: abaixo disso, post ou texto colado é fonte leve
 TIPOS_LEVES = ("post", "texto-colado")
 ESTADOS = ("feita", "juntada", "adiada")
+OLHO_MAX = 5                        # itens que merecem o olho do dono no resumo
 ITEM_RE = re.compile(r"^- \[([ x])\] (\S+) \((leve|profunda), (\d+) linhas\)(?: (feita|juntada|adiada): (.+))?\s*$")
 FUNCOES = ("afirmacao", "definicao", "mecanismo", "exemplo", "evidencia", "ressalva", "comercial",
            "instalacao", "sem-uso")
@@ -351,6 +355,64 @@ def cmd_estado(root: Path, a) -> int:
     return 0
 
 
+def cmd_fechar(root: Path, a) -> int:
+    itens = ler_fila(root)
+    n = a.rodada or rodada_aberta(itens) or max(rodadas(itens), default=None)
+    da_rodada = [i for i in itens if i["rodada"] == n]
+    if not da_rodada:
+        print(f"a rodada {n} não está na fila ({FILA})", file=sys.stderr)
+        return 1
+    revisao: dict = {}
+    if a.revisao:
+        d = json.loads(Path(a.revisao).read_text(encoding="utf-8"))
+        for r in (d if isinstance(d, list) else [d]):
+            revisao[relativo(root, str(r.get("pagina", ""))) or ""] = r
+    probs, olho = [], []
+    conta = {e: sum(1 for i in da_rodada if i["estado"] == e) for e in ESTADOS}
+    paginas = []
+    for i in da_rodada:
+        if i["estado"] == "pendente":
+            probs.append(f"{i['fonte']}: sem destino (marque feita, juntada ou adiada com motivo)")
+        elif i["estado"] == "adiada":
+            olho.append(f"{i['fonte']} ficou para depois: {i['nota']}")
+        else:
+            fm, _, _ = W.parse_frontmatter(W.read(root / i["nota"])) if (root / i["nota"]).is_file() else (None, "", None)
+            if i["fonte"] not in {str(x).strip() for x in W.as_list((fm or {}).get("sources"))}:
+                probs.append(f"{i['nota']} não lista {i['fonte']} em sources:")
+            if i["nota"] not in paginas:
+                paginas.append(i["nota"])
+    corrigir = []
+    for pag in paginas:
+        r = revisao.get(pag)
+        if r is None:
+            probs.append(f"{pag}: sem revisão (o revisor confere a página contra o raw/)")
+        elif str(r.get("veredito", "")).strip().lower() != "ok":
+            corrigir += [f"{pag}: {p}" for p in W.as_list(r.get("problemas"))] or [f"{pag}: o revisor pediu correção"]
+    olho = (corrigir + olho)[:OLHO_MAX]
+    restam = sum(1 for i in itens if i["estado"] == "pendente")
+    d = {"rodada": n, "fecha": not probs, "fontes": len(da_rodada),
+         "conta": {"feitas": conta["feita"], "juntadas": conta["juntada"], "adiadas": conta["adiada"],
+                   "pendentes": sum(1 for i in da_rodada if i["estado"] == "pendente")},
+         "problemas": probs, "olho": olho, "restam": restam,
+         "rodadas_restantes": len({i["rodada"] for i in itens if i["estado"] == "pendente"})}
+    if a.json:
+        print(json.dumps(d, ensure_ascii=False, indent=1))
+        return 0 if d["fecha"] else 1
+    plural = lambda k, s, p: f"{k} {s if k == 1 else p}"  # noqa: E731
+    print(f"rodada {n}: {plural(len(da_rodada), 'fonte', 'fontes')} = {plural(conta['feita'], 'feita', 'feitas')} + "
+          f"{plural(conta['juntada'], 'juntada', 'juntadas')} + {plural(conta['adiada'], 'adiada', 'adiadas')}"
+          + ("" if not d["conta"]["pendentes"] else f" (e {d['conta']['pendentes']} sem destino)"))
+    print("a conta fecha" if d["fecha"] else "a conta NÃO fecha:")
+    for p in probs:
+        print(f"- {p}")
+    if olho:
+        print("o que merece o seu olho:")
+        for o in olho:
+            print(f"- {o}")
+    print(f"restam {restam} fonte(s) na fila, em {d['rodadas_restantes']} rodada(s)")
+    return 0 if d["fecha"] else 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--wiki")
@@ -376,7 +438,11 @@ def main() -> int:
     es = sub.add_parser("estado")
     es.add_argument("fonte")
     es.add_argument("--json", action="store_true")
-    for s in (f, p, m, i, mp, es):
+    fe = sub.add_parser("fechar")
+    fe.add_argument("--rodada", type=int)
+    fe.add_argument("--revisao")
+    fe.add_argument("--json", action="store_true")
+    for s in (f, p, m, i, mp, es, fe):
         s.add_argument("--wiki", default=argparse.SUPPRESS)
         s.add_argument("--today", default=argparse.SUPPRESS)
     a = ap.parse_args()
@@ -385,7 +451,8 @@ def main() -> int:
         print(f"não há wiki em {root}", file=sys.stderr)
         return 1
     return {"fila": cmd_fila, "proxima": cmd_proxima, "marcar": cmd_marcar, "inventario": cmd_inventario,
-            "mapa": cmd_mapa, "estado": cmd_estado}[a.cmd](root, a)
+            "mapa": cmd_mapa, "estado": cmd_estado,
+            "fechar": cmd_fechar}[a.cmd](root, a)
 
 
 if __name__ == "__main__":

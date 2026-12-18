@@ -2461,5 +2461,55 @@ class TestMapaEEstado(unittest.TestCase):
         self.assertEqual(sem["situacao"], "sem estado")
 
 
+class TestFechamento(unittest.TestCase):
+    """C6: at the end of a round, sources = pages made + joined + postponed with a reason, after a read-only review."""
+
+    def setUp(self):
+        self.w = Wiki()
+        self.rels = [fonte_raw(self.w, n) for n in ("a", "b", "c")]
+        lote(self.w, "fila", *self.rels)
+        self.w.page("sources/a.md", "A", "summary", ["rag"], "Liga [[alpha]] e [[beta]].",
+                    sources=f"[{self.rels[0]}, {self.rels[1]}]")
+
+    def revisao(self, itens):
+        p = self.w.root.parent / f"{self.w.root.name}-revisao.json"
+        p.write_text(json.dumps(itens, ensure_ascii=False))
+        self.addCleanup(p.unlink)
+        return str(p)
+
+    def test_c12_conta_fecha(self):
+        lote(self.w, "marcar", self.rels[0], "--feita", "sources/a.md")
+        lote(self.w, "marcar", self.rels[1], "--juntada", "sources/a.md")
+        lote(self.w, "marcar", self.rels[2], "--adiada", "pede login")
+        rev = self.revisao([{"pagina": "sources/a.md", "veredito": "corrigir",
+                             "problemas": ["o número de usuários não está na fonte"]}])
+        r = lote(self.w, "fechar", "--rodada", "1", "--revisao", rev, check=False)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("3 fontes = 1 feita + 1 juntada + 1 adiada", r.stdout)
+        self.assertIn("o número de usuários não está na fonte", r.stdout)
+        self.assertIn("pede login", r.stdout)
+        self.assertIn("restam 0", r.stdout)
+
+    def test_c13_conta_nao_fecha(self):
+        lote(self.w, "marcar", self.rels[0], "--feita", "sources/a.md")
+        self.w.page("sources/outra.md", "Outra", "summary", ["rag"], "Liga [[alpha]] e [[beta]].")
+        lote(self.w, "marcar", self.rels[1], "--juntada", "sources/outra.md")
+        r = lote(self.w, "fechar", "--rodada", "1", check=False)
+        self.assertEqual(r.returncode, 1)
+        for trecho in ("raw/articles/c.md: sem destino", "sources/outra.md não lista raw/articles/b.md",
+                       "sources/a.md: sem revisão"):
+            self.assertIn(trecho, r.stdout)
+
+    def test_c14_olho_do_dono_tem_no_maximo_5(self):
+        rels = [fonte_raw(self.w, f"x{i}") for i in range(7)]
+        lote(self.w, "fila", *rels)
+        for r_ in rels:
+            lote(self.w, "marcar", r_, "--adiada", f"motivo de {Path(r_).stem}")
+        r = lote(self.w, "fechar", "--rodada", "2", "--json", check=False)
+        d = json.loads(r.stdout)
+        self.assertEqual((d["fecha"], len(d["olho"]), d["conta"]["adiadas"]), (True, 5, 7))
+        self.assertEqual(d["restam"], 3)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
