@@ -63,6 +63,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wikilib.py --status` | diz o estado do wiki: `criar`, `configurar`, `pronto` ou `ocupada`, e a pasta |
 | `wiki_init.py` | cria o wiki a partir dos modelos fixos, sempre igual; confere a estrutura e salva no histórico; recusa pasta que já tem wiki ou outras coisas |
 | `wiki_tags.py list \| add "Grupo" tag` | mostra a lista de tags e o uso de cada uma; `add` é o único jeito de criar tag nova: confere o formato, recusa tag repetida ou parecida com uma da lista e registra no `log.md` |
+| `wiki_regras.py add "regra" [--procura TERMO] \| list \| check` | grava a correção do dono em "Preferências / Não fazer" no SCHEMA, registra no `log.md` e lista as páginas que quebram a regra |
 | `wiki_obsidian.py conferir \| aplicar \| abrir` | confere e completa a configuração do Obsidian do wiki (sem mudar o que já existe) e abre o cofre no Obsidian, no Mac |
 | `wiki_cobertura.py [FONTE...] [--rasas]` | mostra, por fonte, quantas linhas e citações ela tem nas páginas e marca as lidas por cima (150+ linhas, no máximo 1 citação) |
 | `wiki_ligar.py [--apply]` | diz se o wiki está ligado às instruções globais do Claude; com `--apply`, acrescenta a seção Wiki de texto fixo (versão com ou sem o cérebro), sem mexer no resto |
@@ -588,6 +589,14 @@ com uma cor por pasta (conceitos, entidades, comparações, perguntas) e setas.
   o antigo em `graph.json.antes`. Com o Obsidian aberto, diga para fechar (Cmd+Q) e abrir de novo.
 - **Nunca edite à mão** os arquivos de `.obsidian/`.
 - Sincronização entre máquinas e o Obsidian sem interface (servidores): `references/obsidian.md`.
+
+### Correção do dono vira regra
+
+Quando o dono corrige algo que vale para o wiki todo ("não chame de órfã", "não use emoji no título"),
+grave como regra: `python3 "$S/wiki_regras.py" add "a regra, nas palavras dele" --procura "termo"` (um
+`--procura` por forma de achar a quebra; sem termo, leia as páginas que a regra pode tocar). Nunca edite a
+seção à mão. Mostre ao dono a lista de páginas que o script dá e corrija com o OK dele (10 ou mais, mostre o
+plano antes). Leia as regras do SCHEMA antes de escrever; a verificação lista as páginas que voltarem a quebrar.
 
 ## Armadilhas
 

@@ -2304,6 +2304,42 @@ class TestEscritoPor(unittest.TestCase):
         self.assertIn("de onde veio", r[0][2])
 
 
+class TestRegrasDoDono(unittest.TestCase):
+    """Frente dono, tarefa 05: a correção do dono vira regra no SCHEMA, e as páginas que a quebram são listadas."""
+
+    def setUp(self):
+        self.w = Wiki()
+        self.w.page("concepts/delta.md", "Delta", "concept", ["rag"], "Uma página órfã liga [[alpha]] e [[beta]].")
+        self.w.reindex()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def regra(self, *args):
+        return run("wiki_regras.py", *args, "--wiki", str(self.w.root), "--today", TODAY)
+
+    def test_720_correcao_vira_linha_no_schema_e_lista_as_paginas(self):
+        r = self.regra("add", 'Não chamar página solta de "órfã"', "--procura", "órfã", "--procura", "orfa")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        schema = (self.w.root / "SCHEMA.md").read_text()
+        self.assertIn("## Preferências / Não fazer", schema)
+        self.assertIn('- Não chamar página solta de "órfã" (procura: órfã | orfa)', schema)
+        self.assertIn(f"## [{TODAY}] update | Regra nova: Não chamar", (self.w.root / "log.md").read_text())
+        self.assertIn("concepts/delta.md", r.stdout)
+        self.assertNotIn("concepts/alpha.md", r.stdout)
+        c = self.regra("check")
+        self.assertIn("concepts/delta.md", c.stdout)
+        self.assertIn("regra", [f["check"] for f in self.w.lint()["findings"] if f["path"] == "concepts/delta.md"])
+
+    def test_721_regra_repetida_ou_vazia_nao_muda_nada(self):
+        self.assertEqual(self.regra("add", "Sem emoji nos títulos").returncode, 0)
+        antes = ((self.w.root / "SCHEMA.md").read_text(), (self.w.root / "log.md").read_text())
+        for args in (("add", "sem emoji nos títulos"), ("add", "  ")):
+            self.assertEqual(self.regra(*args).returncode, 2, args)
+        self.assertEqual(((self.w.root / "SCHEMA.md").read_text(), (self.w.root / "log.md").read_text()), antes)
+        self.assertIn("Sem emoji nos títulos", self.regra("list").stdout)
+
+
 class TestDocsEspelho(unittest.TestCase):
     """Tarefa 08: documentação que volta como menu ou cortada é tentada pelo <url>.md e pelo /llms.txt."""
 

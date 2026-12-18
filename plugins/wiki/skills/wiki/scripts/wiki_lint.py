@@ -22,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wikilib as W
 import wiki_revisao as R  # noqa: E402
+import wiki_regras as RG  # noqa: E402
 
 REQUIRED = ("title", "created", "updated", "type", "tags", "sources")
 TYPES = {"entity", "concept", "comparison", "query", "summary"}
@@ -36,6 +37,7 @@ LABEL = {
     "shallow": "lida por cima", "listed-not-cited": "fonte só listada", "fila": "fila de decisão", "sintese": "síntese",
     "raw-ficha": "fonte sem ficha", "raw-incompleta": "fonte incompleta",
     "confianca-fontes": "confiança × fontes", "escrito-por": "quem escreveu", "research": "buscado fora da fonte",
+    "regra": "regra do dono",
 }
 ESCRITO_POR = ("ia", "dono", "ia-revisado")
 RESEARCH_RE = re.compile(r"^>\s*\[!research\][^\n]*(?:\n>[^\n]*)*", re.M | re.I)
@@ -357,6 +359,12 @@ def main() -> int:
         if motivos:
             add("info", "confianca-fontes", rp, f"confiança {conf}, mas " + "; ".join(motivos),
                 "ajuste confidence: pela régua do SCHEMA, ou diga na página por que fica assim")
+
+    # regras do dono (SCHEMA, "Preferências / Não fazer"): páginas que quebram uma regra com termo de busca
+    for texto, termos in RG.rules_of(schema_text):
+        for rp in RG.breaking_pages(root, termos):
+            add("review", "regra", rp, f"quebra a regra do dono: {texto}",
+                "mostre ao dono e corrija com o OK dele (wiki_regras.py check lista todas)")
 
     # stale: page updated far older than the newest raw source mentioning it
     for rp, inf in info.items():

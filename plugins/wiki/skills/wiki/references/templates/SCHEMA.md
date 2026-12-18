@@ -164,6 +164,10 @@ fontes da mesma origem (o mesmo autor, o mesmo anúncio repetido) contam como um
 Comparações lado a lado: o que se compara e por quê; dimensões (de preferência em tabela);
 veredito ou síntese; fontes.
 
+## Preferências / Não fazer
+
+<!-- Correções do dono que valem para o wiki todo. Regra nova entra só pelo scripts/wiki_regras.py add. -->
+
 ## Update Policy
 
 Quando uma informação nova conflita com o que já está no wiki:
