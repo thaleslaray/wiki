@@ -229,6 +229,11 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
 ③b **Escreva a página de estudo da fonte** em `sources/<mesmo-nome-da-fonte>.md` (`type: summary`): uma por
    fonte, antes de mexer nas páginas de entidade e conceito. É o lugar onde a fonte é digerida inteira; as
    outras páginas ligam para ela com `[[nome]]` e não precisam repetir tudo.
+   - **Uma página por assunto.** Um post que anuncia **um** produto, artigo ou repositório que também foi
+     guardado (antes ou nesta ingestão) não ganha página própria: a página de estudo é a do destino, e o post
+     entra nela como fonte (em `sources:` e numa linha "quem anunciou, quando e o que prometeu"). Assim quem abre
+     a página tem a história inteira num lugar só. Post que é uma lista de vários itens continua com a própria
+     página.
    - **Leia a fonte inteira antes de escrever,** em pedaços de até 200 linhas
      (`raw_hash.py numbered ARQ --from N --to M`), do começo ao fim. Não pare no começo e não escolha trechos
      por busca.
@@ -237,6 +242,7 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      nome do tema. Uma lista de temas com uma frase cada não é estudo, mesmo que tudo esteja certo e citado.
    - **Estrutura:**
      - `## O que é, de fato` (sempre primeiro; ver abaixo);
+     - `## Como funciona` (quando a fonte é uma ferramenta, um método ou um sistema; ver abaixo);
      - `## Para você` (ver abaixo);
      - os pontos da fonte, na ordem dela;
      - `## Como usar e armadilhas`, quando houver;
@@ -255,6 +261,15 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      repetir a analogia. Esta seção é a sua leitura da fonte: fica sem nota de citação, porque junta vários fatos
      numa frase só e uma nota não daria conta de todos; os fatos que ela resume são citados um a um nas seções
      de baixo.
+   - **`## Como funciona`:** curto, de 6 a 12 linhas, em linguagem simples, para alguém esperto que não é
+     programador. Três partes:
+     - **o truque:** a ideia que faz a coisa funcionar e por que ela entrega a promessa que chama atenção (custo
+       zero, velocidade, "sem X");
+     - **um exemplo passo a passo:** um caso concreto seguido por dentro até o resultado;
+     - **o preço:** o que esse jeito exige ou onde ele falha.
+
+     Traduza cada termo técnico na primeira vez em que aparece. A lista completa das peças não entra aqui: vai
+     para os pontos da fonte, mais abaixo. Se a fonte não diz como algo é feito, diga isso em vez de supor.
    - **`## Para você`:** o que a fonte significa para o dono, tirado só do próprio wiki, e partindo do que está em
      "O que é, de fato" (um veredito sem entender o produto erra). Antes de escrever,
      rode uma vez por sessão `python3 "$S/wiki_interesses.py"`, que mostra o domínio, o que entrou por último e

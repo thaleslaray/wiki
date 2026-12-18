@@ -318,4 +318,17 @@ O Hermes também não cria `AGENTS.md` para o wiki:
   - **As citações certas na amostra caíram de 13,5 para 11.** As parciais vinham do próprio parágrafo de
     entendimento, que juntava vários fatos com uma nota só. A correção foi deixar essa seção sem nota, como leitura
     do wiki.
+- **"Como funciona" e uma página por assunto:**
+  - **O que motivou:** o dono entendeu o que o Glide faz, mas não como ("zero token é maravilhoso, mas como?").
+  - **Primeira tentativa (v6):** uma seção longa com o mecanismo. Ela deixou a explicação bem mais clara, mas custou
+    7 pontos de utilidade. Numa rodada, ela ainda dividiu o post e o repositório em duas páginas, e a explicação foi
+    parar na página que o dono não abre.
+  - **Segunda tentativa (v7):** a seção ficou curta (truque, exemplo e preço), e o post entra na página do produto
+    que anuncia.
+  - **Resultado da v7 contra a v5:**
+    - mecanismo de 75% para 79%, com as duas rodadas acima das duas da v5;
+    - clareza boa em 10 de 12 páginas, contra 3;
+    - utilidade igual (84%) e entendimento de 86% para 88%;
+    - fidelidade 95%, contra 97%.
+  - **O custo por rodada subiu de cerca de US$ 4 para US$ 5 a 7.**
 
