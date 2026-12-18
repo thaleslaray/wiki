@@ -81,6 +81,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_decidir.py --lote "1 guardar; 2 testar o_que='...' como_saber='...'"` | grava as decisões do dono no cabeçalho das fontes e no `log.md`; recusa o lote inteiro se uma parte estiver errada |
 | `wiki_lote.py fila \| proxima \| marcar \| inventario \| fechar` | a fila do lote em `raw/_fila.md`: até 10 fontes profundas por rodada, as leves direto; diz a rodada a fazer e marca cada fonte como feita, juntada ou adiada; confere o inventário de blocos; `fechar` faz a conta de fechamento da rodada |
 | `wiki_lote.py mapa \| estado FONTE` | grava em `.wiki/estado.json` o que cada fonte criou e o que cada página ganhou; na reingestão, diz se a fonte mudou e o que refazer |
+| `wiki_legivel.py [PAGINA...] [--aplicar]` | deixa a página legível no Obsidian sem mudar o que ela diz: junta as linhas quebradas no meio do parágrafo e troca a citação `^[raw/...]` no meio do texto por nota de rodapé |
 | `wiki_index.py` | reconstrói o `index.md` a partir do `summary:` das páginas (`--check` só confere) |
 | `wiki_lint.py [--json]` | todas as checagens de forma do lint; não altera nada |
 | `wiki_graph.py edges\|paths A B\|neighbors A\|aliases` | modo grafo: tabela de arestas e caminhos de até 2 saltos |
@@ -273,6 +274,11 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      entra nela como fonte (em `sources:` e numa linha "quem anunciou, quando e o que prometeu"). Assim quem abre
      a página tem a história inteira num lugar só. Post que é uma lista de vários itens continua com a própria
      página.
+   - **O destino entra na página do post.** O material que um post aponta (os itens de uma lista, o artigo citado,
+     a ferramenta mencionada) não ganha página de estudo própria: entra na página do post, numa seção por destino
+     (`### Nome do destino`), com o que é, como funciona em poucas linhas e as citações ao `raw/` do destino. A
+     página do post lista os destinos em `sources:`. Só ganha página própria o destino que é o assunto do post
+     (a regra acima), e ele entra na fila com `wiki_lote.py fila --proprio ARQ`.
    - **Leia a fonte inteira antes de escrever,** em pedaços de até 200 linhas
      (`raw_hash.py numbered ARQ --from N --to M`), do começo ao fim. Não pare no começo e não escolha trechos
      por busca.
@@ -362,6 +368,7 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      `python3 "$S/wiki_tags.py" add "Grupo" tag`, de preferência num grupo que já existe. **Nunca edite a
      lista à mão.** Se o script recusar porque a tag é parecida com uma da lista, use a da lista. Assunto
      de passagem não ganha tag.
+   - **Um parágrafo por linha:** não quebre a frase no meio para caber numa largura; o Obsidian mostra cada quebra.
    - **summary:** toda página tem uma linha de `summary:` no frontmatter (vira a linha do índice).
    - **regra:** toda página que você cria ou reescreve grava `regra: 1.4` no frontmatter, a versão desta regra
      de escrita. A verificação conta as páginas de regra antiga, para refazer só essas.
@@ -399,7 +406,8 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
    - Rode `wiki_citations.py` com as páginas que você criou ou alterou e leia cada par afirmação × linhas.
      Corrija toda citação cujas linhas não dizem o que a frase diz (troque o intervalo, divida a frase ou
      tire a afirmação). Citação não é prova até ser conferida.
-   - **Confira a profundidade:** `wiki_cobertura.py <as fontes desta ingestão>`. Fonte marcada
+   - **Confira a profundidade:** `wiki_cobertura.py <as fontes do pedido>` (os destinos ficam fora desta conta:
+     a página do post diz o que leu de cada um, dentro do teto de leitura). Fonte marcada
      "POR CIMA" (150 linhas ou mais e no máximo 1 citação) não foi estudada: volte a ela, leia inteira e
      acrescente às páginas o que importa, com citação. Se um trecho de fato não interessa (instalação,
      licença, código), marque só esse bloco, com as linhas, em `fontes_por_cima: [raw/...:120-180]` no
@@ -584,7 +592,8 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
      lista abre todos os itens; até 30 por lote. Baixe a lista com `fetch_source.py --lista /tmp/destinos.txt`,
      grave o JSON que ele imprimir e rode `wiki_destinos.py --carimbar /caminho/do/resultado.json`: ele grava
      o `veio_de` de cada destino baixado e imprime a conta para o relatório. O mesmo JSON entra na fila
-     (`wiki_lote.py fila --de`), e cada destino é estudado como as outras fontes. Um nível só: não rode o
+     (`wiki_lote.py fila --de`): o destino vai junto com o post e é estudado dentro da página dele (passo ③b); só o
+     destino que é o assunto do post ganha rodada e página própria (`--proprio`). Um nível só: não rode o
      `wiki_destinos.py` nos destinos. Página e repositório não são post: o script não segue os links deles.
    - **Teto de leitura de um destino grande** (repositório ou documentação longa): leia o README, a
      documentação e as skills, nessa ordem, até umas 1.500 linhas. O resto vai em `## O que ficou de fora`

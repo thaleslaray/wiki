@@ -3092,6 +3092,23 @@ class TestFilaDoLote(unittest.TestCase):
         lote(self.w, "fila", rels[3], fonte_raw(self.w, "nova"))
         self.assertEqual(json.loads(lote(self.w, "proxima", "--json").stdout)["rodadas"], 4)
 
+    def test_c05_destino_vai_com_o_post_e_nao_ganha_rodada(self):
+        post = fonte_raw(self.w, "post-lista", 30, "post")
+        destinos = []
+        for i in range(3):
+            rel = fonte_raw(self.w, f"repo-{i}", 400, "repositorio")
+            run("raw_hash.py", "stamp", str(self.w.root / rel), "--veio-de", "https://x.test/post-lista", check=True)
+            destinos.append(rel)
+        r = lote(self.w, "fila", "--de", self.resultado([post] + destinos))
+        d = json.loads(lote(self.w, "proxima", "--json").stdout)
+        self.assertEqual([i["fonte"] for i in d["fontes"]], [post])
+        self.assertIn("3 destino(s) vão na página do post", r.stdout)
+        # o destino que é o assunto do post entra com --proprio
+        lote(self.w, "fila", "--proprio", destinos[0])
+        fila = W.read(self.w.root / "raw/_fila.md")
+        self.assertIn(destinos[0], fila)
+        self.assertNotIn(destinos[1], fila)
+
     def test_c04_marcar_recusa_o_que_nao_fecha(self):
         rel = fonte_raw(self.w, "a")
         lote(self.w, "fila", rel)
@@ -3366,6 +3383,32 @@ class TestDestinos(unittest.TestCase):
         f = d["fontes"][0]
         self.assertEqual([x["url"] for x in f["destinos"]], ["https://github.com/dono/repo"])
         self.assertEqual(f["ignorados"], {"t.co que não abriu": 1})
+
+
+class TestLegivel(unittest.TestCase):
+    """Páginas legíveis no Obsidian: linhas juntadas e citação em nota de rodapé, sem mudar o que dizem."""
+
+    def test_l01_junta_quebras_e_troca_citacao_por_nota(self):
+        import wiki_legivel as L
+        texto = ("---\ntitle: A\n---\n# A\n\nUma frase longa que foi quebrada\nno meio. ^[raw/a.md:1-3]\n\n"
+                 "- item com\n  continuação ^[raw/a.md:4]\n- outro item\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n"
+                 "```\ncódigo\nque fica\n```\n")
+        novo, j, n = L.tornar_legivel(texto)
+        self.assertIn("Uma frase longa que foi quebrada no meio.[^1]", novo)
+        self.assertIn("- item com continuação[^2]", novo)
+        self.assertIn("| a | b |\n|---|---|\n| 1 | 2 |", novo)
+        self.assertIn("```\ncódigo\nque fica\n```", novo)
+        self.assertTrue(novo.rstrip().endswith("[^1]: raw/a.md:1-3\n[^2]: raw/a.md:4"))
+        self.assertEqual((j, n), (2, 2))
+        antes = [(c["marker"], c["claim"].split()[-1]) for c in W.extract_citations(W.split_frontmatter(texto)[1])]
+        depois = [(c["marker"], c["claim"].split()[-1]) for c in W.extract_citations(W.split_frontmatter(novo)[1])]
+        self.assertEqual(antes, depois)
+
+    def test_l02_numera_depois_das_notas_que_ja_existem(self):
+        import wiki_legivel as L
+        novo, _, _ = L.tornar_legivel("Frase velha.[^4]\n\nFrase nova. ^[raw/b.md:2]\n\n[^4]: raw/b.md:1\n")
+        self.assertIn("Frase nova.[^5]", novo)
+        self.assertIn("[^5]: raw/b.md:2", novo)
 
 
 if __name__ == "__main__":
