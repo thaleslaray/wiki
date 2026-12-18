@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -1639,6 +1640,127 @@ class TestRepoClone(unittest.TestCase):
         body = Path(d["path"]).read_text()
         self.assertNotIn("You must be signed in", body)
         self.assertIn("## Ficou de fora", body)
+
+
+class TestTcoXDrive(unittest.TestCase):
+    """t.co em todo caminho, artigo do X e pasta pública do Drive, com a rede trocada por respostas fixas."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "raw" / "articles").mkdir(parents=True)
+        self.tco = {}
+        self.pages = {}
+        self.got = []
+        self.saved = (F.tco_lookup, F.http_get, F.sc_get, F.host_problem, os.environ.get("SCRAPECREATORS_API_KEY"))
+        F.tco_lookup = lambda url: self.tco.get(url)
+        F.host_problem = lambda url, resolve=True: self.saved[3](url, resolve=False)
+
+        def fake_get(url, timeout=60):
+            self.got.append(url)
+            if url not in self.pages:
+                raise urllib.error.URLError("sem rede no teste")
+            body, ctype = self.pages[url]
+            return body, ctype, url
+        F.http_get = fake_get
+        F._TCO_CACHE.clear()
+
+    def tearDown(self):
+        F.tco_lookup, F.http_get, F.sc_get, F.host_problem = self.saved[:4]
+        if self.saved[4] is None:
+            os.environ.pop("SCRAPECREATORS_API_KEY", None)
+        else:
+            os.environ["SCRAPECREATORS_API_KEY"] = self.saved[4]
+        self.tmp.cleanup()
+
+    def test_500_expand_tco_follows_and_refuses(self):
+        self.tco = {"https://t.co/a": "https://t.co/b", "https://t.co/b": "https://example.com/fim",
+                    "https://t.co/lan": "http://192.168.0.1/admin", "https://t.co/key": "https://ex.com/?api_key=abcdefghijkl",
+                    "https://t.co/arq": "file:///etc/passwd"}
+        self.assertEqual(F.expand_tco("https://t.co/a"), ("https://example.com/fim", None))
+        for u in ("https://t.co/lan", "https://t.co/key", "https://t.co/arq"):
+            final, problem = F.expand_tco(u)
+            self.assertIsNone(final, u)
+            self.assertTrue(problem, u)
+        self.assertEqual(F.expand_tco("https://t.co/sumiu"), (None, "o t.co não devolveu o endereço"))
+
+    def test_501_fetch_tco_link_saves_the_real_address(self):
+        self.tco = {"https://t.co/Abc": "https://example.com/guia.md"}
+        self.pages = {"https://example.com/guia.md": (("# Guia\n\n" + "texto do guia " * 20).encode(), "text/markdown")}
+        code, out = F.fetch_one("https://t.co/Abc", self.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["url"], "https://example.com/guia.md")
+        self.assertIn("source_url: https://example.com/guia.md", Path(out["path"]).read_text())
+
+    def test_502_fetch_tco_to_internal_address_is_refused(self):
+        self.tco = {"https://t.co/Lan": "http://127.0.0.1:8080/"}
+        code, out = F.fetch_one("https://t.co/Lan", self.root)
+        self.assertEqual(code, 4, out)
+        self.assertIn("t.co", out["error"])
+        self.assertEqual(self.got, [])
+
+    def test_503_tco_inside_any_text_is_expanded(self):
+        self.tco = {"https://t.co/X1": "https://octoways.io/secondbrain", "https://t.co/X2": "http://10.0.0.1/"}
+        body = ("# Página\n\n" + "conteúdo comum " * 20 + "\nveja https://t.co/X1 e https://t.co/X2\n").encode()
+        self.pages = {"https://example.com/p.md": (body, "text/markdown")}
+        code, out = F.fetch_one("https://example.com/p.md", self.root)
+        self.assertEqual(code, 0, out)
+        text = Path(out["path"]).read_text()
+        self.assertIn("veja https://octoways.io/secondbrain e https://t.co/X2", text)
+
+    def test_504_post_links_list_gets_expanded_tco(self):
+        os.environ["SCRAPECREATORS_API_KEY"] = "chave-de-teste"
+        self.tco = {"https://t.co/HckspYAe5Q": "https://octoways.io/secondbrain"}
+        F.sc_get = lambda path, **kw: {"data": {"xdt_shortcode_media": {
+            "shortcode": "abc", "is_video": False, "owner": {"username": "ana", "full_name": "Ana"},
+            "edge_media_to_caption": {"edges": [{"node": {"text": "Remerciez moi plus tard. https://t.co/HckspYAe5Q"}}]}}}}
+        md, _, _ = F.via_scrapecreators("https://www.instagram.com/p/abc/")
+        self.assertIn("Remerciez moi plus tard. https://octoways.io/secondbrain", md)
+        self.assertIn("## Links no post\n\n- https://octoways.io/secondbrain", md)
+
+    def test_505_drive_folder_listing_from_real_page(self):
+        html = (HERE / "fixtures" / "drive-pasta.html").read_bytes()
+        self.assertEqual(F.drive_folder_id("https://drive.google.com/drive/folders/1SDU0-s3NRAusCo1XRjyZm4Id6oadePVi?usp=share_link"),
+                         "1SDU0-s3NRAusCo1XRjyZm4Id6oadePVi")
+        self.assertIsNone(F.drive_folder_id("https://drive.google.com/file/d/abc/view"))
+        self.assertEqual(F.drive_folder_files(html),
+                         [("1SYU4t_UIqfYcbiA5gJ4U7feCqJjYRm3E", "Fabrica-de-Ofertas-franklim.pdf")])
+
+    def test_506_drive_folder_downloads_each_file(self):
+        folder = "https://drive.google.com/drive/folders/1SDU0-s3NRAusCo1XRjyZm4Id6oadePVi?usp=share_link"
+        dl = F.DRIVE_DOWNLOAD + "1SYU4t_UIqfYcbiA5gJ4U7feCqJjYRm3E"
+        self.pages = {folder: ((HERE / "fixtures" / "drive-pasta.html").read_bytes(), "text/html; charset=utf-8"),
+                      dl: (("texto do arquivo da pasta " * 20).encode(), "text/plain")}
+        code, out = F.fetch_one(folder, self.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["method"], "drive-pasta")
+        [one] = out["arquivos"]
+        self.assertTrue(one["ok"], one)
+        self.assertEqual(one["veio_de"], folder)
+        self.assertEqual(Path(one["path"]).name, "fabrica-de-ofertas-franklim.md")
+
+    def test_507_drive_answering_a_page_instead_of_the_file_is_refused(self):
+        folder = "https://drive.google.com/drive/folders/1SDU0-s3NRAusCo1XRjyZm4Id6oadePVi"
+        dl = F.DRIVE_DOWNLOAD + "1SYU4t_UIqfYcbiA5gJ4U7feCqJjYRm3E"
+        self.pages = {folder: ((HERE / "fixtures" / "drive-pasta.html").read_bytes(), "text/html"),
+                      dl: (b"<html><body>Google Drive can't scan this file for viruses" + b" x" * 100 + b"</body></html>", "text/html")}
+        code, out = F.fetch_one(folder, self.root)
+        self.assertEqual(code, 5, out)
+        self.assertFalse(out["arquivos"][0]["ok"])
+        self.assertEqual(list((self.root / "raw").rglob("*.md")), [])
+
+    def test_508_drive_folder_without_files_is_refused(self):
+        folder = "https://drive.google.com/drive/folders/vazia"
+        self.pages = {folder: (b"<html><title>x - Google Drive</title></html>", "text/html")}
+        code, out = F.fetch_one(folder, self.root)
+        self.assertEqual(code, 3, out)
+        self.assertIn("nenhum arquivo", out["error"])
+
+    def test_509_x_article_is_refused_with_clear_reason(self):
+        code, out = F.fetch_one("https://x.com/i/article/2130600751969730560", self.root)
+        self.assertEqual(code, 3, out)
+        self.assertIn("formato não suportado ainda", out["error"])
+        self.assertEqual(self.got, [])
 
 
 if __name__ == "__main__":
