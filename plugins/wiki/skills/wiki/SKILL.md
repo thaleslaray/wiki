@@ -62,6 +62,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_init.py` | cria o wiki a partir dos modelos fixos, sempre igual; confere a estrutura e salva no histórico; recusa pasta que já tem wiki ou outras coisas |
 | `wiki_tags.py list \| add "Grupo" tag` | mostra a lista de tags e o uso de cada uma; `add` é o único jeito de criar tag nova: confere o formato, recusa tag repetida ou parecida com uma da lista e registra no `log.md` |
 | `wiki_obsidian.py conferir \| aplicar \| abrir` | confere e completa a configuração do Obsidian do wiki (sem mudar o que já existe) e abre o cofre no Obsidian, no Mac |
+| `wiki_cobertura.py [FONTE...] [--rasas]` | mostra, por fonte, quantas linhas e citações ela tem nas páginas e marca as lidas por cima (150+ linhas, no máximo 1 citação) |
 | `wiki_ligar.py [--apply]` | diz se o wiki está ligado às instruções globais do Claude; com `--apply`, acrescenta a seção Wiki de texto fixo (versão com ou sem o cérebro), sem mexer no resto |
 | `wiki_config.py --domain "..." --tags "Grupo: a, b; ..."` | grava o assunto e as tags num wiki recém-criado; confere as tags (10 a 20, minúsculas, sem acento, sem repetição) e recusa wiki já configurado |
 | `fetch_source.py URL [URL...] \| --lista ARQ` | captura uma ou várias URLs em `raw/` pelo caminho mais fiel, em paralelo, e carimba o hash; posts de X, Instagram, TikTok e YouTube vão pelo ScrapeCreators quando há a chave; recusa URL com credencial ou endereço interno |
@@ -255,6 +256,11 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
    - Rode `wiki_citations.py` com as páginas que você criou ou alterou e leia cada par afirmação × linhas.
      Corrija toda citação cujas linhas não dizem o que a frase diz (troque o intervalo, divida a frase ou
      tire a afirmação). Citação não é prova até ser conferida.
+   - **Confira a profundidade:** `wiki_cobertura.py <as fontes desta ingestão>`. Fonte marcada
+     "POR CIMA" (150 linhas ou mais e no máximo 1 citação) não foi estudada: volte a ela, leia inteira e
+     acrescente às páginas o que importa, com citação. Se o resto de fato não interessa (instalação,
+     licença, código), ponha a fonte em `fontes_por_cima: [raw/...]` no cabeçalho da página que a usa e
+     diga o porquê no `log.md`. Toda fonte que está em `sources:` precisa de pelo menos uma frase que a cite.
    - Rode `wiki_lint.py` e corrija os erros que esta ingestão criou (link quebrado, citação solta, página
      fora do índice, frontmatter incompleto) antes de dizer que terminou.
    - `wiki_commit.py "ingest: <título da fonte>"` (salva no histórico; ver "Histórico").
@@ -386,7 +392,8 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    **Toda citação leva as linhas**: `^[raw/articles/fonte.md:12-18]`. A verificação lista as que ficaram
    sem linha.
 8. `wiki_index.py` uma vez no fim, uma entrada de log para o lote inteiro e um `wiki_commit.py` só.
-9. No resumo final: quantos links entraram, quais falharam e por quê (post apagado, página com login,
+9. Rode `wiki_cobertura.py` com as fontes do lote e trate as "POR CIMA" como no passo ⑥ da Ingestão.
+10. No resumo final: quantos links entraram, quais falharam e por quê (post apagado, página com login,
    link quebrado), as páginas criadas e alteradas e as tags novas.
 
 ### Arquivamento

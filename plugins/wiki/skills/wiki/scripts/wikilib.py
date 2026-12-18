@@ -449,6 +449,50 @@ def parse_relations_table(schema_text: str) -> dict[str, tuple[str, str]] | None
     return rels
 
 
+
+
+# ---------------------------------------------------------------- depth
+SHALLOW_MIN_LINES = 150   # a source this long...
+SHALLOW_MAX_CITES = 1     # ...with this many citations or fewer was read only on the surface
+
+
+def citation_coverage(root: Path) -> dict:
+    """How the pages use each raw source:
+    {"sources": {raw_rel: {"cites": n, "lines_cited": set, "lines": total}},
+     "pages": {page_rel: {"listed": [...], "cited": set(...), "light_ok": set(...)}}}"""
+    root = Path(root)
+    sources: dict = {}
+    for f in raw_files(root):
+        if f.suffix.lower() in (".md", ".txt"):
+            sources[rel(root, f)] = {"cites": 0, "lines_cited": set(), "lines": read(f).count("\n") + 1}
+    pages: dict = {}
+    for p in wiki_pages(root):
+        data, body, _ = parse_frontmatter(read(p))
+        data = data or {}
+        cited: set = set()
+        for c in extract_citations(body):
+            for e in re.split(r",\s*(?=[^\d\s])", c["marker"]):
+                pc = parse_citation_entry(e)
+                if not pc:
+                    continue
+                path, a, b = pc
+                cited.add(path)
+                if path in sources:
+                    sources[path]["cites"] += 1
+                    if a is not None:
+                        sources[path]["lines_cited"].update(range(a, (b or a) + 1))
+        pages[rel(root, p)] = {"listed": [str(x).strip() for x in as_list(data.get("sources"))],
+                               "cited": cited,
+                               "light_ok": {str(x).strip() for x in as_list(data.get("fontes_por_cima"))}}
+    return {"sources": sources, "pages": pages}
+
+
+def shallow_sources(cov: dict) -> list[str]:
+    """Long sources with almost no citation, unless a page declared them light on purpose."""
+    ok = set().union(*(p["light_ok"] for p in cov["pages"].values())) if cov["pages"] else set()
+    return sorted(s for s, v in cov["sources"].items()
+                  if v["lines"] >= SHALLOW_MIN_LINES and v["cites"] <= SHALLOW_MAX_CITES and s not in ok)
+
 if __name__ == "__main__":
     # `python3 wikilib.py [CAMINHO]` prints the resolved wiki folder;
     # `python3 wikilib.py --status [CAMINHO]` prints "<estado> <pasta>".

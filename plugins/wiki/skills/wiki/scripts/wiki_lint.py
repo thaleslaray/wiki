@@ -32,6 +32,7 @@ LABEL = {
     "drift": "fonte alterada", "stale": "desatualizada", "uncited-source": "fonte sem uso", "relations": "relação",
     "merge-candidate": "possível duplicata", "log": "registro", "raw-format": "formato da fonte",
     "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura", "citation-lines": "citação sem linha",
+    "shallow": "lida por cima", "listed-not-cited": "fonte só listada",
 }
 
 SEVERITY = [
@@ -300,6 +301,30 @@ def main() -> int:
             continue  # original PDF kept next to its cited .md extraction
         if not rp.startswith("raw/assets/") and rp not in cited:
             add("info", "uncited-source", rp, "nenhuma página usa esta fonte")
+
+    # ---------------- depth: sources read only on the surface, sources listed but never cited
+    cov = W.citation_coverage(root)
+    shallow = W.shallow_sources(cov)
+    hint = ("estude a fonte e acrescente o que importa, com citação; se o resto não interessa, ponha a fonte em "
+            "fontes_por_cima: no cabeçalho da página que a usa")
+    if len(shallow) > 8:
+        add("review", "shallow", f"{len(shallow)} fontes",
+            f"{len(shallow)} fontes longas lidas por cima ({W.SHALLOW_MIN_LINES}+ linhas e no máximo "
+            f"{W.SHALLOW_MAX_CITES} citação): a lista sai com wiki_cobertura.py --rasas", hint)
+    else:
+        for s in shallow:
+            v = cov["sources"][s]
+            add("review", "shallow", s, f"fonte lida por cima: {v['lines']} linhas e {v['cites']} citação(ões) nas páginas", hint)
+    for prp, pv in cov["pages"].items():
+        listed = [s for s in pv["listed"] if s.startswith("raw/") and not s.startswith("raw/assets/")]
+        if len(listed) < 3:
+            continue  # a page with one or two sources may rely on sources: alone
+        idle = [s for s in listed if s not in pv["cited"] and s not in pv["light_ok"]]
+        if idle:
+            add("review", "listed-not-cited", prp,
+                f"{len(idle)} fonte(s) na lista sources: sem nenhuma frase que as cite: " + ", ".join(Path(s).name for s in idle[:6])
+                + (" …" if len(idle) > 6 else ""),
+                "cite a fonte na frase que ela sustenta, ou tire da lista se a página não usa nada dela")
 
     # ---------------- graph mode
     if relations_schema is not None:

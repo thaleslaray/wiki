@@ -1063,5 +1063,56 @@ class TestDepth(unittest.TestCase):
         self.assertFalse([f for f in d["findings"] if f["check"] == "raw-format"], d["findings"])
 
 
+
+class TestDepthCheck(unittest.TestCase):
+    """1.0.9: a long source with almost no citation, and a listed source no sentence cites."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        run("wiki_init.py", "--wiki", str(self.root), "--domain", "Estudos", "--tags", TAGS, "--today", TODAY, check=True)
+        art = self.root / "raw" / "articles"
+        (art / "longa.md").write_text("---\nsource_url: https://example.com/l\n---\n" + "linha de conteúdo\n" * 300)
+        (art / "curta.md").write_text("---\nsource_url: https://example.com/c\n---\nfato curto\noutro fato\n")
+        (art / "listada.md").write_text("---\nsource_url: https://example.com/x\n---\nnada citado daqui\n")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def page(self, extra=""):
+        (self.root / "concepts" / "tema.md").write_text(
+            "---\ntitle: Tema\ncreated: 2026-12-17\nupdated: 2026-12-17\ntype: concept\ntags: [ia]\n"
+            "sources: [raw/articles/longa.md, raw/articles/curta.md, raw/articles/listada.md]\n"
+            f"summary: Tema.\n{extra}---\n"
+            "Uma afirmação tirada da fonte longa. ^[raw/articles/longa.md:4-5]\n\n"
+            "Uma afirmação tirada da fonte curta. ^[raw/articles/curta.md:4]\n")
+
+    def checks(self):
+        d = json.loads(run("wiki_lint.py", "--wiki", str(self.root), "--json").stdout)
+        return {(f["check"], f["path"]): f["message"] for f in d["findings"]}
+
+    def test_130_long_source_cited_once_is_shallow(self):
+        self.page()
+        c = self.checks()
+        self.assertIn(("shallow", "raw/articles/longa.md"), c)
+        self.assertNotIn(("shallow", "raw/articles/curta.md"), c)
+        self.assertIn("listada.md", c[("listed-not-cited", "concepts/tema.md")])
+        out = run("wiki_cobertura.py", "--rasas", "--wiki", str(self.root), check=True).stdout
+        self.assertIn("POR CIMA", out)
+        self.assertIn("raw/articles/longa.md", out)
+
+    def test_131_light_on_purpose_is_accepted(self):
+        self.page("fontes_por_cima: [raw/articles/longa.md, raw/articles/listada.md]\n")
+        c = self.checks()
+        self.assertNotIn(("shallow", "raw/articles/longa.md"), c)
+        self.assertNotIn(("listed-not-cited", "concepts/tema.md"), c)
+
+    def test_132_coverage_numbers(self):
+        self.page()
+        d = json.loads(run("wiki_cobertura.py", "--json", "--wiki", str(self.root), check=True).stdout)
+        longa = next(r for r in d["fontes"] if r["fonte"] == "raw/articles/longa.md")
+        self.assertEqual((longa["citacoes"], longa["linhas_citadas"], longa["por_cima"]), (1, 2, True))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

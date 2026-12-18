@@ -277,3 +277,12 @@ O Hermes também não cria `AGENTS.md` para o wiki:
   com HTML, e o texto extraído de uma imagem), porque a verificação acusava links falsos no Obsidian.
 - O script de captura só olhava wikitexto; a verificação olhava também HTML. Agora os dois usam
   `wikilib.needs_txt`, e o SKILL.md diz que é o script que decide e que fonte guardada não se renomeia.
+
+## 1.0.9: medir a profundidade (2026-12-17)
+
+- O dono desconfiou que as fontes entravam de forma superficial. Medido no wiki dele: das 129 fontes, 66
+  tinham 150 linhas ou mais; 14 repositórios estavam na lista `sources:` de uma página sem nenhuma
+  frase que os citasse, e várias fontes grandes tinham de 1 a 3 citações.
+- A verificação só conferia a forma e a citação, não a profundidade. Agora há os itens "lida por cima"
+  e "fonte só listada", o script `wiki_cobertura.py` e o campo `fontes_por_cima:` para o uso parcial
+  de propósito.

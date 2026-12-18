@@ -2,6 +2,10 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.0.9 (17/12/2026)
+- **Medir a profundidade:** a verificação aponta as fontes lidas por cima (150 linhas ou mais e no máximo uma citação) e as fontes que uma página lista em `sources:` sem nenhuma frase que as cite. `wiki_cobertura.py` mostra, por fonte, as linhas, as citações e quanto foi citado.
+- **No fim de cada ingestão:** a skill roda a cobertura das fontes novas e estuda de novo as que ficaram por cima, ou declara em `fontes_por_cima:` que o resto não interessa, dizendo o porquê no registro.
+
 ## 1.0.8 (17/12/2026)
 - **Fonte em HTML ou wikitexto já sai como `.txt`:** o script de captura e a verificação usam a mesma regra, então um README com HTML não precisa mais ser renomeado à mão para o Obsidian não criar links falsos.
 
