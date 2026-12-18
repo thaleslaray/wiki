@@ -178,6 +178,15 @@ class TestLint(unittest.TestCase):
         self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]]\n" + "x\n" * 250)
         self.assertTrue(self.w.has("size"))
 
+    def test_20b_study_page_has_no_size_limit(self):
+        self.w.page("sources/src.md", "Estudo", "summary", ["rag"], "[[beta]] [[gamma]]\n" + "x\n" * 250)
+        self.assertFalse(self.w.has("size"))
+
+    def test_20c_contested_without_list_says_so(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]]", extra="contested: true\n")
+        msg = [m for c, _, _, m in self.w.checks() if c == "contested"]
+        self.assertTrue(msg and "não diz qual é a contradição" in msg[0])
+
     def test_21_log_rotation(self):
         self.w.write("log.md", "# Log\n" + "".join(f"## [2026-01-01] ingest | {i}\n" for i in range(501)))
         self.assertTrue(self.w.has("log", "501"))

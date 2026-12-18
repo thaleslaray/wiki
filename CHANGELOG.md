@@ -6,6 +6,7 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [S
 - **Página de estudo por fonte:** cada fonte ganha uma página em `sources/`, escrita depois de ler a fonte inteira em pedaços, com um bloco por ponto importante, citação por parágrafo e as seções "como usar e armadilhas", "limites" e "o que ficou de fora". Em benchmark com 6 fontes, a parte da fonte que chegou ao wiki subiu de 58% para mais de 90%.
 - **"Para você" no topo da página de estudo:** o que você já pesquisou sobre o assunto, o veredito (testar, adotar, copiar uma ideia ou ignorar), aplicações e ângulos de aula ou post. Sai só do próprio wiki, por `wiki_interesses.py`, que lê o domínio, o que entrou por último e as páginas recentes. No benchmark, a utilidade para o dono subiu de 58% para 83%.
 - **As suas skills no "Decidir":** `wiki_ferramentas.py` lê o frontmatter das skills instaladas e mostra as mais ligadas à fonte. A página diz "você já tem a skill X" em vez de mandar instalar o que já está aí. O acerto subiu de 30% para 58%, sem nenhuma skill inventada.
+- **Verificação:** a página de estudo não leva mais o aviso de "acima de 200 linhas" (ela acompanha o tamanho da fonte); e a página marcada como contestada sem a lista de contradições ganha um aviso que diz isso, em vez de uma frase cortada.
 - **Wikis antigos:** `wiki_init.py --completar` cria só as pastas novas (como `sources/`); a skill roda isso ao retomar o wiki. O grafo do Obsidian ganhou a cor da pasta nova.
 
 ## 1.0.9 (17/12/2026)

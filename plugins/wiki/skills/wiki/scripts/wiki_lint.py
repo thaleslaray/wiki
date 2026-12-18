@@ -198,7 +198,9 @@ def main() -> int:
 
         # quality signals
         if data.get("contested") is True or W.as_list(data.get("contradictions")):
-            add("review", "contested", rp, "contradição em aberto, esperando sua decisão: " + ", ".join(map(str, W.as_list(data.get("contradictions")))) or "contested: true")
+            quais = ", ".join(map(str, W.as_list(data.get("contradictions"))))
+            add("review", "contested", rp, "contradição em aberto, esperando sua decisão: " + quais if quais else
+                "marcada como contestada (contested: true), mas o cabeçalho não diz qual é a contradição; está no texto da página")
         for c in W.as_list(data.get("contradictions")):
             if W.link_key(str(c)) not in by_key:
                 add("error", "contradictions", rp, f"a página diz que contradiz '{c}', mas essa página não existe")
@@ -208,8 +210,8 @@ def main() -> int:
         elif conf is None and len(srcs) == 1:
             add("info", "confidence", rp, "só uma fonte e sem nível de confiança marcado")
 
-        # size
-        if n_lines > a.max_lines:
+        # size (a página de estudo de uma fonte acompanha o tamanho da fonte: não se divide)
+        if n_lines > a.max_lines and not rp.startswith("sources/"):
             add("warn", "size", rp, f"{n_lines} linhas (limite {a.max_lines}); vale dividir em páginas menores")
 
     # ---------------- links
