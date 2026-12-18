@@ -1389,5 +1389,93 @@ class TestRevisao(unittest.TestCase):
         self.assertTrue(self.w.has("fila", "sem o teste definido"))
 
 
+def _exa_marca(a, b):
+    return f"\n\n[Showing characters {a} to {b}. Call web_fetch_exa with this URL and offset={b} to read more.]"
+
+
+class TestExaCorte(unittest.TestCase):
+    """The free Exa reader cuts long pages with a marker at the end: page through it or refuse. No network."""
+
+    URL = "https://site.test/artigo"
+
+    def setUp(self):
+        self.saved = {k: getattr(F, k) for k in ("_exa_call", "http_get", "via_context_dev", "via_firecrawl",
+                                                  "via_exa_keyless", "host_problem")}
+        self.saved_env = os.environ.pop("LLM_WIKI_NO_KEYLESS", None)
+        self.pages, self.offsets = {}, []
+        F._exa_call = lambda url, offset=0: (self.offsets.append(offset), self.pages.get(offset))[1]
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "raw" / "articles").mkdir(parents=True)
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            setattr(F, k, v)
+        if self.saved_env is not None:
+            os.environ["LLM_WIKI_NO_KEYLESS"] = self.saved_env
+        self.tmp.cleanup()
+
+    def test_190_pages_are_joined_without_the_marker(self):
+        um = "# dono/repo\nURL: https://site.test/artigo\n\n" + "primeira parte da página. " * 12
+        dois = "segunda parte, o fim da página. " * 8
+        self.pages = {0: um + _exa_marca(0, len(um)), len(um): dois}
+        text = F.via_exa_keyless(self.URL)
+        self.assertEqual(self.offsets, [0, len(um)])
+        self.assertIn("primeira parte", text)
+        self.assertIn("o fim da página", text)
+        self.assertIsNone(F.exa_cortado(text))
+        self.assertNotIn("Showing characters", text)
+
+    def test_191_marker_only_counts_at_the_end(self):
+        self.assertEqual(F.exa_cortado("texto" + _exa_marca(0, 19985)), 19985)
+        self.assertEqual(F.exa_cortado("texto" + _exa_marca(0, 20000) + "\n  \n"), 20000)
+        meio = "um artigo que cita " + _exa_marca(0, 10) + " no meio\ne continua."
+        self.assertIsNone(F.exa_cortado(meio))
+        self.assertIsNone(F.exa_cortado(None))
+
+    def _fetch_html_with(self, firecrawl_text=None):
+        F.host_problem = lambda url, resolve=True: None
+        F.http_get = lambda url: (b"<html><title>Artigo</title><body><p>oi</p></body></html>", "text/html", url)
+        F.via_context_dev = lambda url: None
+        F.via_firecrawl = lambda url: firecrawl_text
+        return F.fetch_one(self.URL, self.root)
+
+    def _raw_files(self):
+        return [p for p in (self.root / "raw").rglob("*") if p.is_file()]
+
+    def test_192_exa_rest_fails_is_refused_as_cut(self):
+        um = "começo da página longa. " * 20
+        self.pages = {0: um + _exa_marca(0, len(um))}  # the second page never comes
+        code, out = self._fetch_html_with()
+        self.assertEqual(code, 3)
+        self.assertFalse(out["ok"])
+        self.assertTrue(out["error"].startswith("cortada"), out["error"])
+        self.assertEqual(out["method"], "exa (grátis)")
+        self.assertEqual(self._raw_files(), [])
+
+    def test_193_cut_text_from_another_reader_is_refused(self):
+        code, out = self._fetch_html_with("texto do firecrawl bem comprido. " * 10 + _exa_marca(0, 330))
+        self.assertEqual(code, 3)
+        self.assertTrue(out["error"].startswith("cortada"), out["error"])
+        self.assertEqual(self._raw_files(), [])
+
+    def test_194_page_limit_keeps_marker(self):
+        self.pages = {i * 300: "x" * 300 + _exa_marca(i * 300, (i + 1) * 300) for i in range(50)}
+        text = F.via_exa_keyless(self.URL)
+        self.assertEqual(len(self.offsets), F.EXA_MAX_PAGES)
+        self.assertIsNotNone(F.exa_cortado(text))
+
+    def test_195_whole_exa_page_is_saved_joined(self):
+        um = "# dono/repo\nURL: https://site.test/artigo\n\n" + "parte um, " * 30
+        dois = "# dono/repo\nURL: https://site.test/artigo\n\nparte dois e fim. " * 1 + "fim " * 20
+        self.pages = {0: um + _exa_marca(0, len(um)), len(um): dois}
+        code, out = self._fetch_html_with()
+        self.assertEqual(code, 0, out)
+        body = Path(out["path"]).read_text()
+        self.assertIn("parte um, parte dois e fim.", body)
+        self.assertEqual(body.count("URL: https://site.test/artigo"), 1)
+        self.assertNotIn("Showing characters", body)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

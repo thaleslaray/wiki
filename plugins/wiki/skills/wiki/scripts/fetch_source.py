@@ -205,21 +205,58 @@ def parse_mcp_text(body: str) -> str | None:
     return None
 
 
-def via_exa_keyless(url: str) -> str | None:
-    """Exa's free public MCP endpoint (the same keyless route Hermes uses). No key, rate limited.
-    Sends only the URL. Off with LLM_WIKI_NO_KEYLESS=1."""
-    if os.environ.get("LLM_WIKI_NO_KEYLESS"):
-        return None
+EXA_CUT_RE = re.compile(r"\n*\[Showing characters (\d+) to (\d+)\. Call web_fetch_exa with this URL "
+                        r"and offset=(\d+) to read more\.\]\s*$")
+EXA_MAX_PAGES = 20
+
+
+def exa_cortado(text: str | None) -> int | None:
+    """Offset where the rest starts when the text ends with Exa's cut marker (from any reader); else None."""
+    m = EXA_CUT_RE.search(text or "")
+    return int(m.group(3)) if m else None
+
+
+def _exa_call(url: str, offset: int = 0) -> str | None:
+    """One POST to Exa's free MCP endpoint; the text of the answer or None."""
+    args = {"urls": [url]}
+    if offset:
+        args["offset"] = offset
     payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                          "params": {"name": "web_fetch_exa", "arguments": {"urls": [url]}}}).encode()
+                          "params": {"name": "web_fetch_exa", "arguments": args}}).encode()
     req = urllib.request.Request(EXA_MCP_URL, data=payload, method="POST", headers={
         "Content-Type": "application/json", "Accept": "application/json, text/event-stream", "User-Agent": UA})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
-            text = parse_mcp_text(r.read().decode("utf-8", errors="replace"))
+            return parse_mcp_text(r.read().decode("utf-8", errors="replace"))
     except Exception:
         return None
-    return text if text and len(text.strip()) > 200 else None
+
+
+def _exa_strip_header(text: str, url: str) -> str:
+    """A continuation page may repeat Exa's '# title / URL: ...' header; drop it when it does."""
+    m = re.match(r"(?:#[^\n]*\n)?URL: *(\S+)[ \t]*\n\n?", text)
+    return text[m.end():] if m and m.group(1).rstrip("/") == url.rstrip("/") else text
+
+
+def via_exa_keyless(url: str) -> str | None:
+    """Exa's free public MCP endpoint (the same keyless route Hermes uses). No key, rate limited.
+    Sends only the URL. Off with LLM_WIKI_NO_KEYLESS=1. Long pages come cut with a marker at the end:
+    asks for the rest by offset. If a page fails or the page limit is hit, the text keeps the marker,
+    so fetch_one refuses it as cut instead of saving it as whole."""
+    if os.environ.get("LLM_WIKI_NO_KEYLESS"):
+        return None
+    text = _exa_call(url)
+    if not text or len(text.strip()) <= 200:
+        return None
+    for _ in range(EXA_MAX_PAGES - 1):
+        offset = exa_cortado(text)
+        if offset is None:
+            break
+        more = _exa_call(url, offset)
+        if not more or not more.strip():
+            break
+        text = EXA_CUT_RE.sub("", text) + _exa_strip_header(more, url)
+    return text
 
 
 _WRITE_LOCK = threading.Lock()
@@ -717,6 +754,9 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
                 "vem completo. Outra saída: colar o texto do post.")
     if not text or len(text.strip()) < 50:
         return 3, {"ok": False, "error": "conteúdo vazio ou curto demais." + hint, "method": method}
+    if exa_cortado(text) is not None:  # never save a cut text as if it were whole
+        return 3, {"ok": False, "error": f"cortada: o leitor parou no caractere {exa_cortado(text)} e o resto não "
+                   "veio; nada foi guardado.", "method": method}
     if method not in ("scrapecreators", "git-clone") and looks_like_login_wall(text):
         return 3, {"ok": False, "error": "parece uma página de login, não o conteúdo." + hint, "method": method}
 
