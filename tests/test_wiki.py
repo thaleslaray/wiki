@@ -1401,6 +1401,42 @@ class TestLoteAbaixoDaMediana(unittest.TestCase):
         self.assertFalse(any(x["abaixo_da_mediana"] for x in f.values()))
 
 
+class TestVersaoDaRegra(unittest.TestCase):
+    """Frente D, 04: cada página grava `regra:`; a verificação lista as páginas por versão da regra."""
+
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def test_920_lint_lists_pages_by_rule_version(self):
+        self.w.page("concepts/delta.md", "Delta", "concept", ["rag"], "Liga [[alpha]] e [[beta]].",
+                    extra=f"regra: '{W.REGRA}'\n")
+        self.w.page("concepts/eps.md", "Eps", "concept", ["rag"], "Liga [[alpha]] e [[delta]].", extra="regra: '0.9'\n")
+        self.w.reindex()
+        d = self.w.lint()
+        self.assertEqual(d["por_regra"][W.REGRA], ["concepts/delta.md"])
+        self.assertEqual(d["por_regra"]["0.9"], ["concepts/eps.md"])
+        self.assertEqual(sorted(d["por_regra"]["sem regra"]),
+                         ["concepts/alpha.md", "concepts/beta.md", "entities/gamma.md"])
+        regra = [f for f in d["findings"] if f["check"] == "regra"]
+        self.assertEqual(len(regra), 1)  # um aviso só, agrupado
+        self.assertEqual(regra[0]["severity"], "info")
+        self.assertIn("4 de 5 páginas", regra[0]["message"])
+        self.assertIn("sem regra (3)", regra[0]["message"])
+
+    def test_921_current_wiki_has_no_rule_notice(self):
+        for rel in ("concepts/alpha.md", "concepts/beta.md", "entities/gamma.md"):
+            p = self.w.root / rel
+            p.write_text(p.read_text().replace("confidence: medium\n", f"confidence: medium\nregra: '{W.REGRA}'\n"))
+        self.assertFalse([f for f in self.w.lint()["findings"] if f["check"] == "regra"])
+
+    def test_922_skill_and_schema_tell_the_current_rule(self):
+        self.assertIn(f"regra: {W.REGRA}", (SKILL / "SKILL.md").read_text())
+        self.assertIn("regra:", (SKILL / "references/templates/SCHEMA.md").read_text())
+
+
 class TestFrontmatterWriter(unittest.TestCase):
     def test_160_set_keeps_other_lines_and_body(self):
         t = "---\ntitle: A: b\ntags: [x]\nsources:\n  - raw/a.md\n---\ncorpo **igual**\n"

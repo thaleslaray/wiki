@@ -38,6 +38,7 @@ type: entity | concept | comparison | query | summary
 tags: [da taxonomia abaixo]
 sources: [raw/articles/nome-da-fonte.md]
 summary: Uma linha que diz do que a página trata (vai para o index.md).
+regra: 1.4   # versão da regra que escreveu a página (o /wiki grava)
 # Opcionais:
 aliases: [Outro Nome, Sigla]
 confidence: high | medium | low

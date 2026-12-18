@@ -34,7 +34,7 @@ LABEL = {
     "merge-candidate": "possível duplicata", "log": "registro", "raw-format": "formato da fonte",
     "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura", "citation-lines": "citação sem linha",
     "shallow": "lida por cima", "listed-not-cited": "fonte só listada", "fila": "fila de decisão", "sintese": "síntese",
-    "raw-ficha": "fonte sem ficha", "raw-incompleta": "fonte incompleta",
+    "raw-ficha": "fonte sem ficha", "regra": "versão da regra", "raw-incompleta": "fonte incompleta",
 }
 
 SEVERITY = [
@@ -425,6 +425,18 @@ def main() -> int:
                     "fonte em wikitexto ou HTML gravada como .md: o Obsidian vai criar links fantasmas com os [[...]] dela",
                     "renomeie para .txt (e ajuste sources:/citações) ou recapture em markdown")
 
+    # ---------------- rule version: which pages were written by an older rule (to redo only those)
+    por_regra: dict[str, list[str]] = defaultdict(list)
+    for rp, inf in info.items():
+        v = inf["data"].get("regra")
+        por_regra[str(v).strip() if v not in (None, "") else "sem regra"].append(rp)
+    antigas = {v: ps for v, ps in por_regra.items() if v != W.REGRA}
+    if antigas:
+        n = sum(len(ps) for ps in antigas.values())
+        add("info", "regra", f"{n} páginas", f"{n} de {len(info)} páginas não são da regra atual ({W.REGRA}): "
+            + ", ".join(f"{v} ({len(ps)})" for v, ps in sorted(antigas.items())) + "; normal em página antiga",
+            "a lista por versão sai em --json (por_regra); refaça só as antigas, quando quiser")
+
     # collapse noisy informational findings
     for check in ("confidence", "summary", "uncited-source", "raw-ficha"):
         group = [f for f in findings if f["check"] == check and f["severity"] == "info"]
@@ -451,6 +463,7 @@ def main() -> int:
         "tags_in_use": dict(sorted(tag_use.items(), key=lambda x: -x[1])),
         "counts": {s: sum(1 for f in findings if f["severity"] == s) for s, _ in SEVERITY},
         "findings": findings,
+        "por_regra": {v: sorted(ps) for v, ps in sorted(por_regra.items())},
     }
     if a.json:
         print(json.dumps(summary, ensure_ascii=False, indent=2))

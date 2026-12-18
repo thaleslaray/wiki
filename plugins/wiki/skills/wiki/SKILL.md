@@ -339,6 +339,8 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      lista à mão.** Se o script recusar porque a tag é parecida com uma da lista, use a da lista. Assunto
      de passagem não ganha tag.
    - **summary:** toda página tem uma linha de `summary:` no frontmatter (vira a linha do índice).
+   - **regra:** toda página que você cria ou reescreve grava `regra: 1.4` no frontmatter, a versão desta regra
+     de escrita. A verificação conta as páginas de regra antiga, para refazer só essas.
    - **Proveniência:** em páginas que juntam 3 ou mais fontes, cite com as linhas de `raw_hash.py numbered`, em
      **nota de rodapé**, para o texto ficar limpo de ler: `[^1]` no fim da frase e, no fim da página, uma linha por
      nota, `[^1]: raw/articles/fonte.md:12-18`. Numere as notas na ordem em que aparecem. Não use a forma antiga
