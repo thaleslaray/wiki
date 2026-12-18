@@ -9,6 +9,8 @@ FONTE   raw paths (raw/articles/x.md) or file names; without them, every source.
 Blocks: each source is cut in blocks of 40 lines; every block needs a citation of up to 15 lines or to be
 listed in the page's `## O que ficou de fora` ("- 81-120: licença"). With FONTE named, a source with a block
 without destination fails (exit 1); without FONTE it only reports.
+Batch: with 3 or more FONTE, a source with fewer than half the batch median of citations per block fails
+too (the end of the batch must not come out thinner).
 A low share of lines is not a problem by itself (a README has install steps, licence and code);
 a long source with zero or one citation is the sign that it was not studied.
 """
@@ -21,6 +23,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wikilib as W  # noqa: E402
+
+LOTE_MIN = 3        # the batch comparison needs at least this many sources...
+LOTE_FRACAO = 0.5   # ...and fails a source below this share of the median of citations per block
 
 
 def main() -> int:
@@ -51,7 +56,18 @@ def main() -> int:
         b = blocks.get(s, {"blocos": [], "cobertos": [], "sem_destino": []})
         rows[-1].update({"blocos_uteis": len(b["blocos"]), "blocos_cobertos": len(b["cobertos"]),
                          "blocos_sem_destino": [f"{x}-{y}" for x, y in b["sem_destino"]],
+                         "citacoes_com_linha": b.get("citacoes", 0),
                          "reprovada": bool(b["sem_destino"])})
+    lote = [r for r in rows if r["blocos_uteis"]]
+    for r in rows:
+        r["citacoes_por_bloco"] = round(r["citacoes_com_linha"] / r["blocos_uteis"], 2) if r["blocos_uteis"] else None
+        r["abaixo_da_mediana"] = False
+    if a.fontes and len(lote) >= LOTE_MIN:
+        dens = sorted(r["citacoes_por_bloco"] for r in lote)
+        med = (dens[(len(dens) - 1) // 2] + dens[len(dens) // 2]) / 2
+        for r in lote:
+            if r["citacoes_por_bloco"] < med * LOTE_FRACAO:
+                r["abaixo_da_mediana"] = r["reprovada"] = True
     rows.sort(key=lambda r: (not r["por_cima"], r["pct"], -r["linhas"]))
     code = 1 if a.fontes and any(r["reprovada"] for r in rows) else 0
     if a.json:
@@ -65,9 +81,12 @@ def main() -> int:
               f"{r['citacoes']:3d} citações  {r['blocos_cobertos']}/{r['blocos_uteis']} blocos  {r['fonte']}")
         if r["blocos_sem_destino"]:
             print(f"         sem destino: {', '.join(r['blocos_sem_destino'])}")
+        if r["abaixo_da_mediana"]:
+            print(f"         {r['citacoes_por_bloco']} citação(ões) por bloco: bem abaixo da mediana do lote")
     if code:
-        print("REPROVADA: bloco sem destino. Cite o bloco (até 15 linhas) ou liste as linhas em "
-              "'## O que ficou de fora' na página de estudo, com o porquê.")
+        print("REPROVADA: cite cada bloco sem destino (até 15 linhas) ou liste as linhas em "
+              "'## O que ficou de fora' na página de estudo, com o porquê; a fonte abaixo da mediana do lote "
+              "foi estudada mais por cima que as outras: volte a ela.")
     return code
 
 

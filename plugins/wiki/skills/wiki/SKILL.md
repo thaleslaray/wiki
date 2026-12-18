@@ -551,6 +551,8 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    sem linha.
 8. `wiki_index.py` uma vez no fim, uma entrada de log para o lote inteiro e um `wiki_commit.py` só.
 9. Rode `wiki_cobertura.py` com as fontes do lote e trate as "POR CIMA" como no passo ⑥ da Ingestão.
+   Com 3 fontes ou mais, ele também reprova a que saiu com bem menos citações por bloco que a mediana do
+   lote: volte a ela e estude como as outras.
 10. No resumo final: quantos links entraram, quais falharam e por quê (post apagado, página com login,
    link quebrado), as páginas criadas e alteradas e as tags novas.
 

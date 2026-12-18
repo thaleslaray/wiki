@@ -1350,6 +1350,57 @@ class TestCoberturaPorBlocos(unittest.TestCase):
         self.assertEqual(self.linha(d, "raw/articles/curta.md")["blocos_uteis"], 1)
 
 
+class TestLoteAbaixoDaMediana(unittest.TestCase):
+    """Frente D, 02: o fim do lote não sai mais fino; fonte bem abaixo da mediana do lote reprova."""
+
+    def setUp(self):
+        self.w = Wiki()
+        for n in ("a", "b", "c"):
+            self.w.write(f"raw/articles/{n}.md", "".join(f"linha {i} de {n}\n" for i in range(1, 121)))
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def estudo(self, n, por_bloco):
+        notas, corpo = [], []
+        for bloco in range(3):
+            for k in range(por_bloco):
+                i = len(notas) + 1
+                ini = bloco * 40 + 1 + k * 5
+                corpo.append(f"A fonte {n} diz a coisa número {i}. [^{i}]")
+                notas.append(f"[^{i}]: raw/articles/{n}.md:{ini}-{ini + 2}")
+        self.w.page(f"sources/{n}.md", f"Estudo {n}", "summary", ["rag"],
+                    "Liga [[alpha]] e [[beta]].\n\n" + "\n\n".join(corpo) + "\n\n" + "\n".join(notas) + "\n",
+                    sources=f"[raw/articles/{n}.md]")
+
+    def cobertura(self):
+        r = run("wiki_cobertura.py", "raw/articles/a.md", "raw/articles/b.md", "raw/articles/c.md",
+                "--json", "--wiki", str(self.w.root))
+        d = json.loads(r.stdout)
+        return r.returncode, {Path(x["fonte"]).stem: x for x in d["fontes"]}
+
+    def test_910_last_source_of_the_batch_came_out_thin(self):
+        self.estudo("a", 4)
+        self.estudo("b", 4)
+        self.estudo("c", 1)  # cada bloco tem destino, mas com uma citação só
+        code, f = self.cobertura()
+        self.assertEqual(code, 1)
+        self.assertEqual(f["c"]["blocos_sem_destino"], [])
+        self.assertTrue(f["c"]["abaixo_da_mediana"])
+        self.assertTrue(f["c"]["reprovada"])
+        self.assertFalse(f["a"]["reprovada"])
+        out = run("wiki_cobertura.py", "raw/articles/a.md", "raw/articles/b.md", "raw/articles/c.md",
+                  "--wiki", str(self.w.root)).stdout
+        self.assertIn("abaixo da mediana do lote", out)
+
+    def test_911_even_batch_passes(self):
+        for n in ("a", "b", "c"):
+            self.estudo(n, 3 if n != "c" else 2)
+        code, f = self.cobertura()
+        self.assertEqual(code, 0, f)
+        self.assertFalse(any(x["abaixo_da_mediana"] for x in f.values()))
+
+
 class TestFrontmatterWriter(unittest.TestCase):
     def test_160_set_keeps_other_lines_and_body(self):
         t = "---\ntitle: A: b\ntags: [x]\nsources:\n  - raw/a.md\n---\ncorpo **igual**\n"
