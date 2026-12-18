@@ -8,5 +8,5 @@ Como medir: benchmark em `~/Projetos/llmwiki/bench` contra o baseline e a versã
 
 ## Tarefas
 
-- `issues/01-recapturar.md`: Recapturar as fontes cortadas e os repositórios poluídos (ready-for-human; espera captura/01, captura/02, captura/04)
+- `issues/01-recapturar.md`: Recapturar as fontes cortadas e os repositórios poluídos (resolved)
 - `issues/02-reestudar-130.md`: Refazer as páginas de estudo das 130 fontes, em rodadas de 10 (ready-for-human; espera 01)
