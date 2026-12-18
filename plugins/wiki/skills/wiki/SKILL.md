@@ -65,7 +65,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_tags.py list \| add "Grupo" tag` | mostra a lista de tags e o uso de cada uma; `add` é o único jeito de criar tag nova: confere o formato, recusa tag repetida ou parecida com uma da lista e registra no `log.md` |
 | `wiki_regras.py add "regra" [--procura TERMO] \| list \| check` | grava a correção do dono em "Preferências / Não fazer" no SCHEMA, registra no `log.md` e lista as páginas que quebram a regra |
 | `wiki_obsidian.py conferir \| aplicar \| abrir` | confere e completa a configuração do Obsidian do wiki (sem mudar o que já existe) e abre o cofre no Obsidian, no Mac |
-| `wiki_cobertura.py [FONTE...] [--rasas]` | mostra, por fonte, quantas linhas e citações ela tem nas páginas e marca as lidas por cima (150+ linhas, no máximo 1 citação) |
+| `wiki_cobertura.py [FONTE...] [--rasas]` | mostra, por fonte, quantas linhas e citações ela tem nas páginas e marca as lidas por cima (150+ linhas, no máximo 1 citação); com FONTE, reprova a que tem bloco de 40 linhas sem destino |
 | `wiki_ligar.py [--apply]` | diz se o wiki está ligado às instruções globais do Claude; com `--apply`, acrescenta a seção Wiki de texto fixo (versão com ou sem o cérebro), sem mexer no resto |
 | `wiki_config.py --domain "..." --tags "Grupo: a, b; ..."` | grava o assunto e as tags num wiki recém-criado; confere as tags (10 a 20, minúsculas, sem acento, sem repetição) e recusa wiki já configurado |
 | `fetch_source.py URL [URL...] \| --lista ARQ` | captura uma ou várias URLs em `raw/` pelo caminho mais fiel, em paralelo, e carimba o hash; posts de X, Instagram, TikTok e YouTube vão pelo ScrapeCreators quando há a chave; recusa URL com credencial ou endereço interno |
@@ -361,6 +361,11 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      lista à mão.** Se o script recusar porque a tag é parecida com uma da lista, use a da lista. Assunto
      de passagem não ganha tag.
    - **summary:** toda página tem uma linha de `summary:` no frontmatter (vira a linha do índice).
+   - **regra:** toda página que você cria ou reescreve grava `regra: 1.4` no frontmatter, a versão desta regra
+     de escrita. A verificação conta as páginas de regra antiga, para refazer só essas.
+   - **Uma página dona por assunto:** antes de criar uma página, procure no índice título e apelidos parecidos
+     ("Agentes de IA" e "agente-ia" são o mesmo). Se já existe, acrescente nela. A verificação acusa duas
+     páginas do mesmo assunto.
    - **Quem escreveu:** página que você cria leva `escrito_por: ia`; vira `ia-revisado` quando o dono diz que
      leu e aprovou, e `dono` quando ele mesmo escreveu. Não mude o de uma página escrita pelo dono.
    - **Proveniência:** em páginas que juntam 3 ou mais fontes, cite com as linhas de `raw_hash.py numbered`, em
@@ -398,6 +403,10 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      licença, código), marque só esse bloco, com as linhas, em `fontes_por_cima: [raw/...:120-180]` no
      cabeçalho da página que usa a fonte, um bloco por vez, e diga o porquê no `log.md`. A fonte inteira
      não se marca: o lint recusa, e o que sobra fora dos blocos continua contando como lido por cima. Toda fonte que está em `sources:` precisa de pelo menos uma frase que a cite.
+   - **Cada bloco tem destino:** o mesmo `wiki_cobertura.py <fontes>` reprova a fonte com bloco de 40 linhas
+     sem destino e diz quais. Cada bloco precisa de uma citação de até 15 linhas ou de estar em
+     `## O que ficou de fora` na página de estudo, assim: `- 81-120: licença e instalação` (ou em
+     `fontes_por_cima:` com as linhas).
    - **Diga o escopo exato:** `raw_hash.py escopo <as fontes desta ingestão>` mostra as linhas que o `numbered`
      não mostrou. Nunca diga que leu tudo quando leu só uma parte. No relatório ao usuário e na entrada do
      `log.md`, ponha uma linha `Sem ler:` com cada trecho que ficou sem ler (e o que não foi aberto: links de
@@ -599,6 +608,8 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    sem linha.
 8. `wiki_index.py` uma vez no fim de cada rodada, uma entrada de log e um `wiki_commit.py` por rodada.
 9. Rode `wiki_cobertura.py` com as fontes do lote e trate as "POR CIMA" como no passo ⑥ da Ingestão.
+   Com 3 fontes ou mais, ele também reprova a que saiu com bem menos citações por bloco que a mediana do
+   lote: volte a ela e estude como as outras.
 9b. **Feche a rodada.**
    - **Revisor separado:** um subagente que não escreveu as páginas, só de leitura, confere cada página de
      estudo da rodada contra o `raw/`: o assunto, os números, o mecanismo e os rótulos ("o autor afirma",

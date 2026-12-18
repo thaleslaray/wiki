@@ -1287,6 +1287,214 @@ class TestFootnoteCitations(unittest.TestCase):
         self.assertIn("20| linha", out)  # a fonte carimbada ganha cabeçalho, então a linha 20 é um "linha N da fonte"
 
 
+class TestCoberturaPorBlocos(unittest.TestCase):
+    """Frente D, 01: cada bloco de 40 linhas da fonte tem citação curta ou está marcado como sem uso."""
+
+    def setUp(self):
+        self.w = Wiki()
+        self.w.write("raw/articles/fonte.md", "".join(f"linha {i} da fonte\n" for i in range(1, 121)))
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def estudo(self, corpo, nome="fonte"):
+        self.w.page(f"sources/{nome}.md", "Estudo", "summary", ["rag"], "Liga [[alpha]] e [[beta]].\n\n" + corpo,
+                    sources=f"[raw/articles/{nome}.md]")
+
+    def cobertura(self, *fontes):
+        r = run("wiki_cobertura.py", *fontes, "--json", "--wiki", str(self.w.root))
+        return r.returncode, json.loads(r.stdout)
+
+    def linha(self, d, fonte="raw/articles/fonte.md"):
+        return next(x for x in d["fontes"] if x["fonte"] == fonte)
+
+    def test_900_block_without_destination_fails_the_source(self):
+        self.estudo("O começo da fonte diz isto. [^1]\n\nO meio da fonte diz aquilo. [^2]\n\n"
+                    "[^1]: raw/articles/fonte.md:3-5\n[^2]: raw/articles/fonte.md:50-52\n")
+        code, d = self.cobertura("raw/articles/fonte.md")
+        self.assertEqual(code, 1)
+        f = self.linha(d)
+        self.assertEqual((f["blocos_uteis"], f["blocos_cobertos"]), (3, 2))
+        self.assertEqual(f["blocos_sem_destino"], ["81-120"])
+        self.assertTrue(f["reprovada"])
+
+    def test_901_block_listed_as_left_out_counts_as_destination(self):
+        self.estudo("O começo da fonte diz isto. [^1]\n\nO meio da fonte diz aquilo. [^2]\n\n"
+                    "## O que ficou de fora\n\n- 81-120: licença e instruções de instalação.\n\n"
+                    "[^1]: raw/articles/fonte.md:3-5\n[^2]: raw/articles/fonte.md:50-52\n")
+        code, d = self.cobertura("raw/articles/fonte.md")
+        self.assertEqual(code, 0, d)
+        f = self.linha(d)
+        self.assertEqual((f["blocos_uteis"], f["blocos_cobertos"], f["blocos_sem_destino"]), (2, 2, []))
+        self.assertFalse(f["reprovada"])
+
+    def test_902_a_wide_citation_does_not_cover_blocks(self):
+        self.estudo("A fonte inteira diz várias coisas. [^1]\n\n[^1]: raw/articles/fonte.md:1-120\n")
+        code, d = self.cobertura("fonte.md")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.linha(d)["blocos_sem_destino"], ["1-40", "41-80", "81-120"])
+
+    def test_903_without_sources_named_it_only_reports(self):
+        self.estudo("O começo da fonte diz isto. [^1]\n\n[^1]: raw/articles/fonte.md:3-5\n")
+        code, d = self.cobertura()
+        self.assertEqual(code, 0)
+        self.assertTrue(self.linha(d)["reprovada"])
+        out = run("wiki_cobertura.py", "raw/articles/fonte.md", "--wiki", str(self.w.root)).stdout
+        self.assertIn("sem destino: 41-80, 81-120", out)
+
+    def test_905_light_block_in_header_counts_as_destination(self):
+        self.w.page("sources/fonte.md", "Estudo", "summary", ["rag"],
+                    "Liga [[alpha]] e [[beta]].\n\nO começo diz isto. [^1]\n\nO meio diz aquilo. [^2]\n\n"
+                    "[^1]: raw/articles/fonte.md:3-5\n[^2]: raw/articles/fonte.md:50-52\n",
+                    extra="fontes_por_cima: [raw/articles/fonte.md:81-120]\n", sources="[raw/articles/fonte.md]")
+        code, d = self.cobertura("raw/articles/fonte.md")
+        self.assertEqual(code, 0, d)
+
+    def test_904_header_and_blank_lines_need_no_destination(self):
+        self.w.write("raw/articles/curta.md", "---\nsource_url: https://x.test/c\n---\nfato um\nfato dois\n\n\n")
+        self.estudo("A fonte curta diz um fato. [^1]\n\n[^1]: raw/articles/curta.md:4-5\n", nome="curta")
+        code, d = self.cobertura("raw/articles/curta.md")
+        self.assertEqual(code, 0, d)
+        self.assertEqual(self.linha(d, "raw/articles/curta.md")["blocos_uteis"], 1)
+
+
+class TestLoteAbaixoDaMediana(unittest.TestCase):
+    """Frente D, 02: o fim do lote não sai mais fino; fonte bem abaixo da mediana do lote reprova."""
+
+    def setUp(self):
+        self.w = Wiki()
+        for n in ("a", "b", "c"):
+            self.w.write(f"raw/articles/{n}.md", "".join(f"linha {i} de {n}\n" for i in range(1, 121)))
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def estudo(self, n, por_bloco):
+        notas, corpo = [], []
+        for bloco in range(3):
+            for k in range(por_bloco):
+                i = len(notas) + 1
+                ini = bloco * 40 + 1 + k * 5
+                corpo.append(f"A fonte {n} diz a coisa número {i}. [^{i}]")
+                notas.append(f"[^{i}]: raw/articles/{n}.md:{ini}-{ini + 2}")
+        self.w.page(f"sources/{n}.md", f"Estudo {n}", "summary", ["rag"],
+                    "Liga [[alpha]] e [[beta]].\n\n" + "\n\n".join(corpo) + "\n\n" + "\n".join(notas) + "\n",
+                    sources=f"[raw/articles/{n}.md]")
+
+    def cobertura(self):
+        r = run("wiki_cobertura.py", "raw/articles/a.md", "raw/articles/b.md", "raw/articles/c.md",
+                "--json", "--wiki", str(self.w.root))
+        d = json.loads(r.stdout)
+        return r.returncode, {Path(x["fonte"]).stem: x for x in d["fontes"]}
+
+    def test_910_last_source_of_the_batch_came_out_thin(self):
+        self.estudo("a", 4)
+        self.estudo("b", 4)
+        self.estudo("c", 1)  # cada bloco tem destino, mas com uma citação só
+        code, f = self.cobertura()
+        self.assertEqual(code, 1)
+        self.assertEqual(f["c"]["blocos_sem_destino"], [])
+        self.assertTrue(f["c"]["abaixo_da_mediana"])
+        self.assertTrue(f["c"]["reprovada"])
+        self.assertFalse(f["a"]["reprovada"])
+        out = run("wiki_cobertura.py", "raw/articles/a.md", "raw/articles/b.md", "raw/articles/c.md",
+                  "--wiki", str(self.w.root)).stdout
+        self.assertIn("abaixo da mediana do lote", out)
+
+    def test_911_even_batch_passes(self):
+        for n in ("a", "b", "c"):
+            self.estudo(n, 3 if n != "c" else 2)
+        code, f = self.cobertura()
+        self.assertEqual(code, 0, f)
+        self.assertFalse(any(x["abaixo_da_mediana"] for x in f.values()))
+
+
+class TestVersaoDaRegra(unittest.TestCase):
+    """Frente D, 04: cada página grava `regra:`; a verificação lista as páginas por versão da regra."""
+
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def test_920_lint_lists_pages_by_rule_version(self):
+        self.w.page("concepts/delta.md", "Delta", "concept", ["rag"], "Liga [[alpha]] e [[beta]].",
+                    extra=f"regra: '{W.REGRA}'\n")
+        self.w.page("concepts/eps.md", "Eps", "concept", ["rag"], "Liga [[alpha]] e [[delta]].", extra="regra: '0.9'\n")
+        self.w.reindex()
+        d = self.w.lint()
+        self.assertEqual(d["por_regra"][W.REGRA], ["concepts/delta.md"])
+        self.assertEqual(d["por_regra"]["0.9"], ["concepts/eps.md"])
+        self.assertEqual(sorted(d["por_regra"]["sem regra"]),
+                         ["concepts/alpha.md", "concepts/beta.md", "entities/gamma.md"])
+        regra = [f for f in d["findings"] if f["check"] == "versao-regra"]
+        self.assertEqual(len(regra), 1)  # um aviso só, agrupado
+        self.assertEqual(regra[0]["severity"], "info")
+        self.assertIn("4 de 5 páginas", regra[0]["message"])
+        self.assertIn("sem regra (3)", regra[0]["message"])
+
+    def test_921_current_wiki_has_no_rule_notice(self):
+        for rel in ("concepts/alpha.md", "concepts/beta.md", "entities/gamma.md"):
+            p = self.w.root / rel
+            p.write_text(p.read_text().replace("confidence: medium\n", f"confidence: medium\nregra: '{W.REGRA}'\n"))
+        self.assertFalse([f for f in self.w.lint()["findings"] if f["check"] == "versao-regra"])
+
+    def test_922_skill_and_schema_tell_the_current_rule(self):
+        self.assertIn(f"regra: {W.REGRA}", (SKILL / "SKILL.md").read_text())
+        self.assertIn("regra:", (SKILL / "references/templates/SCHEMA.md").read_text())
+
+
+class TestDuasPaginasDonas(unittest.TestCase):
+    """Frente D, 03: o mesmo assunto com duas páginas donas (títulos ou apelidos parecidos)."""
+
+    def setUp(self):
+        self.w = Wiki()
+        self.nova = f"regra: '{W.REGRA}'\n"
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def donas(self):
+        return [f for f in self.w.lint()["findings"] if f["check"] == "duas-donas"]
+
+    def test_930_similar_titles_are_flagged(self):
+        self.w.page("concepts/agentes-de-ia.md", "Agentes de IA", "concept", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.page("entities/agente-ia.md", "Agente IA", "entity", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.reindex()
+        f = self.donas()
+        self.assertEqual(len(f), 1, f)
+        self.assertEqual(f[0]["severity"], "review")
+        self.assertIn("concepts/agentes-de-ia.md", f[0]["path"])
+        self.assertIn("entities/agente-ia.md", f[0]["path"])
+
+    def test_931_alias_equal_to_other_title_is_flagged(self):
+        self.w.page("concepts/rag.md", "RAG", "concept", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.page("concepts/busca-aumentada.md", "Geração aumentada por busca", "concept", ["rag"],
+                    "Liga [[alpha]] e [[beta]].", extra="aliases: [RAG]\n" + self.nova)
+        self.w.reindex()
+        self.assertEqual(len(self.donas()), 1)
+
+    def test_932_distinct_subjects_and_study_pages_are_not_flagged(self):
+        self.w.page("concepts/claude-code.md", "Claude Code", "concept", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.page("concepts/claude-cowork.md", "Claude Cowork", "concept", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.page("sources/alpha-estudo.md", "Alpha", "summary", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.page("entities/gpt-4.md", "GPT-4", "entity", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.page("entities/gpt-5.md", "GPT-5", "entity", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.reindex()
+        self.assertEqual(self.donas(), [])
+
+    def test_933_old_pages_get_one_light_grouped_notice(self):
+        for n in ("um", "dois"):
+            self.w.page(f"concepts/tema-{n}.md", f"Tema {n}", "concept", ["rag"], "Liga [[alpha]] e [[beta]].")
+            self.w.page(f"entities/temas-{n}.md", f"Temas {n}", "entity", ["rag"], "Liga [[alpha]] e [[beta]].")
+        self.w.reindex()
+        f = self.donas()
+        self.assertEqual(len(f), 1, f)
+        self.assertEqual(f[0]["severity"], "info")
+        self.assertIn("2 pares", f[0]["message"])
+
+
 class TestFrontmatterWriter(unittest.TestCase):
     def test_160_set_keeps_other_lines_and_body(self):
         t = "---\ntitle: A: b\ntags: [x]\nsources:\n  - raw/a.md\n---\ncorpo **igual**\n"
