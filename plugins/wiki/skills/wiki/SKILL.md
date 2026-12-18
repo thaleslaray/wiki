@@ -341,6 +341,9 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
    - **summary:** toda página tem uma linha de `summary:` no frontmatter (vira a linha do índice).
    - **regra:** toda página que você cria ou reescreve grava `regra: 1.4` no frontmatter, a versão desta regra
      de escrita. A verificação conta as páginas de regra antiga, para refazer só essas.
+   - **Uma página dona por assunto:** antes de criar uma página, procure no índice título e apelidos parecidos
+     ("Agentes de IA" e "agente-ia" são o mesmo). Se já existe, acrescente nela. A verificação acusa duas
+     páginas do mesmo assunto.
    - **Proveniência:** em páginas que juntam 3 ou mais fontes, cite com as linhas de `raw_hash.py numbered`, em
      **nota de rodapé**, para o texto ficar limpo de ler: `[^1]` no fim da frase e, no fim da página, uma linha por
      nota, `[^1]: raw/articles/fonte.md:12-18`. Numere as notas na ordem em que aparecem. Não use a forma antiga

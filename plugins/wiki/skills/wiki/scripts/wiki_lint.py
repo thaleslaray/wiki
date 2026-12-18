@@ -34,7 +34,7 @@ LABEL = {
     "merge-candidate": "possível duplicata", "log": "registro", "raw-format": "formato da fonte",
     "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura", "citation-lines": "citação sem linha",
     "shallow": "lida por cima", "listed-not-cited": "fonte só listada", "fila": "fila de decisão", "sintese": "síntese",
-    "raw-ficha": "fonte sem ficha", "regra": "versão da regra", "raw-incompleta": "fonte incompleta",
+    "raw-ficha": "fonte sem ficha", "regra": "versão da regra", "duas-donas": "assunto com duas páginas", "raw-incompleta": "fonte incompleta",
 }
 
 SEVERITY = [
@@ -43,6 +43,16 @@ SEVERITY = [
     ("review", "Pede uma decisão sua"),
     ("info", "Para saber"),
 ]
+
+
+STOP = {"de", "do", "da", "dos", "das", "e", "o", "a", "os", "as", "the", "of", "and", "em", "no", "na", "para"}
+OWNER_DIRS = ("entities/", "concepts/", "comparisons/")  # study pages and queries are not subject owners
+
+
+def subject_key(name: str) -> str:
+    """'Agentes de IA' and 'agente-ia' give the same key: no accents, no stopwords, no plural s."""
+    words = [w for w in W.slugify(name).split("-") if w and w not in STOP]
+    return " ".join(w[:-1] if len(w) > 3 and w.endswith("s") else w for w in words)
 
 
 def date_of(v):
@@ -436,6 +446,37 @@ def main() -> int:
         add("info", "regra", f"{n} páginas", f"{n} de {len(info)} páginas não são da regra atual ({W.REGRA}): "
             + ", ".join(f"{v} ({len(ps)})" for v, ps in sorted(antigas.items())) + "; normal em página antiga",
             "a lista por versão sai em --json (por_regra); refaça só as antigas, quando quiser")
+
+    # ---------------- one subject, two owner pages (similar titles or aliases)
+    names = {}
+    for rp, inf in info.items():
+        if rp.startswith(OWNER_DIRS):
+            d = inf["data"]
+            ks = {subject_key(str(x)) for x in [d.get("title") or "", Path(rp).stem, *W.as_list(d.get("aliases"))]}
+            names[rp] = {k for k in ks if k}
+    by_subject: dict[str, list[str]] = defaultdict(list)
+    for rp in sorted(names):
+        for k in names[rp]:
+            by_subject[k].append(rp)
+    seen = set()
+    pares = []
+    for k in sorted(by_subject):
+        ps = by_subject[k]
+        for i, p1 in enumerate(ps):
+            for p2 in ps[i + 1:]:
+                if (p1, p2) not in seen:
+                    seen.add((p1, p2))
+                    pares.append((p1, p2, k))
+    velhos = [pp for pp in pares if all(str(info[x]["data"].get("regra") or "") != W.REGRA for x in pp[:2])]
+    for p1, p2, k in pares:
+        if (p1, p2, k) not in velhos:
+            add("review", "duas-donas", f"{p1}, {p2}", f"o assunto '{k}' tem duas páginas donas: junte numa só e faça a outra ligar para ela "
+                "(só junte com sua aprovação)")
+    if velhos:
+        add("info", "duas-donas", f"{len(velhos)} pares", f"{len(velhos)} pares de páginas antigas com título ou apelido parecido "
+            "(talvez o mesmo assunto): " + "; ".join(f"{Path(a_).stem} × {Path(b_).stem}" for a_, b_, _ in velhos[:6])
+            + (" …" if len(velhos) > 6 else ""), "a lista inteira sai em --json; junte só com aprovação")
+        findings[-1]["pares"] = [[a_, b_] for a_, b_, _ in velhos]
 
     # collapse noisy informational findings
     for check in ("confidence", "summary", "uncited-source", "raw-ficha"):

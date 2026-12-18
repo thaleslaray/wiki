@@ -1437,6 +1437,56 @@ class TestVersaoDaRegra(unittest.TestCase):
         self.assertIn("regra:", (SKILL / "references/templates/SCHEMA.md").read_text())
 
 
+class TestDuasPaginasDonas(unittest.TestCase):
+    """Frente D, 03: o mesmo assunto com duas páginas donas (títulos ou apelidos parecidos)."""
+
+    def setUp(self):
+        self.w = Wiki()
+        self.nova = f"regra: '{W.REGRA}'\n"
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def donas(self):
+        return [f for f in self.w.lint()["findings"] if f["check"] == "duas-donas"]
+
+    def test_930_similar_titles_are_flagged(self):
+        self.w.page("concepts/agentes-de-ia.md", "Agentes de IA", "concept", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.page("entities/agente-ia.md", "Agente IA", "entity", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.reindex()
+        f = self.donas()
+        self.assertEqual(len(f), 1, f)
+        self.assertEqual(f[0]["severity"], "review")
+        self.assertIn("concepts/agentes-de-ia.md", f[0]["path"])
+        self.assertIn("entities/agente-ia.md", f[0]["path"])
+
+    def test_931_alias_equal_to_other_title_is_flagged(self):
+        self.w.page("concepts/rag.md", "RAG", "concept", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.page("concepts/busca-aumentada.md", "Geração aumentada por busca", "concept", ["rag"],
+                    "Liga [[alpha]] e [[beta]].", extra="aliases: [RAG]\n" + self.nova)
+        self.w.reindex()
+        self.assertEqual(len(self.donas()), 1)
+
+    def test_932_distinct_subjects_and_study_pages_are_not_flagged(self):
+        self.w.page("concepts/claude-code.md", "Claude Code", "concept", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.page("concepts/claude-cowork.md", "Claude Cowork", "concept", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.page("sources/alpha-estudo.md", "Alpha", "summary", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.page("entities/gpt-4.md", "GPT-4", "entity", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.page("entities/gpt-5.md", "GPT-5", "entity", ["rag"], "Liga [[alpha]] e [[beta]].", extra=self.nova)
+        self.w.reindex()
+        self.assertEqual(self.donas(), [])
+
+    def test_933_old_pages_get_one_light_grouped_notice(self):
+        for n in ("um", "dois"):
+            self.w.page(f"concepts/tema-{n}.md", f"Tema {n}", "concept", ["rag"], "Liga [[alpha]] e [[beta]].")
+            self.w.page(f"entities/temas-{n}.md", f"Temas {n}", "entity", ["rag"], "Liga [[alpha]] e [[beta]].")
+        self.w.reindex()
+        f = self.donas()
+        self.assertEqual(len(f), 1, f)
+        self.assertEqual(f[0]["severity"], "info")
+        self.assertIn("2 pares", f[0]["message"])
+
+
 class TestFrontmatterWriter(unittest.TestCase):
     def test_160_set_keeps_other_lines_and_body(self):
         t = "---\ntitle: A: b\ntags: [x]\nsources:\n  - raw/a.md\n---\ncorpo **igual**\n"
