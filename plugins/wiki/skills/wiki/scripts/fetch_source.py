@@ -386,8 +386,14 @@ def via_scrapecreators(url: str):
 
 
 REPO_TEXT_LIMIT = 60_000      # characters kept from one file
+REPO_LOW_LIMIT = 8_000        # characters kept from one low-weight file (changelog, license, old docs)
+REPO_LOW_TOTAL = 30_000       # characters kept from all low-weight files together
 REPO_TOTAL_LIMIT = 600_000    # characters kept from one repository
 REPO_TREE_LIMIT = 300         # paths listed in the structure section
+_LOW_NAMES = ("changelog", "changes", "history", "news", "license", "licence", "copying", "notice", "authors")
+_LOW_DIRS = {"changelog", "changelogs", "changes", "releases", "release-notes", "release_notes", "versioned_docs",
+             "versioned_sidebars", "archive", "archived", "legacy", "old"}
+_TEXT_SUFFIXES = (".md", ".mdx", ".txt", ".rst", "")
 
 
 def repo_url(url: str) -> str | None:
@@ -401,19 +407,37 @@ def repo_url(url: str) -> str | None:
     return None
 
 
+def github_page(url: str) -> bool:
+    """A github.com page that is not a repository nor a file (issue, PR, release, profile...)."""
+    u = urllib.parse.urlparse(url)
+    return (u.netloc.lower() in ("github.com", "www.github.com") and not repo_url(url)
+            and "/blob/" not in u.path and "/raw/" not in u.path)
+
+
+def _repo_low(rel: Path) -> bool:
+    """Changelog, license and docs of old versions: read last, with a smaller limit."""
+    name = rel.name.lower()
+    if name.startswith(_LOW_NAMES) or name.endswith(".license.txt"):
+        return True
+    return any(d.lower() in _LOW_DIRS or re.fullmatch(r"v?\d+(\.(\d+|x))*", d.lower()) for d in rel.parts[:-1])
+
+
 def _repo_pick(root: Path) -> list[Path]:
-    """README first, then the files that explain the project: docs, SKILL/AGENTS/CLAUDE, changelog, manifests."""
+    """README first, then the files that explain the project: docs, SKILL/AGENTS/CLAUDE, manifests;
+    changelog, license and old docs last (weight 6)."""
     files = [f for f in root.rglob("*") if f.is_file() and ".git" not in f.relative_to(root).parts]
     def rank(f: Path):
         rel = f.relative_to(root)
         name = f.name.lower()
         if len(rel.parts) == 1 and name.startswith("readme"):
             return 0
+        if _repo_low(rel):
+            return 6 if f.suffix.lower() in _TEXT_SUFFIXES else None
         if name in ("skill.md", "agents.md", "claude.md"):
             return 1
         if rel.parts[0].lower() in ("docs", "doc", "documentation") and f.suffix.lower() in (".md", ".mdx", ".txt", ".rst"):
             return 2
-        if len(rel.parts) == 1 and (name.startswith(("changelog", "install", "usage")) or f.suffix.lower() in (".md", ".rst")):
+        if len(rel.parts) == 1 and (name.startswith(("install", "usage")) or f.suffix.lower() in (".md", ".rst")):
             return 3
         if len(rel.parts) == 1 and name in ("package.json", "pyproject.toml", "cargo.toml", "plugin.json"):
             return 4
@@ -424,9 +448,14 @@ def _repo_pick(root: Path) -> list[Path]:
     return [f for r, _, f in sorted(x for x in picked if x[0] is not None)]
 
 
+def _n(x: int) -> str:
+    return f"{x:,}".replace(",", ".")
+
+
 def via_repo(clone: str, url: str):
     """(text, name) for a GitHub repository: a shallow clone in a temporary folder, the files that
-    explain it joined into one text with the commit id, then the clone is deleted. None on failure."""
+    explain it joined into one text with the commit id, the list of what was read and of what was
+    left out (and why), then the clone is deleted. None on failure."""
     if not shutil.which("git"):
         return None
     with tempfile.TemporaryDirectory() as td:
@@ -439,22 +468,41 @@ def via_repo(clone: str, url: str):
         sha = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
         all_files = sorted(str(f.relative_to(dest)) for f in dest.rglob("*")
                            if f.is_file() and ".git" not in f.relative_to(dest).parts)
-        parts, total, read = [], 0, []
+        parts, total, low_total, read, out = [], 0, 0, [], []
         for f in _repo_pick(dest):
+            rel = str(f.relative_to(dest))
+            low = _repo_low(f.relative_to(dest))
+            if total >= REPO_TOTAL_LIMIT:
+                out.append(f"{rel}: limite total do repositório ({_n(REPO_TOTAL_LIMIT)} caracteres)")
+                continue
+            if low and low_total >= REPO_LOW_TOTAL:
+                out.append(f"{rel}: peso baixo (changelog, licença ou docs antigos), "
+                           f"acima de {_n(REPO_LOW_TOTAL)} caracteres desse tipo")
+                continue
             body = f.read_text(encoding="utf-8", errors="replace")
             if "\x00" in body[:2000]:
+                out.append(f"{rel}: binário")
                 continue
-            cut = body[:REPO_TEXT_LIMIT]
-            if total + len(cut) > REPO_TOTAL_LIMIT:
-                break
-            rel = str(f.relative_to(dest))
-            read.append(rel + ("" if len(body) <= REPO_TEXT_LIMIT else " (cortado)"))
+            limit = min(REPO_LOW_LIMIT if low else REPO_TEXT_LIMIT, REPO_TOTAL_LIMIT - total)
+            if low:
+                limit = min(limit, REPO_LOW_TOTAL - low_total)
+            if limit <= 0 or (len(body) > limit and limit < 200):
+                out.append(f"{rel}: limite total do repositório ({_n(REPO_TOTAL_LIMIT)} caracteres)")
+                continue
+            cut = body[:limit]
+            if len(body) > limit:
+                out.append(f"{rel}: cortado em {_n(limit)} de {_n(len(body))} caracteres")
+            read.append(rel)
             parts.append(f"## Arquivo: {rel}\n\n{cut.strip()}\n")
             total += len(cut)
+            if low:
+                low_total += len(cut)
     owner_repo = clone.removeprefix("https://github.com/").removesuffix(".git")
     tree = "\n".join(all_files[:REPO_TREE_LIMIT]) + ("\n…" if len(all_files) > REPO_TREE_LIMIT else "")
+    listed = lambda xs: "\n".join(f"- {x}" for x in xs) or "- nada"
     head = (f"# Repositório {owner_repo}\n\n- Link: {url}\n- Commit: {sha}\n- Arquivos no repositório: {len(all_files)}\n"
-            f"- Arquivos lidos: {', '.join(read) or 'nenhum'}\n\n## Estrutura\n\n```text\n{tree}\n```\n\n")
+            f"- Lidos: {len(read)}\n\n## Arquivos lidos\n\n{listed(read)}\n\n"
+            f"## Ficou de fora\n\n{listed(out)}\n\n## Estrutura\n\n```text\n{tree}\n```\n\n")
     return head + "\n".join(parts), "repo-" + W.slugify(owner_repo.replace("/", "-"))
 
 
@@ -639,12 +687,20 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
     if refused:
         return 4, {"ok": False, "error": f"URL recusada: {refused}. Nada foi baixado.", "url": None}
 
+    if github_page(url):  # the web reader would bring the site's interface (sign-in, stars, menus)
+        return 4, {"ok": False, "url": url,
+                   "error": "URL recusada: página do GitHub que não é um repositório nem um arquivo "
+                            "(issue, PR, release, perfil); o leitor web traria a interface do site. "
+                            "Mande o link do repositório ou do arquivo. Nada foi baixado."}
     social = via_scrapecreators(url)
     sub_override = None
     if not social and repo_url(url):
         got = via_repo(repo_url(url), url)
-        if got:
-            social = (got[0], got[1], "articles")
+        if not got:  # never fall back to the web reader for a GitHub page
+            return 2, {"ok": False, "method": "git-clone", "url": url,
+                       "error": f"não consegui clonar {repo_url(url)} (repositório privado, inexistente, "
+                                "sem git ou sem rede); a página do GitHub não vai ao leitor web. Nada foi guardado."}
+        social = (got[0], got[1], "articles")
     try:
         if social:
             text, title, sub_override = social
