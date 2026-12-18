@@ -1114,5 +1114,88 @@ class TestDepthCheck(unittest.TestCase):
         self.assertEqual((longa["citacoes"], longa["linhas_citadas"], longa["por_cima"]), (1, 2, True))
 
 
+class TestStudyPage(unittest.TestCase):
+    """1.1.0: página de estudo por fonte (sources/) e a base do "Para você"."""
+
+    def test_140_new_wiki_has_sources_folder(self):
+        with tempfile.TemporaryDirectory() as t:
+            run("wiki_init.py", "--wiki", t, "--today", TODAY, check=True)
+            self.assertTrue((Path(t) / "sources" / ".gitkeep").exists())
+
+    def test_141_completar_adds_only_missing_folders(self):
+        w = Wiki()
+        try:
+            (w.root / "sources").rmdir()
+            antes = sorted(str(p.relative_to(w.root)) for p in w.root.rglob("*") if p.is_file())
+            out = run("wiki_init.py", "--completar", "--wiki", str(w.root), check=True).stdout
+            self.assertIn("sources/", out)
+            self.assertTrue((w.root / "sources").is_dir())
+            depois = sorted(str(p.relative_to(w.root)) for p in w.root.rglob("*") if p.is_file())
+            self.assertEqual(sorted(set(depois) - set(antes)), ["sources/.gitkeep"])
+            self.assertIn("nada faltava", run("wiki_init.py", "--completar", "--wiki", str(w.root), check=True).stdout)
+        finally:
+            w.tmp.cleanup()
+
+    def test_142_completar_refuses_a_folder_that_is_not_a_wiki(self):
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / "nota.txt").write_text("x")
+            r = run("wiki_init.py", "--completar", "--wiki", t)
+            self.assertEqual(r.returncode, 1)
+            self.assertFalse((Path(t) / "sources").exists())
+
+    def test_143_study_page_is_indexed_and_clean(self):
+        w = Wiki()
+        try:
+            w.page("sources/src.md", "Estudo da fonte", "summary", ["rag"],
+                   "## Para você\nLiga [[alpha]] e [[beta]].\n\nUma linha da fonte. ^[raw/articles/src.md:1-1]")
+            w.reindex()
+            idx = (w.root / "index.md").read_text()
+            self.assertIn("[[src|Estudo da fonte]]", idx)
+            self.assertFalse([c for c in w.checks() if c[1] == "error"])
+        finally:
+            w.tmp.cleanup()
+
+    def test_144_interesses_shows_domain_recent_log_and_tags(self):
+        w = Wiki()
+        try:
+            w.write("log.md", "# Wiki Log\n## [2026-12-01] create | Wiki iniciado\n"
+                    "## [2026-12-02] ingest | Fonte velha\n## [2026-12-10] ingest | Fonte nova\n")
+            out = run("wiki_interesses.py", "--wiki", str(w.root), check=True).stdout
+            self.assertIn("teste", out)  # o domínio do SCHEMA
+            self.assertLess(out.index("Fonte nova"), out.index("Fonte velha"))  # o mais recente primeiro
+            self.assertNotIn("Wiki iniciado", out)  # create não é interesse
+            self.assertIn("rag (2)", out)
+        finally:
+            w.tmp.cleanup()
+
+    def test_145_ferramentas_ranks_installed_skills_by_the_source(self):
+        with tempfile.TemporaryDirectory() as home:
+            h = Path(home) / ".claude"
+            for nome, desc in [("phone-harness", "Controla o iPhone pelo espelhamento do Mac, toca e digita no celular."),
+                               ("carrossel", "Cria carrossel de Instagram com copy e design.")]:
+                (h / "skills" / nome).mkdir(parents=True)
+                (h / "skills" / nome / "SKILL.md").write_text(f"---\nname: {nome}\ndescription: {desc}\n---\ncorpo\n")
+            plug = Path(home) / "plug"
+            (plug / "skills" / "voz").mkdir(parents=True)
+            (plug / "skills" / "voz" / "SKILL.md").write_text("---\nname: voz\ndescription: Transcreve audio com Whisper.\n---\n")
+            (h / "plugins").mkdir()
+            (h / "plugins" / "installed_plugins.json").write_text(json.dumps(
+                {"version": 2, "plugins": {"audio@m": [{"installPath": str(plug)}]}}))
+            fonte = Path(home) / "fonte.md"
+            fonte.write_text("Um post sobre controlar o iPhone e o celular a partir do Mac, com espelhamento.\n")
+            env = dict(os.environ, HOME=home)
+            r = subprocess.run([sys.executable, "-I", str(S / "wiki_ferramentas.py"), str(fonte), "--n", "5"],
+                               capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("3 instaladas", r.stdout)
+            linhas = [l for l in r.stdout.splitlines() if l.startswith("- /")]
+            self.assertTrue(linhas[0].startswith("- /phone-harness"))
+            self.assertNotIn("carrossel", r.stdout)  # sem nenhuma palavra em comum, não aparece
+            vazio = subprocess.run([sys.executable, "-I", str(S / "wiki_ferramentas.py"), str(fonte)],
+                                   capture_output=True, text=True, env=dict(os.environ, HOME=str(Path(home) / "nada")))
+            self.assertEqual(vazio.returncode, 0, vazio.stderr)
+            self.assertIn("0 instaladas", vazio.stdout)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

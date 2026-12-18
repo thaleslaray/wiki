@@ -286,3 +286,21 @@ O Hermes também não cria `AGENTS.md` para o wiki:
 - A verificação só conferia a forma e a citação, não a profundidade. Agora há os itens "lida por cima"
   e "fonte só listada", o script `wiki_cobertura.py` e o campo `fontes_por_cima:` para o uso parcial
   de propósito.
+
+## 1.1.0: estudar a fonte e dizer o que ela é para você (2026-12-18)
+
+- **Mudança uma por vez, medida em benchmark** (pasta `bench/`, fora do repositório):
+  - fontes que já tinham dado errado no wiki real;
+  - gabaritos escritos por agentes que leram a fonte inteira;
+  - juízes separados de quem escreveu o wiki;
+  - duas rodadas por versão, para saber a variação.
+- **Baseline (1.0.9):** 58% dos pontos-chave e 93% de citações certas. ECC e OpenMAIC ficavam abaixo de 50%.
+- **Página de estudo:** 91% dos pontos-chave. Mas o dono leu e disse que não via como aquilo o ajudava. Era um
+  resumo fiel da fonte, e só isso. Daí veio a régua de utilidade (decidir, aplicar, ensinar, ligar ao que já
+  foi pesquisado), com gabarito validado pelo dono.
+- **"Para você":** a primeira versão lia o cérebro do dono e deu 75%. O dono pediu que o wiki não consulte o
+  cérebro. A versão que tira tudo do próprio wiki, testada num wiki com histórico, deu 83%.
+- **Skills instaladas:** sem elas, a página chegou a mandar instalar as Remotion Skills, que o dono já tinha. Com
+  `wiki_ferramentas.py`, o acerto em "você já tem" passou de 30% para 58%. A busca é por palavras e ainda erra
+  quando a skill certa usa outras palavras (por exemplo, `/producao` para o "trace" de uma fábrica de conteúdo).
+

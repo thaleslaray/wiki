@@ -59,6 +59,8 @@ def main() -> int:
     ap.add_argument("--domain")
     ap.add_argument("--tags")
     ap.add_argument("--today")
+    ap.add_argument("--completar", action="store_true",
+                    help="num wiki que já existe, cria só as pastas que faltam (versões novas trazem pastas novas)")
     a = ap.parse_args()
     if bool(a.domain) != bool(a.tags):
         print("passe --domain e --tags juntos, ou nenhum dos dois (o assunto e as tags ficam para o primeiro uso)",
@@ -73,6 +75,16 @@ def main() -> int:
             return 2
     root = W.wiki_root(a.wiki)
     today = a.today or dt.date.today().isoformat()
+    if a.completar:
+        if not W.is_wiki(root):
+            print(f"{root} não é um wiki; nada foi alterado", file=sys.stderr)
+            return 1
+        novas = [d for d in W.STRUCTURE_DIRS if not (root / d).is_dir()]
+        for d in novas:
+            (root / d).mkdir(parents=True, exist_ok=True)
+            (root / d / ".gitkeep").touch()
+        print("pastas criadas: " + ", ".join(d + "/" for d in novas) if novas else "nada faltava")
+        return 0
     if W.is_wiki(root):
         print(f"já existe um wiki em {root}; nada foi alterado", file=sys.stderr)
         return 1

@@ -23,7 +23,8 @@ de obras ficam no original. Fontes em outro idioma são resumidas em português.
 - **Proveniência:** em páginas que juntam 3 ou mais fontes, termine cada parágrafo que vem
   de uma fonte específica com `^[raw/articles/arquivo.md:INÍCIO-FIM]` (linhas do arquivo,
   contadas com `scripts/raw_hash.py numbered`). Sem intervalo, `^[raw/articles/arquivo.md]` também vale.
-  Em página de fonte única, o campo `sources:` basta.
+  Em página de fonte única, o campo `sources:` basta, menos na página de estudo de uma fonte (`sources/`),
+  que cita cada parágrafo com as linhas.
 
 ## Frontmatter
 

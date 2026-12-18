@@ -70,6 +70,8 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `raw_hash.py check DIR --url URL` | antes de reingerir: diz `new`, `unchanged` ou `changed` |
 | `raw_hash.py numbered ARQ [--from N --to M]` | mostra a fonte com o número de cada linha, para citar `^[raw/...:N-M]` |
 | `wiki_citations.py PAGINA... \| --sample 10` | põe cada afirmação citada ao lado das linhas que ela cita, para conferir |
+| `wiki_ferramentas.py FONTE` | as skills instaladas do dono mais ligadas a uma fonte (só lê o frontmatter) |
+| `wiki_interesses.py` | domínio, o que entrou por último, tags e páginas recentes: a base do "Para você" |
 | `wiki_index.py` | reconstrói o `index.md` a partir do `summary:` das páginas (`--check` só confere) |
 | `wiki_lint.py [--json]` | todas as checagens de forma do lint; não altera nada |
 | `wiki_graph.py edges\|paths A B\|neighbors A\|aliases` | modo grafo: tabela de arestas e caminhos de até 2 saltos |
@@ -87,6 +89,7 @@ wiki/
 ├── log.md              # registro cronológico, só se acrescenta
 ├── raw/                # Camada 1: fontes imutáveis
 │   ├── articles/  papers/  transcripts/  assets/
+├── sources/            # Camada 2: uma página de estudo por fonte
 ├── entities/           # Camada 2: pessoas, empresas, produtos, modelos
 ├── concepts/           # Camada 2: conceitos e temas
 ├── comparisons/        # Camada 2: análises lado a lado
@@ -165,6 +168,8 @@ rode `wiki_ligar.py`, mostre o que ele diz, peça o sim e só então rode `wiki_
 
 Antes de ingerir, perguntar ou verificar, oriente-se:
 
+0. Rode `python3 "$S/wiki_init.py" --completar`: num wiki de versão antiga, cria só as pastas novas
+   (como `sources/`) e não mexe em mais nada.
 1. **Leia `SCHEMA.md`**: domínio, convenções, taxonomia.
 2. **Leia `index.md`**: que páginas existem e do que tratam.
 3. **Leia as últimas entradas do `log.md`** (o Read não lê "as últimas N linhas"; use Bash):
@@ -221,6 +226,50 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
 
 ③ **Veja o que já existe:** procure no `index.md` e com Grep as entidades e conceitos da fonte. É a
    diferença entre um wiki que cresce e uma pilha de duplicatas.
+
+③b **Escreva a página de estudo da fonte** em `sources/<mesmo-nome-da-fonte>.md` (`type: summary`): uma por
+   fonte, antes de mexer nas páginas de entidade e conceito. É o lugar onde a fonte é digerida inteira; as
+   outras páginas ligam para ela com `[[nome]]` e não precisam repetir tudo.
+   - **Leia a fonte inteira antes de escrever,** em pedaços de até 200 linhas
+     (`raw_hash.py numbered ARQ --from N --to M`), do começo ao fim. Não pare no começo e não escolha trechos
+     por busca.
+   - **Um bloco por ponto maior, na ordem da fonte:** cada argumento, mecanismo, processo, comparação, exemplo
+     ou armadilha que importa vira um parágrafo ou uma seção própria, com o porquê e as condições, não só o
+     nome do tema. Uma lista de temas com uma frase cada não é estudo, mesmo que tudo esteja certo e citado.
+   - **Estrutura:**
+     - `## Para você` (sempre primeiro; ver abaixo);
+     - `## Em uma frase`: o que é e que problema resolve;
+     - os pontos da fonte, na ordem dela;
+     - `## Como usar e armadilhas`, quando houver;
+     - `## Limites e ressalvas`;
+     - `## O que ficou de fora`: os trechos sem conteúdo reutilizável, com as linhas e o porquê.
+   - **`## Para você`:** o que a fonte significa para o dono, tirado só do próprio wiki. Antes de escrever,
+     rode uma vez por sessão `python3 "$S/wiki_interesses.py"`, que mostra o domínio, o que entrou por último e
+     as tags e páginas mais recentes. Depois procure no `index.md` e com Grep as páginas que tocam o assunto
+     da fonte, e leia as que importam. Não consulte nada fora do wiki para saber quem é o dono.
+     A seção tem quatro partes:
+     - **O que você já pesquisou sobre isso:** as páginas e fontes do wiki ligadas a esta, com `[[nome]]`, e
+       o que esta fonte acrescenta, confirma ou contradiz em cada uma. Se não há nada, diga que o assunto é
+       novo no wiki.
+     - **Decidir:** o veredito (testar, adotar, copiar uma ideia ou ignorar) e o porquê, ligado ao domínio e
+       aos interesses recentes; diga o que já está no wiki que cobre ou conflita com a fonte. Diga também que
+       skills instaladas do dono já cobrem, completam ou conflitam com a fonte: rode
+       `python3 "$S/wiki_ferramentas.py" raw/.../fonte.md`, que lista as 10 skills mais próximas. Leia o
+       `SKILL.md` das que parecem ligadas antes de afirmar, e cite só as que de fato têm relação. Escreva "você
+       tem a skill /x, que ..." (instalada não quer dizer usada). Se nenhuma cobre, diga isso.
+     - **Aplicar:** de 1 a 4 aplicações concretas no trabalho que o domínio e o wiki mostram, específicas o
+       bastante para agir.
+     - **Ensinar:** ângulos de aula ou post, com a ideia, o exemplo ou o número da fonte que sustenta. Se a
+       fonte não vale aula, diga isso e por quê.
+
+     Esta seção é leitura do wiki, não da fonte: abra com `> Leitura deste wiki para você, não afirmação da
+     fonte.` e cite a fonte só no que vier dela. Se o veredito depende de algo que o wiki não mostra, escreva
+     no condicional. Seja honesto: se a fonte é hype ou repete o que já está no wiki, diga.
+   - Cite cada parágrafo com as linhas (`^[raw/...:N-M]`), mesmo sendo página de uma fonte só.
+   - **O tamanho acompanha a fonte:** post curto rende poucas linhas; fonte longa, quantas seções precisar. A
+     regra de dividir acima de 200 linhas não vale para esta página. Não encurte para caber.
+   - **Repositório:** a pessoa não deve precisar abrir o repositório para saber o que ele é, como funciona,
+     como usar, as armadilhas, os limites e se serve para ela. Não é preciso ler o código.
 
 ④ **Escreva ou atualize as páginas:**
    - **Novas:** só se cumprirem os Page Thresholds do SCHEMA (2 ou mais fontes, ou central em uma).
@@ -386,8 +435,9 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    cada um só a lista de entidades e conceitos com as linhas de cada afirmação (`raw_hash.py numbered`).
    **Subagente não escreve no wiki:** nem página, nem índice, nem registro. Assim dois agentes nunca
    escrevem a mesma página ao mesmo tempo.
-6. Junte as entidades e conceitos de todas as fontes e verifique o que já existe numa passada só. Espere
-   todos os subagentes voltarem antes de escrever.
+6. Escreva a página de estudo de cada fonte (passo ③b da Ingestão), uma por vez, lendo a fonte inteira, sem
+   deixar as do fim mais curtas. Depois, junte as entidades e conceitos de todas as fontes e verifique o que
+   já existe numa passada só. Espere todos os subagentes voltarem antes de escrever.
 7. Crie e atualize as páginas numa passada, você mesmo (evita atualizar a mesma página várias vezes).
    **Toda citação leva as linhas**: `^[raw/articles/fonte.md:12-18]`. A verificação lista as que ficaram
    sem linha.

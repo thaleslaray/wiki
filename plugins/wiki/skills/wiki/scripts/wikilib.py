@@ -17,7 +17,7 @@ try:  # optional
 except Exception:  # pragma: no cover
     yaml = None
 
-WIKI_DIRS = ("entities", "concepts", "comparisons", "queries")
+WIKI_DIRS = ("sources", "entities", "concepts", "comparisons", "queries")
 SPECIAL = {"SCHEMA.md", "index.md", "log.md"}
 
 
