@@ -307,7 +307,7 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
    - Cite cada parágrafo com as linhas, mesmo sendo página de uma fonte só, no formato de nota de rodapé
      (ver Proveniência).
    - **O tamanho acompanha a fonte:** post curto rende poucas linhas; fonte longa, quantas seções precisar. A
-     regra de dividir acima de 200 linhas não vale para esta página. Não encurte para caber.
+     regra de dividir acima de 200 linhas não vale para esta página. Nada sai para caber.
    - **Cabeçalho da fila:** grave na página de estudo `status: nova`, `sugestao:` (o veredito do "Decidir",
      numa palavra: guardar, testar, aplicar, ensinar, descartar ou aprofundar) e `sugestao_motivo:` (uma
      linha). **Nunca grave `decisao`:** quem decide é o dono, na revisão da manhã. Numa reingestão, não mexa
@@ -597,7 +597,8 @@ com uma cor por pasta (conceitos, entidades, comparações, perguntas) e setas.
   quebram o `[[link]]` no Obsidian.
 - **Não ponha `[[...]]` em exemplo dentro de código**: o Obsidian cria o link mesmo assim.
 - **Frontmatter é obrigatório.** Tags só da taxonomia.
-- **Mantenha as páginas legíveis em 30 segundos**: acima de 200 linhas, divida.
+- **Divida, nunca encurte**: página acima de 200 linhas vira páginas menores, ligadas entre si e com tudo o
+  que tinha. Nunca resuma nem corte para caber. (A página de estudo e o conceito com síntese não têm esse limite.)
 - **Pergunte antes de mexer em 10 ou mais páginas existentes.**
 - **Contradição se registra, não se resolve em silêncio.**
 - **O que vale para o wiki não fica só na conversa**: o que foi conferido vai para a página com fonte;

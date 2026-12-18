@@ -2308,5 +2308,25 @@ class TestDocsEspelho(unittest.TestCase):
         self.assertEqual(self.got, [self.URL])
 
 
+class TestRaso(unittest.TestCase):
+    """Frente raso: regras que empurravam as páginas para o raso."""
+
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def test_raso_01_long_page_is_split_never_shortened(self):
+        self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], "[[beta]] [[gamma]]\n" + "x\n" * 250)
+        msg = [m for c, _, _, m in self.w.checks() if c == "size"]
+        self.assertTrue(msg, "página longa sem aviso de tamanho")
+        self.assertIn("divida", msg[0])
+        self.assertIn("nunca encurte", msg[0])
+        skill = (SKILL / "SKILL.md").read_text()
+        self.assertIn("Divida, nunca encurte", skill)
+        self.assertNotIn("Não encurte para caber", skill)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

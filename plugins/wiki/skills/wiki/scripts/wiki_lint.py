@@ -244,7 +244,7 @@ def main() -> int:
         # size (a página de estudo de uma fonte acompanha o tamanho da fonte: não se divide;
         # o conceito com síntese completa divide por número de fontes, não por linhas)
         if n_lines > a.max_lines and not rp.startswith("sources/") and not sintese_completa:
-            add("warn", "size", rp, f"{n_lines} linhas (limite {a.max_lines}); vale dividir em páginas menores")
+            add("warn", "size", rp, f"{n_lines} linhas (limite {a.max_lines}); divida em páginas menores ligadas entre si, nunca encurte nem resuma para caber")
 
     # ---------------- links
     for rp, inf in info.items():

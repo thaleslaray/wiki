@@ -113,7 +113,7 @@ lint como decisão: buscar o texto inteiro ou aceitar como está.
 - **Não criar página** para menção de passagem, detalhe menor ou assunto fora do domínio.
 - **Síntese completa** quando o conceito chega a 3 fontes: a revisão da manhã propõe, e o agente só escreve
   com o sim do dono. Abaixo de 3, a página fica como está.
-- **Dividir** a página que passar de ~200 linhas, com links entre as partes. Conceito com síntese completa
+- **Dividir** a página que passar de ~200 linhas, com links entre as partes. Divida, nunca encurte: nada sai para caber. Conceito com síntese completa
   não divide pelo tamanho: divide quando passa de 40 fontes, com o sim do dono.
 - **Arquivar** a página totalmente superada: mover para `_archive/` e tirar do índice.
 
