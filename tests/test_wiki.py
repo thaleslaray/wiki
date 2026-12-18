@@ -2507,6 +2507,26 @@ class TestConfiabilidade(unittest.TestCase):
         r = run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/src.md"), "--confiabilidade", "otima")
         self.assertEqual(r.returncode, 2)
 
+    def restamp(self, nome, *args):
+        p = self.w.root / f"raw/articles/{nome}.md"
+        run("raw_hash.py", "stamp", str(p), *args, check=True)
+        return W.parse_frontmatter(p.read_text())[0]
+
+    def test_703_correcao_manual_fica_ao_carimbar_outra_opcao(self):
+        self.fonte("anuncio", "https://www.anthropic.com/news/x", "--tipo", "pagina", "--confiabilidade", "alta")
+        self.assertEqual(self.restamp("anuncio", "--autor", "Anthropic")["confiabilidade"], "alta")
+        self.assertEqual(self.restamp("anuncio", "--tipo", "post")["confiabilidade"], "alta")  # corrigida: fica
+        self.assertEqual(self.restamp("anuncio", "--completa", "sim")["confiabilidade"], "alta")
+
+    def test_704_regua_so_roda_de_novo_quando_tipo_ou_origem_mudam(self):
+        p = self.w.root / "raw/articles/blog.md"
+        self.fonte("blog", "https://blog.exemplo.com/a", "--tipo", "pagina")
+        t = p.read_text().replace("confiabilidade: media", "confiabilidade: baixa")  # o dono editou à mão
+        p.write_text(t)
+        self.assertEqual(self.restamp("blog", "--autor", "Ana")["confiabilidade"], "baixa")
+        self.assertEqual(self.restamp("blog", "--url", "https://github.com/ana/x")["confiabilidade"], "alta")
+        self.assertEqual(self.restamp("blog", "--tipo", "post")["confiabilidade"], "baixa")
+
     def conceito(self, confianca, *fontes):
         self.w.page("concepts/tema.md", "Tema", "concept", ["rag"], "Liga [[alpha]] e [[beta]].",
                     sources="[" + ", ".join(f"raw/articles/{f}.md" for f in fontes) + "]")

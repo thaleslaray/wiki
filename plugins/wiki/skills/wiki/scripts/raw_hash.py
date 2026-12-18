@@ -11,8 +11,9 @@ usage:
       The ficha (autor, publicado, tipo, tamanho, completa, motivo_incompleta, veio_de)
       is written when any ficha option is given or the file already has one; then
       tamanho (lines of the body) is recounted and completa defaults to nao-conferido.
-      confiabilidade comes from the SCHEMA's fixed rule (tipo + origin) whenever a ficha
-      option is given; --confiabilidade overrides it.
+      confiabilidade comes from the SCHEMA's fixed rule (tipo + origin) when the source has
+      no confiabilidade line yet, or when the tipo or the origin change; --confiabilidade
+      overrides it and marks it (confiabilidade_manual: sim), and later stamps keep it.
       Without ficha options an old source keeps its header line for line, so the
       ^[raw/...:N] citations into it do not move.
   raw_hash.py check FILE [--url URL]
@@ -49,7 +50,8 @@ TIPOS = {"pagina": "pagina", "página": "pagina", "post": "post", "repositorio":
          "repositório": "repositorio", "pdf": "pdf", "texto-colado": "texto-colado", "texto colado": "texto-colado",
          "transcricao": "transcricao", "transcrição": "transcricao"}
 COMPLETA = ("sim", "nao", "nao-conferido")
-FICHA = ("autor", "publicado", "tipo", "tamanho", "completa", "motivo_incompleta", "veio_de", "confiabilidade")
+FICHA = ("autor", "publicado", "tipo", "tamanho", "completa", "motivo_incompleta", "veio_de", "confiabilidade",
+         "confiabilidade_manual")
 CONFIABILIDADE = ("alta", "media", "baixa")
 # A régua fixa do SCHEMA ("Confiabilidade da fonte"): pelo tipo e pela origem (source_url, ou veio_de).
 _SOCIAL = ("x.com", "twitter.com", "instagram.com", "tiktok.com", "youtube.com", "youtu.be", "facebook.com",
@@ -123,12 +125,19 @@ def stamp(path: Path, url: str | None, date: str | None, ficha: dict | None = No
             if ficha["completa"] != "nao":
                 ficha["motivo_incompleta"] = None  # the reason goes away with the problem
         ficha["tamanho"] = len(body.splitlines())
-        if "confiabilidade" in ficha:
+        oldv = lambda k: old_lines.get(k, "").split(":", 1)[-1].strip() or None
+        tipo = ficha.get("tipo") or oldv("tipo")
+        vd = ficha.get("veio_de") or oldv("veio_de")
+        if "confiabilidade" in ficha:  # a correção do dono: fica marcada, e nenhum carimbo depois a desfaz
             ficha["confiabilidade"] = ficha["confiabilidade"].strip().lower().replace("é", "e")
-        elif ficha.keys() - {"tamanho"}:  # a ficha mudou: a régua roda de novo; sem opções, nada se move
-            tipo = ficha.get("tipo") or (old_lines.get("tipo", "").split(":", 1)[-1].strip() or None)
-            vd = ficha.get("veio_de") or (old_lines.get("veio_de", "").split(":", 1)[-1].strip() or None)
-            ficha["confiabilidade"] = regua_confiabilidade(tipo, src or vd)
+            ficha["confiabilidade_manual"] = "sim"
+        elif oldv("confiabilidade_manual") == "sim":
+            pass  # corrigida à mão antes: a linha antiga fica
+        elif "confiabilidade" not in old_lines:
+            if ficha.keys() - {"tamanho"}:  # ficha nova: a régua roda; sem opções, nada se move
+                ficha["confiabilidade"] = regua_confiabilidade(tipo, src or vd)
+        elif tipo != oldv("tipo") or src != old.get("source_url") or vd != oldv("veio_de"):
+            ficha["confiabilidade"] = regua_confiabilidade(tipo, src or vd)  # o tipo ou a origem mudaram
         for k in FICHA:
             if k in ficha:
                 if ficha[k] is not None and str(ficha[k]).strip() != "":
