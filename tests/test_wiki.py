@@ -1927,6 +1927,33 @@ class TestTcoXDrive(unittest.TestCase):
         text = Path(out["path"]).read_text()
         self.assertIn("veja https://octoways.io/secondbrain e https://t.co/X2", text)
 
+    def test_510_tco_expansion_has_a_total_time_limit(self):
+        """40 links lentos (0,4 s por salto) um de cada vez levariam 16 s; o total fica no limite."""
+        def slow(url):
+            time.sleep(0.4)
+            return "https://example.com/" + url.rsplit("/", 1)[1]
+        F.tco_lookup = slow
+        saved = F.TCO_TEMPO_TOTAL
+        F.TCO_TEMPO_TOTAL = 1.0
+        try:
+            text = "\n".join(f"link https://t.co/Lento{i:02d} aqui" for i in range(40))
+            t0 = time.monotonic()
+            out = F.expand_tco_in_text(text)
+            elapsed = time.monotonic() - t0
+        finally:
+            F.TCO_TEMPO_TOTAL = saved
+        self.assertLess(elapsed, 1.5)
+        expanded = out.count("https://example.com/Lento")
+        self.assertGreaterEqual(expanded, 4)  # in parallel: more than the 2 that fit in 1 s one at a time
+        self.assertIn("https://t.co/Lento39", out)  # what did not fit in the time stays as it is
+        self.assertEqual(expanded + out.count("https://t.co/Lento"), 40)
+
+    def test_511_time_limit_keeps_the_checks_of_each_hop(self):
+        self.tco = {"https://t.co/A1": "https://t.co/A2", "https://t.co/A2": "http://169.254.169.254/latest",
+                    "https://t.co/B1": "https://example.com/ok"}
+        out = F.expand_tco_in_text("um https://t.co/A1 dois https://t.co/B1")
+        self.assertEqual(out, "um https://t.co/A1 dois https://example.com/ok")
+
     def test_504_post_links_list_gets_expanded_tco(self):
         os.environ["SCRAPECREATORS_API_KEY"] = "chave-de-teste"
         self.tco = {"https://t.co/HckspYAe5Q": "https://octoways.io/secondbrain"}

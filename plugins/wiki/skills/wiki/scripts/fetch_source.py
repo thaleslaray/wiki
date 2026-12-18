@@ -50,12 +50,14 @@ import html
 import ipaddress
 import json
 import os
+import queue
 import re
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import threading
@@ -305,6 +307,8 @@ _TCO_RE = re.compile(r"https?://t\.co/[A-Za-z0-9]+")
 _TCO_CACHE: dict[str, tuple[str | None, str | None]] = {}
 TCO_MAX_HOPS = 5
 TCO_MAX_IN_TEXT = 40
+TCO_TEMPO_TOTAL = 15.0  # seconds to expand every t.co link of one source; what does not fit stays as it is
+TCO_THREADS = 4
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -330,12 +334,15 @@ def tco_lookup(url: str) -> str | None:
     return urllib.parse.urljoin(url, loc) if loc else None
 
 
-def expand_tco(url: str) -> tuple[str | None, str | None]:
-    """(real address, None) or (None, reason). Every hop passes the same checks as a download."""
+def expand_tco(url: str, deadline: float | None = None) -> tuple[str | None, str | None]:
+    """(real address, None) or (None, reason). Every hop passes the same checks as a download.
+    With a deadline (time.monotonic()), no new hop starts after it, and that answer is not kept."""
     if url in _TCO_CACHE:
         return _TCO_CACHE[url]
     cur, out = url, (None, "o t.co redireciona demais")
     for _ in range(TCO_MAX_HOPS):
+        if deadline is not None and time.monotonic() >= deadline:
+            return None, "o tempo para expandir o t.co acabou"
         nxt = tco_lookup(cur)
         if not nxt:
             out = (None, "o t.co não devolveu o endereço")
@@ -355,11 +362,41 @@ def expand_tco(url: str) -> tuple[str | None, str | None]:
 
 
 def expand_tco_in_text(text: str) -> str:
-    """Swap each t.co link in the text for its real address; refused or dead ones stay as they are."""
-    for short in list(dict.fromkeys(_TCO_RE.findall(text or "")))[:TCO_MAX_IN_TEXT]:
-        real, _ = expand_tco(short)
-        if real:
-            text = re.sub(re.escape(short) + r"(?![A-Za-z0-9])", lambda _m: real, text)
+    """Swap each t.co link in the text for its real address; refused or dead ones stay as they are.
+
+    The lookups run in a few threads and all of them share TCO_TEMPO_TOTAL seconds: the links not
+    expanded by then stay short. The threads are daemons and start no new hop after the deadline,
+    so a slow t.co never holds the capture (nor the end of the program)."""
+    shorts = list(dict.fromkeys(_TCO_RE.findall(text or "")))[:TCO_MAX_IN_TEXT]
+    if not shorts:
+        return text
+    deadline = time.monotonic() + TCO_TEMPO_TOTAL
+    todo: queue.SimpleQueue = queue.SimpleQueue()
+    for short in shorts:
+        todo.put(short)
+    found: dict[str, str] = {}
+    lock = threading.Lock()
+
+    def worker():
+        while time.monotonic() < deadline:
+            try:
+                short = todo.get_nowait()
+            except queue.Empty:
+                return
+            real, _ = expand_tco(short, deadline)
+            if real:
+                with lock:
+                    found[short] = real
+    threads = [threading.Thread(target=worker, daemon=True) for _ in range(min(TCO_THREADS, len(shorts)))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(max(0.0, deadline - time.monotonic()))
+    with lock:
+        got = dict(found)
+    for short in shorts:  # in the text's order, so the result does not depend on which thread ended first
+        if short in got:
+            text = re.sub(re.escape(short) + r"(?![A-Za-z0-9])", lambda _m, r=got[short]: r, text)
     return text
 
 
