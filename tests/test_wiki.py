@@ -1358,6 +1358,58 @@ class TestCoberturaPorBlocos(unittest.TestCase):
         self.assertEqual(self.linha(d, "raw/articles/curta.md")["blocos_uteis"], 1)
 
 
+class TestCoberturaDeRepositorio(unittest.TestCase):
+    """Revisão, 1: num repositório só os arquivos que explicam o projeto precisam de destino, até um teto."""
+
+    def setUp(self):
+        self.w = Wiki()
+
+    def tearDown(self):
+        self.w.tmp.cleanup()
+
+    def repo(self, nome, arquivos, ficha="", titulo="Repositório dono/"):
+        head = (f"{ficha}# {titulo}{nome}\n\n- Link: https://github.com/dono/{nome}\n\n"
+                "## Arquivos lidos\n\n" + "".join(f"- {a}\n" for a, _ in arquivos) + "\n")
+        corpo = "".join(f"## Arquivo: {a}\n\n" + "".join(f"{a} linha {i}\n" for i in range(1, n + 1)) + "\n"
+                        for a, n in arquivos)
+        self.w.write(f"raw/repos/{nome}.md", head + corpo)
+        return (head + corpo).splitlines()
+
+    def cobertura(self, fonte):
+        r = run("wiki_cobertura.py", fonte, "--json", "--wiki", str(self.w.root))
+        return r.returncode, next(x for x in json.loads(r.stdout)["fontes"] if x["fonte"] == fonte), r
+
+    def test_920_repository_code_is_informed_not_failed(self):
+        linhas = self.repo("proj", [("README.md", 70), ("src/main.py", 2000), ("src/util.py", 900)])
+        ini = linhas.index("## Arquivo: README.md") + 1
+        notas = [f"[^{k}]: raw/repos/proj.md:{a}-{a + 2}" for k, a in enumerate(range(1, ini + 80, 20), 1)]
+        corpo = "\n\n".join(f"O projeto diz a coisa {k}. [^{k}]" for k in range(1, len(notas) + 1))
+        self.w.page("sources/proj.md", "Estudo", "summary", ["rag"], "Liga [[alpha]] e [[beta]].\n\n" + corpo
+                    + "\n\n" + "\n".join(notas) + "\n", sources="[raw/repos/proj.md]")
+        code, f, r = self.cobertura("raw/repos/proj.md")
+        self.assertEqual(code, 0, f)
+        self.assertEqual(f["blocos_sem_destino"], [])
+        self.assertFalse(f["reprovada"])
+        self.assertGreater(f["blocos_informados"], 60)  # o código dos dois .py, ~2900 linhas, fora da conta
+        out = run("wiki_cobertura.py", "raw/repos/proj.md", "--wiki", str(self.w.root)).stdout
+        self.assertIn("informados", out)
+
+    def test_921_explaining_files_have_a_ceiling(self):
+        self.repo("docs", [("README.md", 60), ("docs/guia.md", 4000)], ficha="---\ntipo: repositorio\n---\n",
+                  titulo="Projeto ")  # sem o cabeçalho da captura: vale o tipo da ficha
+        code, f, _ = self.cobertura("raw/repos/docs.md")
+        self.assertEqual(code, 1)
+        self.assertEqual(len(f["blocos_sem_destino"]), 75)  # o teto: README e docs até 75 blocos (3000 linhas)
+        self.assertGreater(f["blocos_informados"], 20)
+
+    def test_922_ordinary_source_has_no_informed_blocks(self):
+        self.w.write("raw/articles/longa.md", "".join(f"linha {i}\n" for i in range(1, 121)))
+        code, f, _ = self.cobertura("raw/articles/longa.md")
+        self.assertEqual(code, 1)
+        self.assertEqual(len(f["blocos_sem_destino"]), 3)
+        self.assertEqual(f["blocos_informados"], 0)
+
+
 class TestLoteAbaixoDaMediana(unittest.TestCase):
     """Frente D, 02: o fim do lote não sai mais fino; fonte bem abaixo da mediana do lote reprova."""
 

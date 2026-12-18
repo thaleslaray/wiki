@@ -649,10 +649,55 @@ def _left_out(body: str, listed: list[str]) -> list[tuple[str, int, int]]:
     return out
 
 
+# A captured repository (fetch_source 1.3) has up to 600 thousand characters, hundreds of blocks: only the files
+# that explain the project need a destination, up to TETO_REPO blocks; the rest (code, the file list, the tree) is
+# reported as informed, not failed. 75 blocks = 3000 lines: a README at the per-file limit of the capture
+# (60 thousand characters, ~1500 lines) plus as much again of docs and SKILL/AGENTS/CLAUDE.md, about the longest
+# source a single ingestion studies whole.
+TETO_REPO = 75
+_REPO_FILE_RE = re.compile(r"^##\s+Arquivo:\s*(.+?)\s*$")
+_REPO_LOW = ("changelog", "changes", "history", "news", "license", "licence", "copying", "notice", "authors")
+
+
+def _explains_project(path: str) -> bool:
+    """README, docs and SKILL/AGENTS/CLAUDE.md: the files of a repository that explain it."""
+    parts = [x.lower() for x in path.strip().split("/") if x]
+    if not parts:
+        return False
+    name = parts[-1]
+    if name.startswith(_REPO_LOW):
+        return False
+    if name.startswith("readme") or name in ("skill.md", "agents.md", "claude.md"):
+        return True
+    return parts[0] in ("docs", "doc", "documentation") and name.endswith((".md", ".mdx", ".txt", ".rst"))
+
+
+def is_repository(text: str) -> bool:
+    """A source captured from a repository: `tipo: repositorio` in the ficha or the heading '# Repositório ...'."""
+    data, body, _ = parse_frontmatter(text)
+    if str((data or {}).get("tipo", "")).strip().lower() in ("repositorio", "repositório"):
+        return True
+    first = next((l for l in body.splitlines() if l.strip()), "")
+    return bool(re.match(r"^#\s+Reposit[óo]rio\b", first))
+
+
+def _explaining_lines(lines: list) -> set:
+    """Line numbers (1-based) inside the '## Arquivo: ...' sections of the files that explain the project."""
+    out, inside = set(), False
+    for n, l in enumerate(lines, 1):
+        m = _REPO_FILE_RE.match(l)
+        if m:
+            inside = _explains_project(m.group(1))
+        if inside:
+            out.add(n)
+    return out
+
+
 def block_coverage(root: Path) -> dict:
     """Per raw source, its blocks of BLOCO lines: each needs a citation of up to FAIXA_CURTA lines or to be
     listed in '## O que ficou de fora' (or in `fontes_por_cima:` with the lines). Header and blank lines need nothing.
-    {raw_rel: {"blocos": [(a, b)], "cobertos": [(a, b)], "sem_destino": [(a, b)], "citacoes": n}}"""
+    In a repository only the blocks of the files that explain it count, up to TETO_REPO; the others are "informados".
+    {raw_rel: {"blocos": [(a, b)], "cobertos": [(a, b)], "sem_destino": [(a, b)], "citacoes": n, "informados": n}}"""
     from collections import defaultdict
     root = Path(root)
     ranges: dict = defaultdict(list)
@@ -680,22 +725,28 @@ def block_coverage(root: Path) -> dict:
         if f.suffix.lower() not in (".md", ".txt"):
             continue
         rf = rel(root, f)
-        lines = read(f).splitlines()
-        fm = FM_RE.match(read(f))
+        text = read(f)
+        lines = text.splitlines()
+        fm = FM_RE.match(text)
         head = fm.group(0).count("\n") if fm else 0
-        blocks, covered, missing = [], [], []
+        explains = _explaining_lines(lines) if is_repository(text) else None
+        blocks, covered, missing, informed = [], [], [], 0
         for i in range(0, len(lines), BLOCO):
             a, b = i + 1, min(i + BLOCO, len(lines))
             content = [n for n in range(a, b + 1) if n > head and lines[n - 1].strip()]
             unused = [n for n in content if any(x <= n <= y for x, y in left[rf])]
             if not content or len(unused) >= len(content) / 2:
                 continue
+            if explains is not None and (len(blocks) >= TETO_REPO or not any(n in explains for n in content)):
+                informed += 1
+                continue
             blocks.append((a, b))
             if any(x <= b and y >= a and y - x + 1 <= FAIXA_CURTA for x, y in ranges[rf]):
                 covered.append((a, b))
             else:
                 missing.append((a, b))
-        out[rf] = {"blocos": blocks, "cobertos": covered, "sem_destino": missing, "citacoes": len(ranges[rf])}
+        out[rf] = {"blocos": blocks, "cobertos": covered, "sem_destino": missing, "citacoes": len(ranges[rf]),
+                   "informados": informed}
     return out
 
 if __name__ == "__main__":

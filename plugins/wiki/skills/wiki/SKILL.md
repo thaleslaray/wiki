@@ -406,7 +406,10 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
    - **Cada bloco tem destino:** o mesmo `wiki_cobertura.py <fontes>` reprova a fonte com bloco de 40 linhas
      sem destino e diz quais. Cada bloco precisa de uma citação de até 15 linhas ou de estar em
      `## O que ficou de fora` na página de estudo, assim: `- 81-120: licença e instalação` (ou em
-     `fontes_por_cima:` com as linhas).
+     `fontes_por_cima:` com as linhas). Num repositório (`tipo: repositorio` na ficha ou cabeçalho
+     `# Repositório ...`), só contam os blocos dos arquivos que explicam o projeto (as seções
+     `## Arquivo:` de README, docs e SKILL/AGENTS/CLAUDE.md), até 75 blocos (3000 linhas); o código, as
+     listas e o que passa do teto saem como "informados", sem reprovar: diga no `Sem ler:` o que não leu.
    - **Diga o escopo exato:** `raw_hash.py escopo <as fontes desta ingestão>` mostra as linhas que o `numbered`
      não mostrou. Nunca diga que leu tudo quando leu só uma parte. No relatório ao usuário e na entrada do
      `log.md`, ponha uma linha `Sem ler:` com cada trecho que ficou sem ler (e o que não foi aberto: links de
