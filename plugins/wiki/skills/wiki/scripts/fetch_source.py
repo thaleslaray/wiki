@@ -406,7 +406,7 @@ def _drive_folder(url: str, root: Path, dry_run: bool, again: bool) -> tuple[int
     results = []
     for fid, name in files:
         stem = name.rsplit(".", 1)[0] if "." in name else name
-        code, res = fetch_one(DRIVE_DOWNLOAD + fid, root, name_arg=stem, dry_run=dry_run, again=again)
+        code, res = fetch_one(DRIVE_DOWNLOAD + fid, root, name_arg=stem, dry_run=dry_run, again=again, veio_de=url)
         res.update({"veio_de": url, "arquivo": name})
         results.append(res)
     ok = all(r.get("ok") for r in results)
@@ -1008,7 +1008,7 @@ def _save_image(root: Path, url: str, body: bytes, ctype: str, name_arg, dry_run
 
 
 def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool = False,
-              again: bool = False) -> tuple[int, dict]:
+              again: bool = False, veio_de: str | None = None) -> tuple[int, dict]:
     """Capture one URL. Returns (exit code, JSON summary); never prints."""
     url = url.strip()
     if _TCO_RE.fullmatch(url.split("?")[0]):
@@ -1153,10 +1153,34 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
         if dup:  # the same source reached by another URL
             return 0, {"ok": True, "method": "já estava no wiki", "path": str(dup), "url": url,
                        "ja_existia": True, "duplicata_de": str(dup)}
-        return _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run, tamanho)
+        return _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run, tamanho, veio_de)
 
 
-def _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run, tamanho=None) -> tuple[int, dict]:
+def tipo_da_fonte(method: str, sub: str, pdf_bytes) -> str:
+    """The ficha's tipo for a captured source (raw_hash.py stamp --tipo)."""
+    if method == "git-clone":
+        return "repositorio"
+    if sub == "transcripts":
+        return "transcricao"
+    if method == "scrapecreators":
+        return "post"
+    if pdf_bytes or "pdf" in (method or ""):
+        return "pdf"
+    return "pagina"
+
+
+def _ficha_args(method, sub, pdf_bytes, tamanho, veio_de) -> list[str]:
+    args = ["--tipo", tipo_da_fonte(method, sub, pdf_bytes)]
+    c = (tamanho or {}).get("completa")
+    args += ["--completa", "sim" if c is True else "nao" if c is False else "nao-conferido"]
+    if c is False and (tamanho or {}).get("motivo_incompleta"):
+        args += ["--motivo", tamanho["motivo_incompleta"]]
+    if veio_de:
+        args += ["--veio-de", veio_de]
+    return args
+
+
+def _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run, tamanho=None, veio_de=None) -> tuple[int, dict]:
     target = unique(root / "raw" / sub / f"{name}{ext}")
     summary = {"ok": True, "method": method, "path": str(target), "lines": text.count("\n"),
                "chars": len(text), "url": url, **(tamanho or {})}
@@ -1170,7 +1194,7 @@ def _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run, tamanho=N
         summary["pdf"] = str(pdf_path)
     target.write_text(text, encoding="utf-8")
     subprocess.run([sys.executable, str(Path(__file__).with_name("raw_hash.py")), "stamp", str(target), "--url", url,
-                    "--date", dt.date.today().isoformat()], check=True, stdout=subprocess.DEVNULL)
+                    "--date", dt.date.today().isoformat(), *_ficha_args(method, sub, pdf_bytes, tamanho, veio_de)], check=True, stdout=subprocess.DEVNULL)
     summary["sha256"] = W.body_sha256(target.read_text(encoding="utf-8"))
     return 0, summary
 
