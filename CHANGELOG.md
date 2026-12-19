@@ -2,6 +2,19 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.5.0 (19/12/2026)
+Esta é a versão "só o que foi medido". Cada mudança desde a 1.0.9 passou por um benchmark, uma de cada vez; fica o que ganhou, mais três coisas que ficam por decisão do dono.
+
+- **Entrou por medição:**
+  - **A base é a 1.1.0** (página de estudo por fonte, "O que é, de fato", "Como funciona", uma página por assunto), que venceu a 1.0.9 por 44 a 1.
+  - **Seguir os links do post, com teto:** `wiki_destinos.py` lê os links de cada post, tira o que já está no wiki e aplica o teto (5 por fonte, um post-lista abre todos, 30 por lote); o material que o post aponta entra na página do próprio post, numa seção por destino. Venceu por 27 a 11.
+  - **Síntese de tema com o quadro atual:** com 3 fontes, o conceito pode ganhar a síntese completa, com o "Entendimento atual" e a tabela do que existe hoje no tema, atualizada a cada fonte nova. Venceu por 21 a 2.
+- **Ficou por decisão do dono** (não foi medido, mas o dono usa no dia a dia):
+  - **Revisão da manhã** (da 1.2): a fila de decisão, `wiki_revisao.py`, `wiki_decidir.py` e o placar da semana. Na ingestão, o agente só sugere (`status: nova`, `sugestao`, `sugestao_motivo`) e nunca grava a decisão. É a revisão que propõe a síntese quando um tema chega a 3 fontes.
+  - **Cor da síntese no grafo do Obsidian** (da 1.4.2): `sintese: completa` no cabeçalho pinta a página de amarelo; `wiki_obsidian.py aplicar` acrescenta a cor a um grafo que já existe.
+  - **Captura das fontes** (da 1.3): texto cortado recusado, página de erro ou de login recusada, GitHub limpo pelo clone e pelo `gh`, `t.co` aberto, pasta do Drive, duplicata pelo conteúdo e a ficha da fonte.
+- **Saiu até ser medido:** as cinco frentes da 1.4.0 (regras contra o raso, medidas por blocos, lote em rodadas, fonte que mudou e o lugar do dono), o "um parágrafo por linha" e a legibilidade no Obsidian. Saíram os scripts `wiki_lote.py`, `raw_diff.py`, `wiki_regras.py` e `wiki_legivel.py`, e o `raw_hash.py escopo`. As páginas que a 1.4 escreveu continuam valendo: campos como `regra:`, `escrito_por:`, `confiabilidade:` e `fontes_por_cima` com linhas não dão erro na verificação, e o `raw/_fila.md` não conta como fonte.
+
 ## 1.4.3 (18/12/2026)
 - **O destino entra na página do post:** o material que um post aponta (itens de uma lista, artigo citado) entra na página de estudo do post, numa seção por destino, em vez de ganhar página própria; só o destino que é o assunto do post tem página (`wiki_lote.py fila --proprio`). No benchmark: "Como funciona" 79% → 85% contra a 1.1.0, mesma utilidade, 31 páginas e custo médio de US$ 8,83 (a 1.4.1 gastava US$ 16).
 - **Legível no Obsidian:** `wiki_legivel.py` junta as linhas quebradas no meio do parágrafo e troca a citação `^[raw/...]` no meio do texto por nota de rodapé, sem mudar o que a página diz; o modelo do Obsidian abre em modo leitura, com quebra de linha normal e o cabeçalho escondido; regra nova: um parágrafo por linha.
