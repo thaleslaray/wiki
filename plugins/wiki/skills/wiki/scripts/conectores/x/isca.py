@@ -32,12 +32,22 @@ from conectores import nucleo as N  # noqa: E402
 from conectores.x import caixa as CX  # noqa: E402
 from conectores.x import entrada as E  # noqa: E402
 
-ASPAS = "[\"'“”‘’«»`*]?"
-PEDIDOS = [rf"(?i)\b(?:comment|reply(?:\s+with)?|drop|type|say|dm\s+me)\s+{ASPAS}([A-Za-z0-9À-ÿ_-]{{2,30}}){ASPAS}",
+ASPA = "[\"'“”‘’«»`*]"
+PALAVRA = r"([A-Za-z0-9À-ÿ_-]{2,30})"
+PEDIDOS = [rf"(?i)\b(?:comment|reply(?:\s+with)?|drop|type|say|dm\s+me)\s+({ASPA})?{PALAVRA}",
            rf"(?i)\b(?:comenta|comente|comentem|responde|responda|respondam|escreve|escreva|digita|digite)"
-           rf"\s+(?:aqui\s+)?{ASPAS}([A-Za-z0-9À-ÿ_-]{{2,30}}){ASPAS}"]
+           rf"\s+(?:aqui\s+)?({ASPA})?{PALAVRA}"]
 NAO_E_PALAVRA = {"below", "here", "it", "this", "the", "a", "an", "and", "your", "with", "if", "aqui", "abaixo",
-                 "embaixo", "que", "e", "o", "a", "com", "se", "sua", "seu"}
+                 "embaixo", "que", "e", "o", "a", "com", "se", "sua", "seu", "in", "into", "on", "to", "for", "me",
+                 "de", "down", "up", "of", "or", "you", "us", "my", "no", "na", "em", "um", "uma"}
+# Responder publica no perfil do dono: só vale com sinal forte. A palavra vem entre aspas ou em MAIÚSCULAS,
+# ou o post promete mandar algo ("and I'll DM you", "que eu te mando").
+PROMESSA = re.compile(r"(?i)\b(?:i['’]?ll|i\s+will|we['’]?ll|we\s+will)\s+(?:send|dm|share|drop)\b|"
+                      r"\b(?:send|dm)\s+(?:it|you|them)\b|\bto\s+get\s+(?:it|the|my|access)\b|"
+                      r"\b(?:te|lhe|vos)\s+(?:mando|envio|enviarei|passo)\b|\beu\s+(?:mando|envio)\b|\bmando\s+(?:no|na|o|a|por)\b")
+SEGUIR = re.compile(r"(?i)must\s+(?:be\s+)?follow|follow(?:ing)?\s+(?:required|me\b|so\s+i)|connect\s+with\s+me|"
+                    r"precisa\s+(?:me\s+)?seguir|me\s+siga|siga-me|tem\s+que\s+(?:estar\s+)?segu")
+CURTIR = re.compile(r"(?i)\blike\s*(?:\+|&|and|this|the\s+post)|\bcurt[ae]\s+(?:e\b|\+|este|esse|o\s+post)")
 URL_RE = re.compile(r"https?://[^\s<>()\"']+")
 
 
@@ -46,11 +56,24 @@ def classificar(texto: str) -> dict | None:
     """{'palavra': 'AGENT', 'trecho': '...'} quando o post pede um comentário para mandar algo; senão None."""
     for padrao in PEDIDOS:
         for m in re.finditer(padrao, texto or ""):
-            palavra = m.group(1).strip("-_")
-            if palavra.lower() not in NAO_E_PALAVRA:
-                ini = max(0, m.start() - 60)
-                return {"palavra": palavra, "trecho": (texto[ini:m.end() + 60]).strip()}
+            palavra = m.group(2).strip("-_")
+            forte = bool(m.group(1)) or (palavra.isupper() and len(palavra) >= 2)
+            if palavra.lower() in NAO_E_PALAVRA or not (forte or PROMESSA.search(texto)):
+                continue
+            ini = max(0, m.start() - 60)
+            return {"palavra": palavra, "trecho": (texto[ini:m.end() + 60]).strip(),
+                    "exige_seguir": bool(SEGUIR.search(texto)), "exige_curtir": bool(CURTIR.search(texto))}
     return None
+
+
+def _idade_em_dias(data: str) -> float | None:
+    try:
+        quando = dt.datetime.fromisoformat((data or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if quando.tzinfo is None:
+        quando = quando.replace(tzinfo=dt.timezone.utc)
+    return (dt.datetime.now(dt.timezone.utc) - quando).total_seconds() / 86400
 
 
 # ---------------------------------------------------------------- estado
@@ -277,14 +300,27 @@ def rodada(root: Path, posts: list[dict], espera_email: int = 180) -> dict:
     """Uma rodada do post isca para os posts salvos (de entrada.listar). Devolve o que aconteceu."""
     arq, estado = _estado(root)
     feito = []
+    cfg = N.config("x").get("isca") or {}
+    idade_max = cfg.get("idade_maxima_dias", 7)       # promessa velha não é mais cumprida
+    por_rodada = cfg.get("respostas_por_rodada", 3)   # várias respostas iguais de uma vez parecem spam
+    respondidas = 0
     for p in posts:
         pedido = classificar(p.get("texto", ""))
         if not pedido:
             continue
         item = estado.setdefault(p["id"], {"url": p["url"], "autor": p.get("autor", ""), "palavra": pedido["palavra"],
                                            "trecho": pedido["trecho"], "acoes": [], "estado": "promessa"})
-        if "respondido_em" not in item:
-            if N.ligado("x", "isca.responder"):
+        item["exige_seguir"], item["exige_curtir"] = pedido["exige_seguir"], pedido["exige_curtir"]
+        idade = _idade_em_dias(p.get("data", ""))
+        if "respondido_em" not in item and item["estado"] == "promessa":
+            if idade is not None and idade > idade_max:
+                item["estado"] = "antigo"
+                item["acoes"].append({"quando": _agora(), "acao": "pulou",
+                                      "motivo": f"post de {int(idade)} dias; o limite é {idade_max}"})
+            elif N.ligado("x", "isca.responder") and respondidas >= por_rodada:
+                pass  # fica como promessa; a próxima rodada responde
+            elif N.ligado("x", "isca.responder"):
+                respondidas += 1
                 item["resposta_id"] = responder(p["id"], pedido["palavra"])
                 item["respondido_em"] = _agora()
                 item["acoes"].append({"quando": _agora(), "acao": "respondeu", "palavra": pedido["palavra"]})

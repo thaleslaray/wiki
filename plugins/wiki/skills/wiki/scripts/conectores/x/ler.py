@@ -52,13 +52,15 @@ def status_fx(pid: str) -> dict | None:
     return d["status"] if isinstance(d, dict) and d.get("code") == 200 and isinstance(d.get("status"), dict) else None
 
 
-def conversa_fx(pid: str) -> tuple[list[dict], list[dict]]:
-    """(continuação do autor, respostas), percorrendo as páginas até não vir resposta nova."""
-    fio, respostas, vistos, cursor = [], [], set(), None
+def conversa_fx(pid: str) -> tuple[list[dict], list[dict], str]:
+    """(continuação do autor, respostas, por que parou), percorrendo as páginas até não vir resposta nova.
+    Parou por "fim" (leu tudo o que o X entrega), "limite" (as mais curtidas, até MAX_PAGINAS) ou "erro"."""
+    fio, respostas, vistos, cursor, fim = [], [], set(), None, "limite"
     for _ in range(MAX_PAGINAS):
         url = f"{FX}/conversation/{pid}?ranking_mode=likes" + (f"&cursor={urllib.parse.quote(cursor)}" if cursor else "")
         d = N.json_de(url)
         if not isinstance(d, dict) or d.get("code") != 200:
+            fim = "erro"
             break
         if not fio:
             fio = [t for t in d.get("thread") or [] if t.get("id") != pid]
@@ -68,8 +70,9 @@ def conversa_fx(pid: str) -> tuple[list[dict], list[dict]]:
             respostas.append(r)
         cursor = (d.get("cursor") or {}).get("bottom")
         if not novas or not cursor:
+            fim = "fim"
             break
-    return fio, respostas
+    return fio, respostas, fim
 
 
 # ---------------------------------------------------------------- artigo
@@ -147,7 +150,8 @@ def fala_por_legenda(video: dict) -> str | None:
 
 
 def fala_por_whisper(url_post: str, indice: int = 1) -> str | None:
-    """Baixa o vídeo com o yt-dlp e transcreve com o whisper neste computador."""
+    """Baixa o vídeo com o yt-dlp e transcreve com o whisper neste computador.
+    None: não conseguiu rodar. Texto (mesmo vazio): ouviu o vídeo inteiro; vazio ou curto é vídeo sem fala."""
     with tempfile.TemporaryDirectory() as td:
         try:
             subprocess.run(["yt-dlp", "-q", "--no-warnings", "--playlist-items", str(indice),
@@ -156,7 +160,8 @@ def fala_por_whisper(url_post: str, indice: int = 1) -> str | None:
             arq = next(Path(td).glob("v.*"))
             subprocess.run(["whisper", str(arq), "--model", "small", "--output_format", "vtt",
                             "--output_dir", td, "--fp16", "False"], check=True, timeout=1800, capture_output=True)
-            return vtt_para_texto(next(Path(td).glob("*.vtt")).read_text(encoding="utf-8", errors="replace"))
+            vtt = next(Path(td).glob("*.vtt"), None)
+            return vtt_para_texto(vtt.read_text(encoding="utf-8", errors="replace")) if vtt else ""
         except Exception:
             return None
 
@@ -223,15 +228,20 @@ def ler(url: str, video: bool = True) -> dict:
     if total == 0:
         N.etapa(res, "comentarios", "pulou", motivo="o post não tem respostas")
     else:
-        fio, respostas = conversa_fx(pid)
+        fio, respostas, fim = conversa_fx(pid)
         x["fio_do_autor"] = fio
         x["comentarios"] = respostas
         diretas = sum(1 for r in respostas if str((r.get("replying_to") or {}).get("status")) == pid)
         lidas = diretas or len(respostas)
-        estado = "ok" if lidas >= regras.get("comentarios_minimo", 0.9) * total else ("parcial" if respostas else "falhou")
+        # O total do X conta respostas apagadas, ocultas e de contas fechadas, que ninguém consegue ler.
+        # Quem leu a conversa até o fim leu tudo o que existe: é "ok". "parcial" é parar antes do fim.
+        cheio = lidas >= regras.get("comentarios_minimo", 0.9) * total
+        estado = "ok" if cheio or (fim != "erro" and respostas) else ("parcial" if respostas else "falhou")
         motivo = None if estado == "ok" else f"{lidas} de {total} respostas"
         N.tentativa(res, "comentarios", "fxtwitter", "ok" if estado == "ok" else estado, motivo)
-        N.etapa(res, "comentarios", estado, "fxtwitter", motivo, lidas=lidas, total=total)
+        extra = {} if cheio or estado != "ok" else {"nota": "lidas até o fim; as outras o X não entrega" if fim == "fim"
+                                                    else "as mais curtidas; a conversa é maior que o limite"}
+        N.etapa(res, "comentarios", estado, "fxtwitter", motivo, lidas=lidas, total=total, **extra)
 
     # imagens
     midia = s.get("media") or {}
@@ -244,16 +254,17 @@ def ler(url: str, video: bool = True) -> dict:
         N.etapa(res, "imagens", "pulou", motivo="o post não tem imagens")
 
     # vídeo
-    videos = [v for v in midia.get("videos") or [] if v.get("url")]
+    todos = [v for v in midia.get("videos") or [] if v.get("url")]
+    videos = [v for v in todos if v.get("type") != "gif"]  # GIF não tem som
     if not videos:
-        N.etapa(res, "video", "pulou", motivo="o post não tem vídeo")
+        N.etapa(res, "video", "pulou", motivo="o post só tem GIF, sem som" if todos else "o post não tem vídeo")
     elif not video:
         N.etapa(res, "video", "pulou", motivo="vídeo desligado nesta rodada")
     else:
         estados = []
         for i, v in enumerate(videos, 1):
             dur = float(v.get("duration") or 0)
-            item = {"url": v.get("url"), "duracao": dur, "fala": "", "de_onde": ""}
+            item = {"url": v.get("url"), "duracao": dur, "fala": "", "de_onde": "", "sem_fala": False}
             for c in N.caminhos(man, "video"):
                 nome_c = c["caminho"]
                 falta = N.requisitos(c)
@@ -267,20 +278,28 @@ def ler(url: str, video: bool = True) -> dict:
                         "yt-dlp+whisper": lambda: fala_por_whisper(url, i),
                         "scrapecreators": lambda: fala_por_scrapecreators(url)}[nome_c]()
                 bom = bool(fala) and (dur < 5 or _palavras(fala) >= regras.get("video_palavras_por_segundo_minimo", 0.5) * dur)
-                N.tentativa(res, "video", nome_c, "ok" if bom else "falhou",
+                mudo = not bom and nome_c == "yt-dlp+whisper" and fala is not None  # ouviu tudo; o vídeo não tem fala
+                N.tentativa(res, "video", nome_c, "ok" if bom or mudo else "falhou",
                             None if bom else ("sem fala" if not fala else f"{_palavras(fala)} palavras em {int(dur)} s"))
                 if fala and (bom or not item["fala"]):
                     item.update(fala=fala, de_onde=nome_c)
                 if bom:
                     break
+                if mudo:
+                    # o whisper ouviu o vídeo inteiro e achou pouca ou nenhuma fala: o vídeo é assim
+                    # (música, demonstração, texto na tela). Não é falha, e não vale gastar crédito.
+                    item.update(sem_fala=True, de_onde=item["de_onde"] or nome_c)
+                    break
             x["videos"].append(item)
-            estados.append("ok" if item["fala"] and any(
+            estados.append("ok" if item["sem_fala"] or (item["fala"] and any(
                 t["etapa"] == "video" and t["caminho"] == item["de_onde"] and t["resultado"] == "ok"
-                for t in res["tentativas"]) else ("parcial" if item["fala"] else "falhou"))
+                for t in res["tentativas"])) else ("parcial" if item["fala"] else "falhou"))
         final = "ok" if all(e == "ok" for e in estados) else ("parcial" if any(x["videos"][i]["fala"] for i in range(len(estados))) else "falhou")
+        mudos = sum(1 for v in x["videos"] if v["sem_fala"])
+        extra = {"nota": f"{mudos} sem fala (música, demonstração ou texto na tela)"} if mudos and final == "ok" else {}
         N.etapa(res, "video", final, ", ".join(sorted({v["de_onde"] for v in x["videos"] if v["de_onde"]})) or None,
-                None if final == "ok" else "fala não veio inteira (pode não ter fala, ou o texto está só na tela)",
-                videos=len(videos))
+                None if final == "ok" else "não deu para ouvir o vídeo (baixar ou transcrever falhou)",
+                videos=len(videos), **extra)
     return res
 
 
@@ -320,7 +339,11 @@ def para_markdown(res: dict) -> str:
         if v["fala"]:
             origem = {"legenda-do-x": "legenda automática do X", "yt-dlp+whisper": "transcrição local (whisper)",
                       "scrapecreators": "transcrição do ScrapeCreators"}.get(v["de_onde"], v["de_onde"])
+            if v.get("sem_fala"):
+                origem += "; quase sem fala (música, demonstração ou texto na tela)"
             linhas += [f"- Fala: {origem}", "", "### Fala", "", v["fala"]]
+        elif v.get("sem_fala"):
+            linhas += ["- Fala: não tem (o vídeo foi ouvido inteiro: música, demonstração ou texto na tela)"]
     if x["fio_do_autor"] or x["comentarios"]:
         e = res["etapas"].get("comentarios", {})
         n = e.get("numeros", {})

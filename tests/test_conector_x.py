@@ -127,7 +127,7 @@ class TestLerX(unittest.TestCase):
                 for etapa, estado in c["etapas"].items():
                     self.assertEqual(res["etapas"][etapa]["estado"], estado, (etapa, res["etapas"][etapa]))
 
-    def test_11_comentarios_abaixo_de_90_por_cento_sao_parciais(self):
+    def test_11_conversa_lida_ate_o_fim_vale_mesmo_abaixo_do_total_do_x(self):
         c = caso("post com vídeo e legenda do X")
         with Rede(c):
             res = X.ler(c["url"])
@@ -135,11 +135,12 @@ class TestLerX(unittest.TestCase):
         total = json.loads((GRAVADOS / c["gravado"]["status"]).read_text())["status"]["replies"]
         self.assertEqual(e["numeros"]["total"], total)
         self.assertLess(e["numeros"]["lidas"], 0.9 * total)
-        self.assertEqual(e["estado"], "parcial")
-        self.assertIn(f"de {total} respostas", e["motivo"])
+        # o total do X conta respostas apagadas e ocultas; quem leu até o fim leu o que existe
+        self.assertEqual(e["estado"], "ok")
+        self.assertIn("lidas até o fim", e["numeros"]["nota"])
         md = X.para_markdown(res)
         self.assertIn("## Comentários", md)
-        self.assertIn("| comentarios | parcial | fxtwitter |", md)
+        self.assertIn("| comentarios | ok | fxtwitter |", md)
 
     def test_12_artigo_vem_inteiro_e_so_o_resumo_e_parcial(self):
         c = caso("artigo longo do X")
@@ -176,6 +177,60 @@ class TestLerX(unittest.TestCase):
         self.assertEqual(res["x"]["videos"][0]["de_onde"], "yt-dlp+whisper")
         caminhos = [t["caminho"] for t in res["tentativas"] if t["etapa"] == "video"]
         self.assertEqual(caminhos[:2], ["legenda-do-x", "yt-dlp+whisper"])
+
+    def _video_pela_reserva(self, whisper, mexer=None):
+        c = caso("post com vídeo de demonstração")
+        status = json.loads((GRAVADOS / c["gravado"]["status"]).read_text())
+        for v in status["status"]["media"]["videos"]:
+            v["captions"] = []
+        if mexer:
+            mexer(status["status"])
+        antes = (X.fala_por_whisper, X.fala_por_scrapecreators, N.requisitos)
+        pagos = []
+        X.fala_por_whisper = whisper
+        X.fala_por_scrapecreators = lambda url: pagos.append(url) or None
+        N.requisitos = lambda cam: None
+        try:
+            with Rede(c, {f"{X.FX}/status/{X.post_id(c['url'])}": json.dumps(status).encode()}):
+                return X.ler(c["url"]), pagos
+        finally:
+            X.fala_por_whisper, X.fala_por_scrapecreators, N.requisitos = antes
+
+    def test_16_video_ouvido_inteiro_sem_fala_nao_e_falha(self):
+        res, pagos = self._video_pela_reserva(lambda url, i=1: "")
+        self.assertEqual(res["etapas"]["video"]["estado"], "ok")
+        self.assertTrue(res["x"]["videos"][0]["sem_fala"])
+        self.assertEqual(pagos, [])  # não gasta crédito com vídeo que não tem fala
+        self.assertIn("Fala: não tem", X.para_markdown(res))
+
+    def test_17_whisper_que_nao_rodou_continua_sendo_falha(self):
+        res, pagos = self._video_pela_reserva(lambda url, i=1: None)
+        self.assertEqual(res["etapas"]["video"]["estado"], "falhou")
+        self.assertEqual(len(pagos), 1)  # aí sim tenta a reserva paga
+
+    def test_18_gif_nao_e_video_com_fala(self):
+        def so_gif(s):
+            for v in s["media"]["videos"]:
+                v["type"] = "gif"
+        chamado = []
+        res, _ = self._video_pela_reserva(lambda url, i=1: chamado.append(url) or "", so_gif)
+        self.assertEqual(res["etapas"]["video"]["estado"], "pulou")
+        self.assertEqual(chamado, [])
+
+    def test_19_conversa_lida_ate_o_fim_e_completa(self):
+        antes = X.conversa_fx
+        c = caso("post com vídeo e legenda do X")
+        resp = [{"id": str(i), "text": "oi", "replying_to": {"status": X.post_id(c["url"])}} for i in range(3)]
+        status = json.loads((GRAVADOS / c["gravado"]["status"]).read_text())
+        status["status"]["replies"] = 10
+        try:
+            for motivo, esperado in (("fim", "ok"), ("limite", "ok"), ("erro", "parcial")):
+                X.conversa_fx = lambda pid, m=motivo: ([], resp, m)
+                with Rede(c, {f"{X.FX}/status/{X.post_id(c['url'])}": json.dumps(status).encode()}):
+                    res = X.ler(c["url"], video=False)
+                self.assertEqual(res["etapas"]["comentarios"]["estado"], esperado, motivo)
+        finally:
+            X.conversa_fx = antes
 
     def test_15_legenda_vira_falas_com_tempo(self):
         texto = X.vtt_para_texto((GRAVADOS / "legenda-javilopen.vtt").read_text())
@@ -312,6 +367,42 @@ class TestIscaX(unittest.TestCase):
         for texto, palavra in casos.items():
             r = IS.classificar(texto)
             self.assertEqual(r["palavra"] if r else None, palavra, texto)
+
+    def test_44_palavra_solta_sem_promessa_nao_e_pedido(self):
+        # casos reais dos salvos do dono: a rotina responderia "de", "in" e "into" em público
+        falsos = ["Il détecte le type de page et génère le schema JSON-LD",
+                  "Drop in your niche → and it surfaces the hooks",
+                  "a structured CLAUDE.md you can drop into any project"]
+        for texto in falsos:
+            self.assertIsNone(IS.classificar(texto), texto)
+        r = IS.classificar("Comment Goose and I'll DM you the skill.\n(must be following so I can send)")
+        self.assertEqual(r["palavra"], "Goose")
+        self.assertTrue(r["exige_seguir"])
+        r = IS.classificar("Like + reply \"PROMPT\" for the library.")
+        self.assertEqual((r["palavra"], r["exige_curtir"], r["exige_seguir"]), ("PROMPT", True, False))
+
+    def test_45_post_antigo_nao_recebe_resposta_e_ha_limite_por_rodada(self):
+        import datetime as dt
+        agora = dt.datetime.now(dt.timezone.utc)
+        def post(i, dias):
+            return {"id": str(i), "url": f"https://x.com/ana/status/{i}", "autor": "ana",
+                    "data": (agora - dt.timedelta(days=dias)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+                    "texto": "Comment GUIDE for the link"}
+        respondidos = []
+        antes = (IS.responder, IS.dms_com_links, N.ligado, IS.CX.pronta)
+        IS.responder = lambda pid, palavra: respondidos.append(pid) or "r" + pid
+        IS.dms_com_links = lambda desde=None: []
+        N.ligado = lambda c, k: True
+        IS.CX.pronta = lambda: "desligada no teste"
+        try:
+            r = IS.rodada(self.root, [post(1, 300), post(2, 1), post(3, 1), post(4, 1), post(5, 1)])
+            self.assertEqual(respondidos, ["2", "3", "4"])  # o antigo fica de fora; no máximo 3 por rodada
+            self.assertEqual(r["estados"]["1"], "antigo")
+            self.assertEqual(r["estados"]["5"], "promessa")
+            IS.rodada(self.root, [post(1, 300), post(5, 1)])
+            self.assertEqual(respondidos, ["2", "3", "4", "5"])  # a rodada seguinte responde o que ficou
+        finally:
+            IS.responder, IS.dms_com_links, N.ligado, IS.CX.pronta = antes
 
     def test_41_desligado_nao_responde_e_registra_uma_vez(self):
         posts = [{"id": "1", "url": "https://x.com/ana/status/1", "autor": "ana", "texto": "Comment GUIDE for the link"}]
