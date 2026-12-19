@@ -76,6 +76,7 @@ Cada **caminho** (em `etapas` e em `entrada`):
 | `nota` | não | limite ou motivo, em uma frase |
 | `exige_chaves` | não | nomes no cofre; sem a chave, o caminho é pulado |
 | `exige_programas` | não | programas no PATH |
+| `melhora_com_programas` | não | programas opcionais: o caminho roda sem eles e melhor com eles (no `web`, o defuddle depois do crw). O `doctor` mostra se estão instalados |
 | `exige_opcao` | não | `"<conector>:<grupo.acao>"`, opção que o dono precisa ligar |
 
 Campo fora destas tabelas é erro. Precisa de um novo? Acrescente em `nucleo.py` (`CAMPOS`, `OPCIONAIS` ou

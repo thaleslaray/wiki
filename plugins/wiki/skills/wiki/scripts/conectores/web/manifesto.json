@@ -12,12 +12,14 @@
     "crw_espera_segundos": 120,
     "crw_limpa_vezes": 1.25,
     "crw_prosa_minima_do_html": 0.5,
-    "crw_inteira_vezes": 2
+    "crw_inteira_vezes": 2,
+    "defuddle_minimo_do_crw": 0.85,
+    "defuddle_espera_segundos": 60
   },
   "etapas": {
     "texto": [
-      {"caminho": "crw", "custo": "grátis", "exige_programas": ["crw"],
-       "nota": "roda neste computador; usa o Chrome local quando a página precisa de JavaScript; LLM_WIKI_SEM_CRW=1 desliga"},
+      {"caminho": "crw", "custo": "grátis", "exige_programas": ["crw"], "melhora_com_programas": ["defuddle"],
+       "nota": "roda neste computador; usa o Chrome local quando a página precisa de JavaScript; LLM_WIKI_SEM_CRW=1 desliga. Com o defuddle instalado, ele extrai o texto do HTML que o crw buscou; LLM_WIKI_SEM_DEFUDDLE=1 desliga"},
       {"caminho": "exa (grátis)", "custo": "grátis", "nota": "leitor de fora, sem chave; LLM_WIKI_NO_KEYLESS=1 desliga"},
       {"caminho": "context-dev", "custo": "1 crédito", "exige_chaves": ["CONTEXT_DEV_API_KEY"], "exige_programas": ["context-dev"]},
       {"caminho": "firecrawl", "custo": "1 crédito", "exige_programas": ["firecrawl"]},

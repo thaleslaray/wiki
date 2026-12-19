@@ -17,6 +17,7 @@ os.environ["WIKI_CONECTORES_CONFIG"] = str(HERE / "nao-existe.json")  # os teste
 os.environ["WIKI_SEGREDOS_COFRE"] = "arquivo"  # os testes nunca tocam no cofre do sistema
 os.environ.setdefault("WIKI_SEGREDOS_DIR", tempfile.mkdtemp())
 os.environ["LLM_WIKI_SEM_CRW"] = "1"
+os.environ["LLM_WIKI_SEM_DEFUDDLE"] = "1"  # nem o defuddle instalado nesta máquina
 os.environ["LLM_WIKI_NO_KEYLESS"] = "1"
 import fetch_source as F  # noqa: E402
 from conectores import nucleo as N  # noqa: E402
@@ -47,10 +48,13 @@ class Leitores:
     """Troca os leitores da captura; anota quem foi chamado, na ordem. Nada vai à rede."""
 
     NOMES = ("via_crw", "via_crw_leituras", "via_exa_keyless", "via_context_dev", "via_firecrawl", "http_get", "host_problem",
-             "via_scrapecreators")
+             "via_scrapecreators", "via_defuddle", "defuddle_disponivel")
+    SEM_DEFUDDLE = object()  # o programa não está instalado
 
-    def __init__(self, crw=None, crw_inteira=None, exa=None, context=None, firecrawl=None, html=None, duas=None):
+    def __init__(self, crw=None, crw_inteira=None, exa=None, context=None, firecrawl=None, html=None, duas=None,
+                 defuddle=SEM_DEFUDDLE):
         self.chamados = []
+        self.defuddle = defuddle  # o que o defuddle devolve (None = instalado, mas não tirou texto)
         self.duas = duas  # o que o modo de duas leituras devolve; None = crw sem esse modo
         self.respostas = {"crw": crw, "crw-inteira": crw_inteira, "exa": exa, "context-dev": context,
                           "firecrawl": firecrawl}
@@ -76,6 +80,8 @@ class Leitores:
         F.http_get = self._http_get
         F.host_problem = lambda url, resolve=True: None
         F.via_scrapecreators = lambda url: None
+        F.defuddle_disponivel = lambda: self.defuddle is not self.SEM_DEFUDDLE
+        F.via_defuddle = lambda html, url, **k: (self.chamados.append("defuddle"), self.defuddle)[1]
         return self
 
     def __exit__(self, *a):
@@ -93,6 +99,22 @@ class TestManifesto(unittest.TestCase):
         self.assertIsNone(N.geral("ftp://example.com/a"))
         self.assertIsNone(N.escolher(MAN["exemplo"]))  # escolher() só devolve conector próprio
         self.assertEqual(N.escolher("https://x.com/ana/status/1"), "x")
+
+    def test_04_o_defuddle_e_opcional_o_crw_roda_sem_ele(self):
+        c = next(c for c in MAN["etapas"]["texto"] if c["caminho"] == "crw")
+        self.assertEqual((c["exige_programas"], c["melhora_com_programas"]), (["crw"], ["defuddle"]))
+        antes = N.shutil.which
+        try:
+            N.shutil.which = lambda nome: "/x/crw" if nome == "crw" else None
+            self.assertIsNone(N.requisitos(c))  # falta o defuddle e o caminho continua pronto
+            self.assertEqual(N.opcionais(c), {"defuddle": False})
+            N.shutil.which = lambda nome: "/x/" + nome
+            self.assertEqual(N.opcionais(c), {"defuddle": True})
+        finally:
+            N.shutil.which = antes
+        self.assertEqual(N._erros_do_caminho("x", {"caminho": "a", "custo": "grátis", "melhora_com_programas": "defuddle"}),
+                         ["x.melhora_com_programas: tipo errado"])
+        self.assertTrue((S / "defuddle_extrair.cjs").is_file())
 
     def test_03_gratis_vem_antes_de_pago(self):
         custos = [c["custo"] for c in MAN["etapas"]["texto"] if c["caminho"] != "stdlib-html"]
@@ -173,6 +195,8 @@ for linha in sys.stdin:
         inteira = a.get("onlyMainContent") is False and "nav" in a.get("excludeTags", [])
         corpo = {"markdown": "pagina inteira sem menus" if inteira else "conteudo principal",
                  "metadata": {"statusCode": 200, "renderedWith": "http", "title": "T"}, "warning": "aviso um"}
+        if "rawHtml" in a.get("formats", []):
+            corpo["rawHtml"] = "<html><body>html cru</body></html>"
         r = {"content": [{"type": "text", "text": json.dumps(corpo)}]}
     if modo == "so-uma" and d["id"] == 3:
         continue
@@ -221,6 +245,14 @@ class TestViaCrwLeituras(unittest.TestCase):
         F.shutil.which = lambda nome: None
         self.assertIsNone(F.via_crw_leituras(URL))
 
+    def test_19_com_html_a_segunda_leitura_traz_o_html_cru_na_mesma_busca(self):
+        self.assertEqual(F.via_crw_leituras(URL, espera=20)["html"], "")  # sem pedir, não vem
+        d = F.via_crw_leituras(URL, espera=20, com_html=True)
+        self.assertEqual(d["html"], "<html><body>html cru</body></html>")
+        self.assertEqual((d["principal"]["texto"], d["limpa"]["texto"]), ("conteudo principal", "pagina inteira sem menus"))
+        os.environ["FALSO_CRW"] = "so-uma"
+        self.assertEqual(F.via_crw_leituras(URL, espera=2, com_html=True)["html"], "")
+
     def test_18_bloco_de_dados_embutido_no_html_nao_conta_como_texto_da_pagina(self):
         dados = "<div>" + json.dumps({"docsConfig": {f"chave{i}": f"valor numero {i}" for i in range(3000)}}) + "</div>"
         html = ("<html><body><article>" + "".join(f"<p>palavra{i} do artigo</p>" for i in range(400))
@@ -228,6 +260,91 @@ class TestViaCrwLeituras(unittest.TestCase):
         texto = "\n\n".join(f"palavra{i} do artigo" for i in range(400))
         self.assertTrue(F.conferir_tamanho(texto, html)["completa"])
         self.assertFalse(F.conferir_tamanho("\n\n".join(f"palavra{i} do artigo" for i in range(100)), html)["completa"])
+
+
+FALSO_NODE = r'''#!/usr/bin/env python3
+import json, os, sys
+js, pasta, url = sys.argv[1:4]
+assert js.endswith("defuddle_extrair.cjs") and os.path.isfile(os.path.join(pasta, "package.json")), sys.argv
+html = sys.stdin.read()
+modo = os.environ.get("FALSO_DEFUDDLE", "ok")
+if modo == "quebrado":
+    sys.stderr.write("Cannot find module linkedom"); sys.exit(1)
+if modo == "lixo":
+    print("isto nao e json"); sys.exit(0)
+texto = "" if modo == "vazio" else "corpo extraido de " + url + " com " + str(len(html)) + " caracteres"
+if modo == "com-titulo":
+    texto = "# Ja tem titulo\n\n" + texto
+print(json.dumps({"texto": texto, "titulo": "  Titulo da\npagina ", "autor": "Fulana", "publicado": "2026-12-01",
+                  "site": "Blog", "regra": "reddit" if "reddit" in url else "", "palavras": 7}))
+'''
+
+
+class TestViaDefuddle(unittest.TestCase):
+    """O extrator opcional: aqui o node é um script que responde como o `defuddle_extrair.cjs`."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        raiz = Path(self.tmp.name)
+        pacote = raiz / "lib" / "node_modules" / "defuddle"
+        (pacote / "dist").mkdir(parents=True)
+        (pacote / "package.json").write_text('{"name": "defuddle"}')
+        (pacote / "dist" / "node.js").write_text("")
+        (pacote / "dist" / "cli.js").write_text("")
+        (raiz / "bin").mkdir()
+        self.prog = raiz / "bin" / "defuddle"
+        self.prog.symlink_to(pacote / "dist" / "cli.js")  # como o npm instala no Mac
+        self.node = raiz / "bin" / "node"
+        self.node.write_text(FALSO_NODE, encoding="utf-8")
+        self.node.chmod(0o755)
+        self.pacote = pacote
+        self.antes = F.shutil.which
+        os.environ.pop("LLM_WIKI_SEM_DEFUDDLE", None)
+        F.shutil.which = lambda nome: {"defuddle": str(self.prog), "node": str(self.node)}.get(nome)
+
+    def tearDown(self):
+        F.shutil.which = self.antes
+        os.environ["LLM_WIKI_SEM_DEFUDDLE"] = "1"
+        os.environ.pop("FALSO_DEFUDDLE", None)
+        self.tmp.cleanup()
+
+    def test_50_extrai_do_html_recebido_com_o_endereco_e_a_ficha(self):
+        self.assertTrue(F.defuddle_disponivel())
+        d = F.via_defuddle("<html>oi</html>", "https://www.reddit.com/r/x/1", espera=20)
+        self.assertEqual(d["texto"], "# Titulo da pagina\n\ncorpo extraido de https://www.reddit.com/r/x/1 com 15 caracteres\n")
+        self.assertEqual((d["titulo"], d["autor"], d["data"], d["site"], d["regra"]),
+                         ("Titulo da pagina", "Fulana", "2026-12-01", "Blog", "reddit"))
+        os.environ["FALSO_DEFUDDLE"] = "com-titulo"  # texto que já abre com título não ganha outro
+        self.assertTrue(F.via_defuddle("<html>oi</html>", URL, espera=20)["texto"].startswith("# Ja tem titulo\n"))
+
+    def test_51_quebrou_veio_lixo_ou_vazio_e_none(self):
+        for modo in ("quebrado", "lixo", "vazio"):
+            os.environ["FALSO_DEFUDDLE"] = modo
+            self.assertIsNone(F.via_defuddle("<html>oi</html>", URL, espera=20), modo)
+        os.environ.pop("FALSO_DEFUDDLE")
+        self.assertIsNone(F.via_defuddle("   ", URL))  # sem HTML não há o que extrair
+
+    def test_52_desligado_ou_sem_o_programa_ou_sem_o_node_e_none(self):
+        os.environ["LLM_WIKI_SEM_DEFUDDLE"] = "1"
+        self.assertFalse(F.defuddle_disponivel())
+        self.assertIsNone(F.via_defuddle("<html>oi</html>", URL))
+        os.environ.pop("LLM_WIKI_SEM_DEFUDDLE")
+        for falta in ("defuddle", "node"):
+            F.shutil.which = lambda nome, falta=falta: None if nome == falta else str(self.prog if nome == "defuddle" else self.node)
+            self.assertFalse(F.defuddle_disponivel(), falta)
+            self.assertIsNone(F.via_defuddle("<html>oi</html>", URL), falta)
+
+    def test_53_no_windows_o_comando_fica_ao_lado_da_pasta_do_pacote(self):
+        raiz = Path(self.tmp.name) / "Roaming" / "x" / "npm"
+        (raiz / "node_modules" / "defuddle" / "dist").mkdir(parents=True)
+        (raiz / "node_modules" / "defuddle" / "package.json").write_text("{}")
+        (raiz / "node_modules" / "defuddle" / "dist" / "node.js").write_text("")
+        cmd = raiz / "defuddle.cmd"
+        cmd.write_text("@echo off")
+        F.shutil.which = lambda nome: {"defuddle": str(cmd), "node": str(self.node)}.get(nome)
+        self.assertEqual(F._defuddle()[1], str(raiz / "node_modules" / "defuddle"))
+        (raiz / "node_modules" / "defuddle" / "dist" / "node.js").unlink()  # pacote de outra forma: não arrisca
+        self.assertIsNone(F._defuddle())
 
 
 class TestLer(unittest.TestCase):
@@ -352,6 +469,72 @@ class TestLer(unittest.TestCase):
         with Leitores(duas={"principal": crw(prosa(300)), "limpa": None}, html=pagina(5000)) as L:
             res = WEB.ler(URL)
         self.assertEqual(res["etapas"]["texto"]["estado"], "parcial")
+
+    def test_54_defuddle_instalado_e_com_quase_todo_o_texto_fica_a_leitura_dele(self):
+        limpo = {"texto": prosa(580, "termo"), "titulo": "Título certo", "autor": "Fulana", "data": "2026-12-01",
+                 "site": "Blog", "regra": "reddit"}
+        duas = {"principal": crw(prosa(600)), "limpa": crw(prosa(620)), "html": "<html>cru</html>"}
+        with Leitores(duas=duas, defuddle=limpo, exa=prosa(600), html=pagina(600)) as L:
+            res = WEB.ler(URL)
+        e = res["etapas"]["texto"]
+        self.assertEqual(L.chamados, ["crw-duas", "defuddle"])
+        self.assertEqual((res["ok"], res["de_onde"], e["estado"]), (True, "crw", "ok"))  # quem buscou foi o crw
+        self.assertIn("termo579", res["texto"])
+        self.assertEqual((e["numeros"]["extrator"], e["numeros"]["modo"]),
+                         ("defuddle, regra do site: reddit", "extraído do HTML pelo defuddle"))
+        self.assertNotIn("_ficha", e["numeros"])
+        self.assertEqual((res["titulo"], res["autor"], res["data"]), ("Artigo", "Fulana", "2026-12-01"))  # o título do HTML fica
+        self.assertIn("extrator: defuddle", WEB.para_markdown(res))
+
+    def test_55_defuddle_que_perdeu_texto_nao_substitui_a_leitura_do_crw(self):
+        so_o_comeco = {"texto": prosa(200, "termo"), "titulo": "", "autor": "", "data": "", "site": "", "regra": ""}
+        duas = {"principal": crw(prosa(300)), "limpa": crw(prosa(900)), "html": "<html>cru</html>"}  # fórum: todas as respostas
+        with Leitores(duas=duas, defuddle=so_o_comeco, html=pagina(1000)) as L:
+            res = WEB.ler(URL)
+        e = res["etapas"]["texto"]
+        self.assertEqual(L.chamados, ["crw-duas", "defuddle"])
+        self.assertIn("palavra899", res["texto"])
+        self.assertEqual((e["numeros"]["modo"], e["numeros"]["extrator"]),
+                         ("página inteira, sem os menus", "crw (o defuddle trouxe menos texto)"))
+
+    def test_56_defuddle_sem_texto_ou_com_leitura_ruim_fica_o_crw(self):
+        duas = {"principal": crw(prosa(600)), "limpa": crw(prosa(620)), "html": "<html>cru</html>"}
+        with Leitores(duas=duas, defuddle=None, html=pagina(600)):
+            res = WEB.ler(URL)
+        self.assertIn("palavra599", res["texto"])
+        self.assertEqual(res["etapas"]["texto"]["numeros"]["extrator"], "crw (o defuddle não devolveu texto)")
+        julgar = WEB.julgar  # a leitura do defuddle é julgada como qualquer outra: reprovada, fica o crw
+        WEB.julgar = lambda texto, html, minimo=200: ("recusada", "login") if "termo" in texto else julgar(texto, html, minimo)
+        try:
+            with Leitores(duas=duas, defuddle={"texto": prosa(600, "termo"), "titulo": "", "autor": "", "data": "",
+                                               "site": "", "regra": ""}, html=pagina(600)):
+                res = WEB.ler(URL)
+        finally:
+            WEB.julgar = julgar
+        self.assertIn("palavra599", res["texto"])
+        self.assertEqual(res["etapas"]["texto"]["numeros"]["extrator"], "crw (a leitura do defuddle não passou)")
+
+    def test_57_sem_o_defuddle_ou_sem_o_html_nada_muda(self):
+        duas = {"principal": crw(prosa(600)), "limpa": crw(prosa(620)), "html": "<html>cru</html>"}
+        with Leitores(duas=duas, html=pagina(600)) as L:  # defuddle não instalado
+            res = WEB.ler(URL)
+        self.assertEqual(L.chamados, ["crw-duas"])
+        self.assertNotIn("extrator", res["etapas"]["texto"]["numeros"])
+        duas["html"] = ""  # crw antigo, que não devolve o HTML cru
+        limpo = {"texto": prosa(600, "termo"), "titulo": "", "autor": "", "data": "", "site": "", "regra": ""}
+        with Leitores(duas=duas, defuddle=limpo, html=pagina(600)) as L:
+            res = WEB.ler(URL)
+        self.assertEqual(L.chamados, ["crw-duas"])
+        self.assertIn("palavra599", res["texto"])
+
+    def test_58_o_crw_so_pede_o_html_cru_quando_o_defuddle_esta_instalado(self):
+        pedidos = []
+        duas = {"principal": crw(prosa(600)), "limpa": crw(prosa(620)), "html": ""}
+        for defuddle in (Leitores.SEM_DEFUDDLE, None):
+            with Leitores(duas=duas, defuddle=defuddle, html=pagina(600)):
+                F.via_crw_leituras = lambda url, **k: (pedidos.append(k.get("com_html")), duas)[1]
+                WEB.ler(URL)
+        self.assertEqual(pedidos, [False, True])
 
     def test_39_leitura_que_termina_no_meio_da_frase_fica_dita_como_parcial(self):
         chamada = ("# Matéria atrás de assinatura\n\nPor Fulano de Tal\n\n" + prosa(60).replace("\n\n", " ")

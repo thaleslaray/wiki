@@ -4,6 +4,8 @@
 É o conector geral: o `fetch_source.py` só chega aqui depois dos caminhos próprios (outro conector,
 GitHub, PDF, arquivo, imagem). Os caminhos, na ordem do manifesto: crw (neste computador, grátis),
 Exa grátis, context.dev e Firecrawl (pagos, de reserva) e, por último, o conversor próprio.
+Com o defuddle instalado (opcional), o crw busca a página e o defuddle extrai o texto do HTML; fica a
+leitura do defuddle quando ela não perdeu texto perto da do crw (`_com_defuddle`).
 
 Um caminho vale quando o que ele trouxe é uma leitura: não é página de erro, de login nem só o menu
 (`fetch_source.nao_leitura`), não veio cortado e, quando há o HTML para comparar, trouxe pelo menos
@@ -67,7 +69,7 @@ class NaoExiste(Exception):
 def _crw(url: str, html, regras: dict) -> tuple[str | None, str, dict]:
     F = _F()
     espera = int(regras.get("crw_espera_segundos", 120))
-    duas = F.via_crw_leituras(url, espera=espera)
+    duas = F.via_crw_leituras(url, espera=espera, com_html=F.defuddle_disponivel())
     if duas and duas.get("bloqueio"):
         return None, f"o site barrou a leitura ({duas['bloqueio']})", {}
     d = duas["principal"] if duas else F.via_crw(url, espera=espera)
@@ -93,9 +95,11 @@ def _crw(url: str, html, regras: dict) -> tuple[str | None, str, dict]:
         if not limpa:
             return d["texto"], "", numeros
         if F._palavras_de_prosa(limpa["texto"]) >= prosa * float(regras.get("crw_limpa_vezes", 1.25)):
-            return limpa["texto"], "", {"modo": "página inteira, sem os menus", "conferida": "com a página inteira",
-                                        "renderizado": limpa.get("renderizado") or "http"}
-        return d["texto"], "", dict(numeros, conferida="com a página inteira")
+            texto, numeros = limpa["texto"], {"modo": "página inteira, sem os menus", "conferida": "com a página inteira",
+                                              "renderizado": limpa.get("renderizado") or "http"}
+        else:
+            texto, numeros = d["texto"], dict(numeros, conferida="com a página inteira")
+        return _com_defuddle(url, duas.get("html"), texto, numeros, regras)
     # Sem o modo de duas leituras (crw antigo): a regra de antes, pela linha de comando.
     base = F._palavras(F.html_to_text(html)[0]) if html else 0
     if base >= F._HTML_MINIMO and prosa < base * float(regras.get("crw_prosa_minima_do_html", 0.5)):
@@ -103,6 +107,28 @@ def _crw(url: str, html, regras: dict) -> tuple[str | None, str, dict]:
         if inteira and F._palavras_de_prosa(inteira["texto"]) >= prosa * float(regras.get("crw_inteira_vezes", 2)):
             return inteira["texto"], "", {"modo": "página inteira", "renderizado": inteira.get("renderizado") or "http"}
     return d["texto"], "", numeros
+
+
+def _com_defuddle(url: str, html: str | None, texto: str, numeros: dict, regras: dict) -> tuple[str, str, dict]:
+    """A leitura do crw, ou a do defuddle sobre o mesmo HTML quando ele está instalado e não perdeu texto.
+
+    O defuddle limpa melhor (tira rodapé de site, aplica regra por site), mas às vezes fica só com um
+    pedaço (num fórum, a pergunta e a primeira resposta). A leitura do crw é a régua: o defuddle só fica
+    se tiver quase todo o texto corrido dela (`defuddle_minimo_do_crw`) e passar no mesmo julgamento."""
+    F = _F()
+    if not html or not F.defuddle_disponivel():
+        return texto, "", numeros
+    d = F.via_defuddle(html, url, espera=int(regras.get("defuddle_espera_segundos", 60)))
+    if not d:
+        return texto, "", dict(numeros, extrator="crw (o defuddle não devolveu texto)")
+    minimo = F._palavras_de_prosa(texto) * float(regras.get("defuddle_minimo_do_crw", 0.85))
+    if F._palavras_de_prosa(d["texto"]) < minimo:
+        return texto, "", dict(numeros, extrator="crw (o defuddle trouxe menos texto)")
+    if julgar(d["texto"], False, int(regras.get("texto_minimo_caracteres", 200)))[0] != "ok":
+        return texto, "", dict(numeros, extrator="crw (a leitura do defuddle não passou)")
+    extrator = "defuddle" + (f", regra do site: {d['regra']}" if d["regra"] else "")
+    ficha = {k: d[k] for k in ("titulo", "autor", "data") if d[k]}
+    return d["texto"], "", dict(numeros, modo="extraído do HTML pelo defuddle", extrator=extrator, _ficha=ficha)
 
 
 def _texto_de(nome_da_funcao: str):
@@ -163,11 +189,13 @@ def ler(url: str, html=None) -> dict:
             N.tentativa(res, ETAPA, caminho, "pulou" if falta else "falhou", falta or motivo)
             continue
         algum_texto = True
+        ficha = numeros.pop("_ficha", {})  # título, autor e data que o extrator achou na página
         conferida = caminho == "stdlib-html" or bool(numeros.get("conferida"))  # já comparada com a página
         estado, motivo = julgar(texto, False if conferida else html, minimo)
         if estado == "ok":
             N.tentativa(res, ETAPA, caminho, "ok")
             res.update(ok=True, texto=texto, de_onde=caminho)
+            res.update({k: v for k, v in ficha.items() if k != "titulo" or not res["titulo"]})
             N.etapa(res, ETAPA, "ok", caminho, palavras=F._palavras(texto), **numeros)
             return res
         if estado == "parcial":
@@ -175,6 +203,7 @@ def ler(url: str, html=None) -> dict:
             # Para aqui, dita como parcial: outro leitor traria o mesmo corpo, e os de reserva são pagos.
             N.tentativa(res, ETAPA, caminho, "ok", motivo)
             res.update(ok=True, texto=texto, de_onde=caminho)
+            res.update({k: v for k, v in ficha.items() if k != "titulo" or not res["titulo"]})
             N.etapa(res, ETAPA, "parcial", caminho, motivo, palavras=F._palavras(texto), **numeros)
             return res
         N.tentativa(res, ETAPA, caminho, "falhou", motivo)

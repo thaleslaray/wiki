@@ -2,6 +2,16 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.8.0 (19/12/2026)
+O defuddle entra como extrator opcional depois do crw. Não foi medido pelo método dos duelos: é captura.
+
+- **O crw busca, o defuddle extrai.** Com o `defuddle` instalado (`npm install -g defuddle`), o conector web pede ao crw o HTML cru na mesma leitura e o defuddle tira o texto dele, neste computador e sem rede. O texto sai mais limpo, com regra pronta para 26 sites e com autor e data.
+- **A leitura do crw é a régua.** O defuddle só fica com pelo menos 85% do texto corrido dela. Medido em 14 páginas: ficou em 13 (87% a 101%); no Stack Overflow, onde ele traz só a primeira resposta (19%), ficou o crw.
+- **Abas fechadas não se perdem:** documentação com "macOS | Windows | Linux" vem com o conteúdo de todas (docs do Claude Code: de 1.280 para 1.617 palavras).
+- **Sem o defuddle nada muda.** `LLM_WIKI_SEM_DEFUDDLE=1` desliga. A tabela de captura diz quem extraiu (`extrator`).
+- **Padrão dos conectores:** campo novo de caminho `melhora_com_programas` (programa opcional); o `doctor` mostra se está instalado.
+- **Não feito:** autor e data ainda não vão para o cabeçalho da fonte. **Sem prova no Windows.**
+
 ## 1.7.2 (19/12/2026)
 - **Chamada de matéria fechada não passa mais por matéria inteira.** Leitura curta que termina no meio de uma frase fica guardada como parcial, com o motivo e as últimas palavras. Caso real: New York Times pelo Exa grátis, 178 palavras até "Now the comp". Conferido em 189 leituras guardadas: nenhum alarme falso.
 

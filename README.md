@@ -41,7 +41,7 @@ O que você lê vira conhecimento que fica. Em vez de favoritos e anotações so
 ## Aviso de risco
 
 > [!WARNING]
-> As páginas são escritas por um modelo de IA e podem ter erro. Antes de uma decisão que custa dinheiro, abra a fonte guardada e confira a linha citada. Para baixar uma página da web, o wiki usa primeiro o `crw`, que roda no seu computador (se estiver instalado); sem ele, ou quando ele não consegue, pode usar serviços de fora (o Exa gratuito, context.dev, Firecrawl ou, para redes sociais, o ScrapeCreators): o endereço da página passa por eles, e o ScrapeCreators gasta créditos da sua conta. No primeiro uso, com a sua permissão, ele acrescenta uma seção no fim do seu `~/.claude/CLAUDE.md`.
+> As páginas são escritas por um modelo de IA e podem ter erro. Antes de uma decisão que custa dinheiro, abra a fonte guardada e confira a linha citada. Para baixar uma página da web, o wiki usa primeiro o `crw`, que roda no seu computador (se estiver instalado; com o `defuddle` também instalado, o texto sai mais limpo); sem ele, ou quando ele não consegue, pode usar serviços de fora (o Exa gratuito, context.dev, Firecrawl ou, para redes sociais, o ScrapeCreators): o endereço da página passa por eles, e o ScrapeCreators gasta créditos da sua conta. No primeiro uso, com a sua permissão, ele acrescenta uma seção no fim do seu `~/.claude/CLAUDE.md`.
 
 ## Instalar com um prompt
 

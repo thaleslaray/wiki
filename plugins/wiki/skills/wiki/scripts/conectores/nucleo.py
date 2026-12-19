@@ -90,7 +90,7 @@ CAMPOS = {"nome": str, "descricao": str, "aceita": list, "exemplo": str, "etapas
 OPCIONAIS = {"quebrado": (str, type(None)), "regras": dict, "entrada": dict, "acoes_em_nome_do_dono": dict,
              "geral": bool}
 CAMPOS_DO_CAMINHO = {"caminho": str, "custo": str, "nota": str, "exige_chaves": list, "exige_programas": list,
-                     "exige_opcao": list}
+                     "exige_opcao": list, "melhora_com_programas": list}
 
 
 def _erros_do_caminho(onde: str, c) -> list[str]:
@@ -191,6 +191,11 @@ def requisitos(caminho: dict) -> str | None:
         if not ligado(conector, chave):
             return f"opção {opcao} desligada em {CONFIG}"
     return None
+
+
+def opcionais(caminho: dict) -> dict[str, bool]:
+    """Os programas que melhoram o caminho sem serem exigidos: {programa: está instalado}."""
+    return {prog: bool(shutil.which(prog)) for prog in caminho.get("melhora_com_programas", [])}
 
 
 def caminhos(manifesto: dict, etapa: str) -> list[dict]:

@@ -225,7 +225,8 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      Ele escolhe o caminho mais fiel: endpoint raw para gist e GitHub; `pdftotext` para PDF (guarda o
      `.pdf` e a extração `.md` em `raw/papers/`); para HTML, o conector web: primeiro o `crw`, que lê a página
      neste computador, de graça (quando o programa está instalado), e traz também comentários, respostas e
-     notas de rodapé quando o corte de "conteúdo principal" os deixaria de fora; depois o Exa gratuito (sem chave; desligue
+     notas de rodapé quando o corte de "conteúdo principal" os deixaria de fora (com o `defuddle` também
+     instalado, ele extrai o texto do HTML que o crw buscou, mais limpo, e só fica quando não perde texto); depois o Exa gratuito (sem chave; desligue
      com `LLM_WIKI_NO_KEYLESS=1`); só então context.dev e Firecrawl, que são pagos; por fim um conversor
      próprio. Página que não existe (404) não é guardada nem vai aos pagos. Se o site
      recusar o download direto, ele ainda tenta esses leitores. Quebra linhas longas para as citações

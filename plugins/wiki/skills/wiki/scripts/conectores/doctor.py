@@ -23,7 +23,9 @@ def situacao(nome: str, root: Path | None) -> dict:
     etapas = {}
     for etapa, caminhos in man.get("etapas", {}).items():
         etapas[etapa] = [{"caminho": c["caminho"], "custo": c.get("custo", ""),
-                          "pronto": N.requisitos(c) is None, **({"falta": N.requisitos(c)} if N.requisitos(c) else {})}
+                          "pronto": N.requisitos(c) is None, **({"falta": N.requisitos(c)} if N.requisitos(c) else {}),
+                          **({"opcionais": {p: "instalado" if tem else "não instalado (o caminho roda sem ele)"
+                                            for p, tem in N.opcionais(c).items()}} if N.opcionais(c) else {})}
                          for c in caminhos]
     entrada = {t: {"pronto": N.requisitos(c) is None, **({"falta": N.requisitos(c)} if N.requisitos(c) else {})}
                for t, c in man.get("entrada", {}).items()}

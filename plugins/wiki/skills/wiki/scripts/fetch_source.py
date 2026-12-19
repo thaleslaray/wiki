@@ -1329,12 +1329,14 @@ CRW_FORA = ["nav", "header", "footer", "aside", "script", "style", "noscript", "
             "[role=banner]", "[role=contentinfo]", "[role=search]", "[aria-hidden=true]"]
 
 
-def via_crw_leituras(url: str, espera: int = 120) -> dict | None:
+def via_crw_leituras(url: str, espera: int = 120, com_html: bool = False) -> dict | None:
     """A página lida pelo crw de dois jeitos, numa conversa só com o programa (`crw mcp`, sem rede própria).
 
     Devolve {"principal": leitura, "limpa": leitura | None}: `principal` é o corte de "conteúdo principal"
     (o padrão do crw); `limpa` é a página inteira sem menus, cabeçalho e rodapé (CRW_FORA). Cada leitura
     tem a forma do `via_crw`. Site que barrou o crw: {"bloqueio": "motivo"}.
+    Com `com_html`, a segunda leitura traz também o HTML cru da página, na mesma busca, e ele volta em
+    "html" (texto; "" quando não veio): é o que o `via_defuddle` extrai.
     None quando o programa não existe, foi desligado, não fala esse protocolo ou demorou demais: quem
     chama cai no `via_crw`. A linha de comando do crw não tem a opção de tirar os menus; por isso o MCP."""
     prog = None if os.environ.get("LLM_WIKI_SEM_CRW") == "1" else shutil.which("crw")
@@ -1342,6 +1344,8 @@ def via_crw_leituras(url: str, espera: int = 120) -> dict | None:
         return None
     pedidos = {2: {"url": url, "maxLength": 0},
                3: {"url": url, "maxLength": 0, "onlyMainContent": False, "excludeTags": CRW_FORA}}
+    if com_html:
+        pedidos[3]["formats"] = ["markdown", "rawHtml"]
     linhas = [{"jsonrpc": "2.0", "id": 1, "method": "initialize",
                "params": {"protocolVersion": "2024-11-05", "capabilities": {},
                           "clientInfo": {"name": "wiki", "version": "1"}}},
@@ -1400,7 +1404,8 @@ def via_crw_leituras(url: str, espera: int = 120) -> dict | None:
         meta = d.get("metadata") if isinstance(d.get("metadata"), dict) else {}
         avisos = [a for a in [d.get("warning"), *(d.get("warnings") or [])] if isinstance(a, str) and a]
         return {"texto": d["markdown"], "status": meta.get("statusCode"), "avisos": avisos,
-                "renderizado": meta.get("renderedWith") or "", "titulo": meta.get("title") or ""}
+                "renderizado": meta.get("renderedWith") or "", "titulo": meta.get("title") or "",
+                "html": d["rawHtml"] if isinstance(d.get("rawHtml"), str) else ""}
 
     principal = leitura(respostas.get(2))
     if principal is None:
@@ -1408,7 +1413,66 @@ def via_crw_leituras(url: str, espera: int = 120) -> dict | None:
     if "bloqueio" in principal:
         return principal
     limpa = leitura(respostas.get(3))
-    return {"principal": principal, "limpa": limpa if limpa and "texto" in limpa else None}
+    limpa = limpa if limpa and "texto" in limpa else None
+    return {"principal": principal, "limpa": limpa, "html": (limpa or {}).get("html") or ""}
+
+
+# ---------------------------------------------------------------- defuddle: extrator opcional
+_DEFUDDLE_JS = Path(__file__).resolve().parent / "defuddle_extrair.cjs"
+
+
+def _defuddle() -> tuple[str, str] | None:
+    """(node, pasta do pacote defuddle) quando os dois estão instalados; None sem eles ou desligado.
+
+    O pacote é achado a partir do comando `defuddle` do PATH (`npm install -g defuddle`): no Mac o comando
+    é um atalho para dentro do pacote; no Windows fica ao lado da pasta `node_modules`."""
+    if os.environ.get("LLM_WIKI_SEM_DEFUDDLE") == "1":
+        return None
+    prog, node = shutil.which("defuddle"), shutil.which("node")
+    if not (prog and node):
+        return None
+    real = Path(os.path.realpath(prog))
+    for pasta in (*list(real.parents)[:3], Path(prog).parent / "node_modules" / "defuddle",
+                  Path(prog).parent.parent / "lib" / "node_modules" / "defuddle"):
+        if (pasta / "package.json").is_file() and (pasta / "dist" / "node.js").is_file():
+            return node, str(pasta)
+    return None
+
+
+def defuddle_disponivel() -> bool:
+    return _defuddle() is not None
+
+
+def via_defuddle(html: str, url: str, espera: int = 60) -> dict | None:
+    """O texto da página extraído do HTML pelo defuddle, neste computador e sem rede.
+
+    Devolve {"texto", "titulo", "autor", "data", "site", "regra"} (`regra`: a regra por site que rodou,
+    como "reddit" ou "wikipedia"; "" quando foi a extração comum). None quando o defuddle não está
+    instalado, foi desligado (LLM_WIKI_SEM_DEFUDDLE=1), quebrou, demorou ou não tirou texto: quem chama
+    segue com a leitura que já tinha. O defuddle só extrai; quem busca a página é o crw."""
+    achado = _defuddle()
+    if not achado or not (html or "").strip():
+        return None
+    node, pasta = achado
+    try:
+        r = subprocess.run([node, str(_DEFUDDLE_JS), pasta, url], input=html, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=espera)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        return None
+    try:
+        d = json.loads(r.stdout)
+    except ValueError:
+        return None
+    if not isinstance(d, dict) or not isinstance(d.get("texto"), str) or not d["texto"].strip():
+        return None
+    campo = lambda k: " ".join(d[k].split()) if isinstance(d.get(k), str) else ""  # noqa: E731
+    texto = d["texto"].strip() + "\n"
+    if campo("titulo") and not texto.lstrip().startswith("# "):  # o defuddle entrega o título à parte
+        texto = f"# {campo('titulo')}\n\n{texto}"
+    return {"texto": texto, "titulo": campo("titulo"), "autor": campo("autor"), "data": campo("publicado"),
+            "site": campo("site"), "regra": campo("regra")}
 
 
 def via_context_dev(url: str) -> str | None:
