@@ -19,7 +19,8 @@ Um caminho vale quando o que ele trouxe é uma leitura:
 - **Recusada** (passa para o caminho seguinte): vazio ou com menos de 200 caracteres, cortado, página de erro,
   página de login ou só o menu do site. O site barrou o crw (403, 429, aviso de bloqueio): também passa adiante.
 - **Não existe** (para ali): o crw recebeu 404 ou 410. Nenhum outro leitor é chamado e nada é guardado.
-- **Parcial** (fica, marcada `completa: nao`): é uma leitura, mas tem menos da metade das palavras do HTML. A
+- **Parcial** (fica, marcada `completa: nao`): é uma leitura, mas tem menos da metade das palavras do HTML,
+  ou é curta e termina no meio de uma frase (a chamada de uma matéria fechada para assinantes). A
   leitura para aqui de propósito: outro leitor traria o mesmo corpo, e os de reserva são pagos.
 - **Ok:** o resto.
 
@@ -70,8 +71,11 @@ Medido em 19/12/2026, deste computador, no modo padrão do crw:
 | LinkedIn (perfil público), Quora, Udemy, openai.com, Medium | a página |
 | Reddit (discussão) | o post inteiro e os primeiros comentários; a listagem de um fórum não vem |
 | Stack Overflow | a página; depois de 4 leituras seguidas, o desafio da Cloudflare, e o Exa grátis leu |
-| G2, New York Times | barrado (captcha da DataDome); o Exa grátis leu a do G2 |
-| Glassdoor | barrado (desafio da Cloudflare) |
+| G2 | barrado (captcha da DataDome); o Exa grátis leu |
+| Glassdoor | barrado (desafio da Cloudflare); o Exa grátis leu (361 palavras, a página da empresa) |
+| New York Times | barrado (DataDome); o Exa grátis traz só o começo (178 palavras, até "Now the comp"): a matéria é para assinantes. Fica guardada como parcial, com o motivo |
+
+O dono testou o `--stealth` à mão nos três barrados, em 19/12/2026: os três continuaram barrados.
 
 **O que o conector não faz, de propósito:** não liga o modo `--stealth`, não troca a identidade do navegador,
 não usa proxy e não resolve captcha. O crw tem essas opções; são formas de enganar a proteção do site, e a

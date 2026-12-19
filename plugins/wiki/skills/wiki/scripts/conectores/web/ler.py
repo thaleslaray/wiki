@@ -51,6 +51,10 @@ def julgar(texto: str | None, html, minimo: int = 200) -> tuple[str, str]:
         tamanho = F.conferir_tamanho(texto, html)
         if not tamanho["completa"]:
             return "parcial", tamanho["motivo_incompleta"]
+    fim = F.termina_no_meio(texto)
+    if fim:
+        return "parcial", (f"o texto termina no meio de uma frase (\"{fim}\"): veio só o começo; "
+                           "a página pode ser fechada para assinantes.")
     return "ok", ""
 
 

@@ -2,6 +2,9 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.7.2 (19/12/2026)
+- **Chamada de matéria fechada não passa mais por matéria inteira.** Leitura curta que termina no meio de uma frase fica guardada como parcial, com o motivo e as últimas palavras. Caso real: New York Times pelo Exa grátis, 178 palavras até "Now the comp". Conferido em 189 leituras guardadas: nenhum alarme falso.
+
 ## 1.7.1 (19/12/2026)
 O conector web deixa de perder comentários, respostas e notas de rodapé. Não foi medido pelo método dos duelos: é captura.
 

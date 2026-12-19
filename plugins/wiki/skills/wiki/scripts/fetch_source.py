@@ -232,6 +232,31 @@ def exa_cortado(text: str | None) -> int | None:
     return int(m.group(3)) if m else None
 
 
+_NAO_E_PROSA_RE = re.compile(r"[#|>\-*`\d©]|\[|!\[|copyright\b", re.I)
+_CORTE_MAXIMO = 400  # palavras: acima disso, um fim sem ponto é rodapé ("Artigos relacionados"), não corte
+
+
+def termina_no_meio(text: str | None) -> str | None:
+    """O fim do texto quando ele para no meio de uma frase (a chamada de uma matéria fechada, um trecho
+    de índice); senão None.
+
+    Sinal: texto curto cuja última linha é texto corrido sem pontuação no fim, logo depois de um
+    parágrafo inteiro. Título, lista, link, tabela e linha de direitos autorais não contam."""
+    linhas = [l.strip() for l in (text or "").splitlines() if l.strip()]
+    if len(linhas) < 2 or _palavras(text) >= _CORTE_MAXIMO:
+        return None
+    ultima, anterior = linhas[-1], linhas[-2]
+
+    def corrido(linha: str) -> bool:
+        return not _NAO_E_PROSA_RE.match(linha) and "](" not in linha and "http" not in linha
+
+    if not (corrido(ultima) and ultima[-1].islower()):
+        return None
+    if not (corrido(anterior) and len(anterior.split()) >= 12 and anterior[-1] in ".!?\"”)"):
+        return None
+    return ultima[-60:]
+
+
 def _exa_call(url: str, offset: int = 0) -> str | None:
     """One POST to Exa's free MCP endpoint; the text of the answer or None."""
     args = {"urls": [url]}

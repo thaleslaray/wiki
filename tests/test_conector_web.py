@@ -353,6 +353,27 @@ class TestLer(unittest.TestCase):
             res = WEB.ler(URL)
         self.assertEqual(res["etapas"]["texto"]["estado"], "parcial")
 
+    def test_39_leitura_que_termina_no_meio_da_frase_fica_dita_como_parcial(self):
+        chamada = ("# Matéria atrás de assinatura\n\nPor Fulano de Tal\n\n" + prosa(60).replace("\n\n", " ")
+                   + " e assim a empresa virou o assunto de todo o setor de tecnologia naquele ano.\n\nAgora a comp\n")
+        with Leitores(exa=chamada, firecrawl=prosa(900)) as L:
+            res = WEB.ler(URL)
+        e = res["etapas"]["texto"]
+        self.assertEqual((res["ok"], res["de_onde"], e["estado"]), (True, "exa (grátis)", "parcial"))
+        self.assertIn("termina no meio de uma frase", e["motivo"])
+        self.assertIn("Agora a comp", e["motivo"])
+        self.assertEqual(L.chamados, ["crw", "exa"])  # é uma leitura: não vai aos pagos
+
+    def test_39b_fim_comum_de_pagina_nao_e_corte(self):
+        corpo = prosa(80).replace("\n\n", " ") + " e assim termina o parágrafo de um artigo comum, com ponto final."
+        longo = prosa(600) + "\n\n" + corpo
+        self.assertIsNone(F.termina_no_meio(longo + "\n\nArtigos relacionados\n"))  # página inteira: é rodapé
+        for fim in ("Obrigado por ler até aqui.", "© 2026 Fulano de Tal", "## Comentários",
+                    "- item de lista sem ponto", "[Próximo artigo](https://e.com/proximo)", "| a | b |"):
+            self.assertIsNone(F.termina_no_meio(corpo + "\n\n" + fim + "\n"), fim)
+        self.assertEqual(F.termina_no_meio(corpo + "\n\nAgora a comp\n"), "Agora a comp")
+        self.assertIsNone(F.termina_no_meio("Agora a comp"))  # sem o parágrafo anterior não dá para dizer
+
     def test_30_endereco_interno_e_recusado_antes_de_qualquer_leitor(self):
         with Leitores(crw=crw(prosa(600))) as L:
             F.host_problem = L.antes["host_problem"]
