@@ -82,6 +82,11 @@ No cadastro do post isca, o conector usa um endereço só para aquele post (`isc
 Cloudflare (`caixa.py` e `caixa-cloudflare/`), em vez do e-mail do dono. A técnica completa, para reaproveitar:
 `docs/tecnicas/caixa-de-email-do-agente.md`.
 
+**A regra nova demora a valer.** Depois de criar o endereço, o conector espera 60 s (`x.caixa.espera_da_regra`)
+antes de enviar o formulário. Medido em 19/12/2026 com e-mails de controle: enviado 10 s depois da criação, o
+e-mail caiu na regra geral do domínio (encaminhado ao Gmail do dono) e não na caixa; enviado 60 s depois, chegou
+na caixa na hora.
+
 ## Chaves
 
 Todas no cofre do wiki (`wiki_segredos.py`): Chaves do macOS ou Gerenciador de Credenciais do Windows (reserva:

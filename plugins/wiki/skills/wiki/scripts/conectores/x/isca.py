@@ -555,7 +555,9 @@ def cadastrar_e_buscar(root: Path, link: str, post_url: str, espera: int = 180, 
             if item is not None:
                 item["caixa"] = {**criado, "criado": time.time()}
             endereco = criado["endereco"]
-            time.sleep(5)  # a regra nova leva alguns segundos para valer
+            # a regra nova demora a valer: e-mail que chega antes cai na regra geral do domínio (medido em
+            # 19/12/2026: com 10 s não valia, com 60 s valia)
+            time.sleep(CX.config().get("espera_da_regra", 60))
     else:
         endereco = N.segredo("GMAIL_ADDRESS")
         if not endereco:
