@@ -166,7 +166,7 @@ class TestLerX(unittest.TestCase):
         for v in status["status"]["media"]["videos"]:
             v["captions"] = []
         antes = (X.fala_por_whisper, N.requisitos)
-        X.fala_por_whisper = lambda url, i=1: "[0:00] " + " ".join(["palavra"] * 40)
+        X.fala_por_whisper = lambda url, i=1, arquivo=None: "[0:00] " + " ".join(["palavra"] * 40)
         N.requisitos = lambda cam: None
         try:
             with Rede(c, {f"{X.FX}/status/{X.post_id(c['url'])}": json.dumps(status).encode()}):
@@ -197,14 +197,14 @@ class TestLerX(unittest.TestCase):
             X.fala_por_whisper, X.fala_por_scrapecreators, N.requisitos = antes
 
     def test_16_video_ouvido_inteiro_sem_fala_nao_e_falha(self):
-        res, pagos = self._video_pela_reserva(lambda url, i=1: "")
+        res, pagos = self._video_pela_reserva(lambda url, i=1, arquivo=None: "")
         self.assertEqual(res["etapas"]["video"]["estado"], "ok")
         self.assertTrue(res["x"]["videos"][0]["sem_fala"])
         self.assertEqual(pagos, [])  # não gasta crédito com vídeo que não tem fala
         self.assertIn("Fala: não tem", X.para_markdown(res))
 
     def test_17_whisper_que_nao_rodou_continua_sendo_falha(self):
-        res, pagos = self._video_pela_reserva(lambda url, i=1: None)
+        res, pagos = self._video_pela_reserva(lambda url, i=1, arquivo=None: None)
         self.assertEqual(res["etapas"]["video"]["estado"], "falhou")
         self.assertEqual(len(pagos), 1)  # aí sim tenta a reserva paga
 
@@ -213,7 +213,7 @@ class TestLerX(unittest.TestCase):
             for v in s["media"]["videos"]:
                 v["type"] = "gif"
         chamado = []
-        res, _ = self._video_pela_reserva(lambda url, i=1: chamado.append(url) or "", so_gif)
+        res, _ = self._video_pela_reserva(lambda url, i=1, arquivo=None: chamado.append(url) or "", so_gif)
         self.assertEqual(res["etapas"]["video"]["estado"], "pulou")
         self.assertEqual(chamado, [])
 
@@ -276,6 +276,27 @@ class TestFetchSourceComConector(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_22_video_e_baixado_pelo_endereco_direto_antes_do_yt_dlp(self):
+        antes = (N.abrir, X.subprocess.run)
+        chamados = []
+        N.abrir = lambda url, *a, **k: b"0" * 20_000
+
+        def roda(cmd, **k):
+            chamados.append(cmd[0])
+            if cmd[0] == "whisper":
+                (Path(cmd[cmd.index("--output_dir") + 1]) / "v.vtt").write_text("WEBVTT\n\n00:00.000 --> 00:02.000\nola mundo\n")
+        X.subprocess.run = roda
+        try:
+            fala = X.fala_por_whisper("https://x.com/a/status/1", 1, "https://video.twimg.com/v.mp4")
+            self.assertIn("ola mundo", fala)
+            self.assertEqual(chamados, ["whisper"])  # o yt-dlp, que o X recusa com 403, nem foi chamado
+            chamados.clear()
+            N.abrir = lambda url, *a, **k: (_ for _ in ()).throw(OSError("fora do ar"))
+            X.fala_por_whisper("https://x.com/a/status/1", 1, "https://video.twimg.com/v.mp4")
+            self.assertEqual(chamados[0], "yt-dlp")  # sem o arquivo direto, cai no caminho antigo
+        finally:
+            N.abrir, X.subprocess.run = antes
 
 
 from conectores.x import entrada as EN  # noqa: E402

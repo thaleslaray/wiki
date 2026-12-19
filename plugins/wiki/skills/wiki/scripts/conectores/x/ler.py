@@ -149,15 +149,26 @@ def fala_por_legenda(video: dict) -> str | None:
     return None
 
 
-def fala_por_whisper(url_post: str, indice: int = 1) -> str | None:
-    """Baixa o vídeo com o yt-dlp e transcreve com o whisper neste computador.
+def fala_por_whisper(url_post: str, indice: int = 1, arquivo: str | None = None) -> str | None:
+    """Baixa o vídeo e transcreve com o whisper neste computador. Primeiro pelo endereço direto do arquivo
+    (`arquivo`, que a leitura do post já traz); se não der, pelo yt-dlp, que o X às vezes recusa com 403.
     None: não conseguiu rodar. Texto (mesmo vazio): ouviu o vídeo inteiro; vazio ou curto é vídeo sem fala."""
     with tempfile.TemporaryDirectory() as td:
         try:
-            subprocess.run(["yt-dlp", "-q", "--no-warnings", "--playlist-items", str(indice),
-                            "-f", "best[ext=mp4]/best", "-o", f"{td}/v.%(ext)s", url_post],
-                           check=True, timeout=300, capture_output=True)
-            arq = next(Path(td).glob("v.*"))
+            arq = None
+            if arquivo and ".m3u8" not in arquivo:
+                try:
+                    dados = N.abrir(arquivo, {"User-Agent": "Mozilla/5.0"}, timeout=300)
+                    if len(dados) > 10_000:
+                        arq = Path(td) / "v.mp4"
+                        arq.write_bytes(dados)
+                except Exception:
+                    arq = None
+            if arq is None:
+                subprocess.run(["yt-dlp", "-q", "--no-warnings", "--playlist-items", str(indice),
+                                "-f", "best[ext=mp4]/best", "-o", f"{td}/v.%(ext)s", url_post],
+                               check=True, timeout=300, capture_output=True)
+                arq = next(Path(td).glob("v.*"))
             subprocess.run(["whisper", str(arq), "--model", "small", "--output_format", "vtt",
                             "--output_dir", td, "--fp16", "False"], check=True, timeout=1800, capture_output=True)
             vtt = next(Path(td).glob("*.vtt"), None)
@@ -275,7 +286,7 @@ def ler(url: str, video: bool = True) -> dict:
                     N.tentativa(res, "video", nome_c, "pulou", f"vídeo de {int(dur)} s, acima do limite")
                     continue
                 fala = {"legenda-do-x": lambda: fala_por_legenda(v),
-                        "yt-dlp+whisper": lambda: fala_por_whisper(url, i),
+                        "yt-dlp+whisper": lambda: fala_por_whisper(url, i, v.get("url")),
                         "scrapecreators": lambda: fala_por_scrapecreators(url)}[nome_c]()
                 bom = bool(fala) and (dur < 5 or _palavras(fala) >= regras.get("video_palavras_por_segundo_minimo", 0.5) * dur)
                 mudo = not bom and nome_c == "yt-dlp+whisper" and fala is not None  # ouviu tudo; o vídeo não tem fala
