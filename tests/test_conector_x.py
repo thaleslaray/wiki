@@ -403,27 +403,49 @@ class TestIscaX(unittest.TestCase):
 
     def test_42_le_a_dm_do_autor_e_guarda_o_material(self):
         self.ligar(ler_dm=True)
-        respostas = {"/dm_events": {"data": [{"sender_id": "5", "created_at": "2099-01-01T00:00:00Z",
-                                              "text": "aqui está https://exemplo.com/guia"},
-                                             {"sender_id": "5", "created_at": "2001-01-01T00:00:00Z",
-                                              "text": "DM velha https://exemplo.com/outra"}],
-                                    "includes": {"users": [{"id": "5", "username": "Ana"}]}}}
-        antes = IS.guardar_material
+        conversa = [{"de_id": "5", "minha": False, "quando": "2001-01-01T00:00:00.000Z", "texto": "DM velha",
+                     "links": ["https://exemplo.com/outra"]},
+                    {"de_id": "9", "minha": True, "quando": "2099-01-01T00:00:00.000Z", "texto": "minha",
+                     "links": ["https://exemplo.com/minha"]},
+                    {"de_id": "5", "minha": False, "quando": "2099-01-01T00:00:00.000Z", "texto": "aqui está",
+                     "links": ["https://exemplo.com/guia"]}]
+        pedidas = []
+        antes, antes_ch = IS.guardar_material, IS.CH.mensagens
         IS.guardar_material = lambda root, url, post: {"ok": True, "path": "raw/articles/guia.md", "method": "x", "url": url}
+        IS.CH.mensagens = lambda pid: pedidas.append(pid) or conversa
         try:
-            with ApiFalsa(respostas) as api:
+            with ApiFalsa({"/users/by/username/ana": {"data": {"id": "5"}}}) as api:
                 r = IS.rodada(self.root, [self._post(1, 1)])
         finally:
-            IS.guardar_material = antes
-        self.assertEqual([c for c, _, _ in api.chamadas], ["/dm_events"])
+            IS.guardar_material, IS.CH.mensagens = antes, antes_ch
+        self.assertEqual([c for c, _, _ in api.chamadas], ["/users/by/username/ana"])  # o id do autor, uma vez
+        self.assertEqual(pedidas, ["5"])  # só a conversa com o autor do post, nunca /dm_events
         self.assertEqual(r["estados"]["1"], "material_guardado")
         estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text())
         self.assertEqual([a["acao"] for a in estado["1"]["acoes"]], ["pediu ao dono", "leu a DM", "baixou"])
-        self.assertEqual(estado["1"]["dm"]["links"], ["https://exemplo.com/guia"])  # a DM anterior ao post não conta
+        # a DM anterior ao post e a mensagem do próprio dono não contam
+        self.assertEqual(estado["1"]["dm"]["links"], ["https://exemplo.com/guia"])
+
+    def test_47_sem_o_chat_destravado_a_rodada_avisa_e_segue(self):
+        self.ligar(ler_dm=True)
+        antes = IS.CH.pronto
+        IS.CH.pronto = lambda: "o chat do X ainda não foi destravado"
+        try:
+            p = {**self._post(1, 1), "autor_id": "5"}
+            with ApiFalsa({}) as api:  # com o id já no post, nem a API é chamada
+                r = IS.rodada(self.root, [p])
+        finally:
+            IS.CH.pronto = antes
+        self.assertEqual((r["estados"]["1"], api.chamadas), ("esperando_dm", []))
+        estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text())
+        self.assertEqual(estado["1"]["acoes"][-1]["acao"], "não leu a DM")
+        self.assertIn("destravado", estado["1"]["acoes"][-1]["motivo"])
 
     def test_45_post_antigo_e_ignorado_e_a_espera_pela_dm_tem_prazo(self):
         self.ligar(ler_dm=True)
-        with ApiFalsa({"/dm_events": {"data": []}}) as api:
+        antes_ch, IS.CH.mensagens = IS.CH.mensagens, lambda pid: []
+        self.addCleanup(setattr, IS.CH, "mensagens", antes_ch)
+        with ApiFalsa({"/users/by/username/ana": {"data": {"id": "5"}}}) as api:
             r = IS.rodada(self.root, [self._post(1, 300), self._post(2, 1)])
             self.assertEqual((r["estados"]["1"], r["estados"]["2"]), ("antigo", "esperando_dm"))
             arq = self.root / ".wiki" / "x-isca.json"
@@ -438,9 +460,9 @@ class TestIscaX(unittest.TestCase):
     def test_46_recusa_do_x_ao_ler_a_dm_nao_perde_o_estado(self):
         self.ligar(ler_dm=True)
         antes = IS.dms_com_links
-        IS.dms_com_links = lambda desde=None: (_ for _ in ()).throw(urllib.error.HTTPError("x", 403, "Forbidden", {}, None))
+        IS.dms_com_links = lambda *a, **k: (_ for _ in ()).throw(urllib.error.HTTPError("x", 403, "Forbidden", {}, None))
         try:
-            r = IS.rodada(self.root, [self._post(1, 1)])
+            r = IS.rodada(self.root, [{**self._post(1, 1), "autor_id": "5"}])
         finally:
             IS.dms_com_links = antes
         self.assertEqual(r["estados"]["1"], "esperando_dm")

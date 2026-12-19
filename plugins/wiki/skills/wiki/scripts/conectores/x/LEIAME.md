@@ -49,7 +49,22 @@ comenta a palavra e salva o post; o conector reconhece o post, anota em `pede_ao
 Travas: a palavra só vale com sinal forte (entre aspas, em MAIÚSCULAS, ou com promessa de envio); post com mais de
 `isca.idade_maxima_dias` (padrão 7) é ignorado, e a espera pela DM acaba nesse mesmo prazo.
 
-Custo da API: US$ 0,010 por DM lida. Cada ação fica em `<wiki>/.wiki/x-isca.json`.
+**As DMs são lidas pelo chat novo do X (`chat.py`).** As conversas saíram de `/2/dm_events` e são cifradas de
+ponta a ponta: a API (`/2/chat/conversations/{id}/events`) entrega os eventos cifrados e a biblioteca oficial
+Chat XDK decifra com as chaves do dono. Preparo, uma vez:
+
+1. `python3 -m venv ~/.config/wiki/venv-xchat && ~/.config/wiki/venv-xchat/bin/pip install chatxdk` (outro
+   lugar: `"x": {"chat": {"python": "..."}}` na configuração). O resto do plugin segue só com a biblioteca padrão.
+2. O dono copia o PIN do chat (cria ou troca em x.com/i/chat/settings → "Alterar senha") e o Claude roda
+   `chat.py destravar`: uma tentativa só, as chaves vão para o cofre (`X_CHAT_CHAVES`) e a área de
+   transferência é limpa. O PIN não é guardado. **20 PINs errados apagam as chaves no X: nunca repetir sozinho.**
+
+`chat.py pronto` diz o que falta; `chat.py mensagens @autor` mostra uma conversa. A rodada lê só a conversa com o
+autor de cada post que espera DM, e só vale mensagem do autor, com link, posterior ao post. Sem o chat
+destravado, a rodada anota "não leu a DM" e segue. Testado em 19/12/2026 com uma DM real de post isca.
+O Grok Bot não contorna isso: o plugin do X dele pede o mesmo PIN.
+
+Cada ação fica em `<wiki>/.wiki/x-isca.json`.
 
 ## Caixa de e-mail do agente
 

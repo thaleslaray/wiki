@@ -32,6 +32,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from conectores import nucleo as N  # noqa: E402
 from conectores.x import caixa as CX  # noqa: E402
+from conectores.x import chat as CH  # noqa: E402
 from conectores.x import entrada as E  # noqa: E402
 
 ASPA = "[\"'“”‘’«»`*]"
@@ -108,18 +109,30 @@ def _pedir_ao_dono(item: dict) -> None:
         item["acoes"].append({"quando": _agora(), "acao": "pediu ao dono", "o_que": falta})
 
 
-def dms_com_links(desde: str | None = None) -> list[dict]:
-    """As DMs recebidas com link: [{'de': '@', 'quando': iso, 'links': [...]}]. Custo: US$ 0,010 por DM."""
-    d = E.api("/dm_events", {"dm_event.fields": "created_at,sender_id,text", "event_types": "MessageCreate",
-                             "expansions": "sender_id", "user.fields": "username", "max_results": 100})
-    nomes = {u["id"]: u["username"].lower() for u in (d.get("includes") or {}).get("users", [])}
+def dms_com_links(desde: str | None = None, autores: dict | None = None) -> list[dict]:
+    """As DMs recebidas com link, dos autores dados ({id: '@'}): [{'de': '@', 'quando': iso, 'links': [...]}].
+    Lê pelo chat novo do X (cifrado), uma conversa por autor; `/2/dm_events` não mostra mais essas conversas."""
     saida = []
-    for ev in d.get("data") or []:
-        if desde and ev.get("created_at", "") < desde:
-            continue
-        links = [u.rstrip(".,;:!?)") for u in URL_RE.findall(ev.get("text") or "")]
-        if links:
-            saida.append({"de": nomes.get(ev.get("sender_id"), ""), "quando": ev.get("created_at", ""), "links": links})
+    for autor_id, nome in (autores or {}).items():
+        for m in CH.mensagens(autor_id):
+            if m["minha"] or not m["links"] or (desde and m["quando"] < desde):
+                continue
+            saida.append({"de": nome.lower(), "quando": m["quando"], "links": m["links"]})
+    return saida
+
+
+def _autores(pendentes: dict) -> dict:
+    """{id do autor: '@'} dos posts que esperam DM; busca o id de quem ainda não tem (US$ 0,010 por pessoa)."""
+    saida = {}
+    for it in pendentes.values():
+        nome = it.get("autor", "")
+        if not it.get("autor_id") and nome:
+            try:
+                it["autor_id"] = E.api(f"/users/by/username/{nome}")["data"]["id"]
+            except Exception:
+                continue
+        if it.get("autor_id"):
+            saida[it["autor_id"]] = nome
     return saida
 
 
@@ -317,6 +330,8 @@ def rodada(root: Path, posts: list[dict], espera_email: int = 180) -> dict:
         item = estado.setdefault(p["id"], {"url": p["url"], "autor": p.get("autor", ""), "palavra": pedido["palavra"],
                                            "trecho": pedido["trecho"], "acoes": [], "estado": "esperando_dm"})
         item.setdefault("data", p.get("data", ""))
+        if p.get("autor_id"):
+            item.setdefault("autor_id", p["autor_id"])
         item["exige_seguir"], item["exige_curtir"] = pedido["exige_seguir"], pedido["exige_curtir"]
         idade = _idade_em_dias(item["data"])
         if novo and idade is not None and idade > idade_max:
@@ -335,7 +350,7 @@ def rodada(root: Path, posts: list[dict], espera_email: int = 180) -> dict:
     if pendentes and N.ligado("x", "isca.ler_dm"):
         desde = min(it.get("data") or "" for it in pendentes.values()) or None
         try:
-            dms = dms_com_links(desde)
+            dms = dms_com_links(desde, _autores(pendentes))
         except Exception as e:  # a rodada continua e o estado é gravado mesmo se o X recusar
             dms = []
             for it in pendentes.values():
