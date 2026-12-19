@@ -25,6 +25,24 @@
       "url": "https://medium.com/@karpathy/software-2-0-a64152b37c35",
       "contem": ["Software 2.0", "it will certainly be written in Software 2.0"],
       "etapas": {"texto": "ok"}
+    },
+    {
+      "nome": "enciclopédia: o corte leva as notas de rodapé",
+      "url": "https://pt.wikipedia.org/wiki/Intelig%C3%AAncia_artificial",
+      "contem": ["Notas e referências", "Aqui, artefato é algo criado por pessoas"],
+      "etapas": {"texto": "ok"}
+    },
+    {
+      "nome": "pergunta e respostas: o corte leva as respostas",
+      "url": "https://stackoverflow.com/questions/11227809/why-is-processing-a-sorted-array-faster-than-processing-an-unsorted-array",
+      "contem": ["Why is processing a sorted array faster", "You are a victim of"],
+      "etapas": {"texto": "ok"}
+    },
+    {
+      "nome": "documentação com um bloco de dados gigante embutido no HTML",
+      "url": "https://code.claude.com/docs/en/overview",
+      "contem": ["Claude Code"],
+      "etapas": {"texto": "ok"}
     }
   ]
 }

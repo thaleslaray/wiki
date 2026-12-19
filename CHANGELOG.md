@@ -2,6 +2,15 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.7.1 (19/12/2026)
+O conector web deixa de perder comentários, respostas e notas de rodapé. Não foi medido pelo método dos duelos: é captura.
+
+- **Duas leituras por página.** O crw lê o "conteúdo principal" e a "página inteira, sem os menus" de uma vez; fica a segunda quando ela tem 25% ou mais de texto corrido a mais. Medido: Hacker News de 145 para 4.277 palavras de texto corrido (os comentários), Stack Overflow de 836 para 21.741 (as respostas), Wikipédia com as 627 notas de rodapé; blog, ensaio e documentação ficam iguais.
+- **Fim do alarme falso de "leitura parcial" em documentação.** A regra de tamanho contava como texto um bloco de dados de até 400 mil caracteres que o site embute no HTML. Corrigido para todos os leitores.
+- **Site que barra robô:** o motivo dado pelo crw (Cloudflare, DataDome) entra no placar e a página vai para o leitor seguinte, sem repetir. O conector não usa disfarce, proxy nem resolve captcha.
+- **Como:** as opções de tirar menus só existem no modo MCP do crw (`crw mcp`), aberto e fechado a cada página, sem servidor nem porta. Sem esse modo, vale a regra da 1.7.0.
+- **Medido em sites com proteção:** LinkedIn (perfil), Quora, Udemy, Medium e Reddit (post) vêm; G2, New York Times e Glassdoor barram o crw.
+
 ## 1.7.0 (19/12/2026)
 O conector web: página comum lida neste computador, de graça. Não foi medido pelo método dos duelos: é captura, não mudança na página de estudo.
 

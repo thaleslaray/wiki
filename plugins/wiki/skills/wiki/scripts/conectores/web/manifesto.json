@@ -10,6 +10,7 @@
   "regras": {
     "texto_minimo_caracteres": 200,
     "crw_espera_segundos": 120,
+    "crw_limpa_vezes": 1.25,
     "crw_prosa_minima_do_html": 0.5,
     "crw_inteira_vezes": 2
   },

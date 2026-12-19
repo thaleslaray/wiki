@@ -63,7 +63,10 @@ class NaoExiste(Exception):
 def _crw(url: str, html, regras: dict) -> tuple[str | None, str, dict]:
     F = _F()
     espera = int(regras.get("crw_espera_segundos", 120))
-    d = F.via_crw(url, espera=espera)
+    duas = F.via_crw_leituras(url, espera=espera)
+    if duas and duas.get("bloqueio"):
+        return None, f"o site barrou a leitura ({duas['bloqueio']})", {}
+    d = duas["principal"] if duas else F.via_crw(url, espera=espera)
     if not d:
         return None, "o crw não respondeu", {}
     if d.get("status") in (404, 410):
@@ -78,6 +81,18 @@ def _crw(url: str, html, regras: dict) -> tuple[str | None, str, dict]:
     # Sinal: pouco texto corrido perto do que o HTML tem. Aí pede a página inteira e fica com ela só se
     # trouxer bem mais texto corrido; senão o corte estava certo (o HTML é que tinha menu demais).
     prosa = F._palavras_de_prosa(d["texto"])
+    if duas:
+        # As duas leituras vieram: a página inteira sem os menus é a régua. Se ela tem bem mais texto
+        # corrido que o corte (comentários, notas de rodapé, respostas), fica ela. Senão o corte estava
+        # certo, e não é preciso comparar com o HTML: a comparação já foi feita com a página inteira.
+        limpa = duas.get("limpa")
+        if not limpa:
+            return d["texto"], "", numeros
+        if F._palavras_de_prosa(limpa["texto"]) >= prosa * float(regras.get("crw_limpa_vezes", 1.25)):
+            return limpa["texto"], "", {"modo": "página inteira, sem os menus", "conferida": "com a página inteira",
+                                        "renderizado": limpa.get("renderizado") or "http"}
+        return d["texto"], "", dict(numeros, conferida="com a página inteira")
+    # Sem o modo de duas leituras (crw antigo): a regra de antes, pela linha de comando.
     base = F._palavras(F.html_to_text(html)[0]) if html else 0
     if base >= F._HTML_MINIMO and prosa < base * float(regras.get("crw_prosa_minima_do_html", 0.5)):
         inteira = F.via_crw(url, raw=True, espera=espera)
@@ -144,7 +159,8 @@ def ler(url: str, html=None) -> dict:
             N.tentativa(res, ETAPA, caminho, "pulou" if falta else "falhou", falta or motivo)
             continue
         algum_texto = True
-        estado, motivo = julgar(texto, False if caminho == "stdlib-html" else html, minimo)
+        conferida = caminho == "stdlib-html" or bool(numeros.get("conferida"))  # já comparada com a página
+        estado, motivo = julgar(texto, False if conferida else html, minimo)
         if estado == "ok":
             N.tentativa(res, ETAPA, caminho, "ok")
             res.update(ok=True, texto=texto, de_onde=caminho)

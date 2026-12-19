@@ -46,11 +46,12 @@ def crw(texto: str, status: int = 200, avisos=(), renderizado: str = "http") -> 
 class Leitores:
     """Troca os leitores da captura; anota quem foi chamado, na ordem. Nada vai à rede."""
 
-    NOMES = ("via_crw", "via_exa_keyless", "via_context_dev", "via_firecrawl", "http_get", "host_problem",
+    NOMES = ("via_crw", "via_crw_leituras", "via_exa_keyless", "via_context_dev", "via_firecrawl", "http_get", "host_problem",
              "via_scrapecreators")
 
-    def __init__(self, crw=None, crw_inteira=None, exa=None, context=None, firecrawl=None, html=None):
+    def __init__(self, crw=None, crw_inteira=None, exa=None, context=None, firecrawl=None, html=None, duas=None):
         self.chamados = []
+        self.duas = duas  # o que o modo de duas leituras devolve; None = crw sem esse modo
         self.respostas = {"crw": crw, "crw-inteira": crw_inteira, "exa": exa, "context-dev": context,
                           "firecrawl": firecrawl}
         self.html = html
@@ -70,6 +71,7 @@ class Leitores:
     def __enter__(self):
         self.antes = {n: getattr(F, n) for n in self.NOMES}
         F.via_crw, F.via_exa_keyless = self._de("crw"), self._de("exa")
+        F.via_crw_leituras = lambda url, **k: (self.chamados.append("crw-duas"), self.duas)[1] if self.duas else None
         F.via_context_dev, F.via_firecrawl = self._de("context-dev"), self._de("firecrawl")
         F.http_get = self._http_get
         F.host_problem = lambda url, resolve=True: None
@@ -152,6 +154,80 @@ class TestViaCrw(unittest.TestCase):
             raise subprocess.TimeoutExpired(args, k.get("timeout"))
         subprocess.run = run
         self.assertIsNone(F.via_crw(URL, espera=1))
+
+
+FALSO_CRW = r'''#!/usr/bin/env python3
+import json, os, sys
+modo = os.environ.get("FALSO_CRW", "ok")
+for linha in sys.stdin:
+    d = json.loads(linha)
+    if d.get("method") != "tools/call":
+        continue
+    a = d["params"]["arguments"]
+    assert a["maxLength"] == 0
+    if modo == "barrado":
+        r = {"isError": True, "content": [{"type": "text", "text": "Blocked by anti-bot (cloudflare): challenge"}]}
+    elif modo == "quebrado":
+        r = {"isError": True, "content": [{"type": "text", "text": "internal error"}]}
+    else:
+        inteira = a.get("onlyMainContent") is False and "nav" in a.get("excludeTags", [])
+        corpo = {"markdown": "pagina inteira sem menus" if inteira else "conteudo principal",
+                 "metadata": {"statusCode": 200, "renderedWith": "http", "title": "T"}, "warning": "aviso um"}
+        r = {"content": [{"type": "text", "text": json.dumps(corpo)}]}
+    if modo == "so-uma" and d["id"] == 3:
+        continue
+    print("log que nao e json"); print(json.dumps({"jsonrpc": "2.0", "id": d["id"], "result": r}), flush=True)
+'''
+
+
+class TestViaCrwLeituras(unittest.TestCase):
+    """As duas leituras numa conversa só com o programa: aqui o programa é um script que fala o mesmo protocolo."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        prog = Path(self.tmp.name) / "crw"
+        prog.write_text(FALSO_CRW, encoding="utf-8")
+        prog.chmod(0o755)
+        self.antes = (F.shutil.which, os.environ.pop("LLM_WIKI_SEM_CRW", None))
+        F.shutil.which = lambda nome: str(prog) if nome == "crw" else None
+
+    def tearDown(self):
+        F.shutil.which = self.antes[0]
+        os.environ["LLM_WIKI_SEM_CRW"] = "1"
+        os.environ.pop("FALSO_CRW", None)
+        self.tmp.cleanup()
+
+    def test_14_as_duas_leituras_voltam_cada_uma_com_o_seu_texto(self):
+        d = F.via_crw_leituras(URL, espera=20)
+        self.assertEqual((d["principal"]["texto"], d["limpa"]["texto"]), ("conteudo principal", "pagina inteira sem menus"))
+        self.assertEqual((d["principal"]["status"], d["principal"]["avisos"], d["principal"]["renderizado"]),
+                         (200, ["aviso um"], "http"))
+
+    def test_15_site_que_barra_volta_como_bloqueio_e_erro_qualquer_como_none(self):
+        os.environ["FALSO_CRW"] = "barrado"
+        self.assertIn("anti-bot", F.via_crw_leituras(URL, espera=20)["bloqueio"])
+        os.environ["FALSO_CRW"] = "quebrado"
+        self.assertIsNone(F.via_crw_leituras(URL, espera=20))
+
+    def test_16_so_a_primeira_veio_no_tempo_a_segunda_fica_none(self):
+        os.environ["FALSO_CRW"] = "so-uma"
+        d = F.via_crw_leituras(URL, espera=2)
+        self.assertEqual((d["principal"]["texto"], d["limpa"]), ("conteudo principal", None))
+
+    def test_17_desligado_ou_sem_programa_e_none(self):
+        os.environ["LLM_WIKI_SEM_CRW"] = "1"
+        self.assertIsNone(F.via_crw_leituras(URL))
+        os.environ.pop("LLM_WIKI_SEM_CRW")
+        F.shutil.which = lambda nome: None
+        self.assertIsNone(F.via_crw_leituras(URL))
+
+    def test_18_bloco_de_dados_embutido_no_html_nao_conta_como_texto_da_pagina(self):
+        dados = "<div>" + json.dumps({"docsConfig": {f"chave{i}": f"valor numero {i}" for i in range(3000)}}) + "</div>"
+        html = ("<html><body><article>" + "".join(f"<p>palavra{i} do artigo</p>" for i in range(400))
+                + "</article>" + dados + "</body></html>").encode()
+        texto = "\n\n".join(f"palavra{i} do artigo" for i in range(400))
+        self.assertTrue(F.conferir_tamanho(texto, html)["completa"])
+        self.assertFalse(F.conferir_tamanho("\n\n".join(f"palavra{i} do artigo" for i in range(100)), html)["completa"])
 
 
 class TestLer(unittest.TestCase):
@@ -241,6 +317,41 @@ class TestLer(unittest.TestCase):
         e = res["etapas"]["texto"]
         self.assertEqual((res["ok"], res["de_onde"], e["estado"], e["numeros"]["modo"]), (True, "crw", "parcial", "conteúdo principal"))
         self.assertIn("% do texto da página", e["motivo"])
+
+    def test_34_duas_leituras_fica_a_inteira_sem_menus_quando_o_corte_levou_o_corpo(self):
+        duas = {"principal": crw(prosa(300)), "limpa": crw(prosa(900))}  # respostas, notas, comentários
+        with Leitores(duas=duas, exa=prosa(900), html=pagina(1000)) as L:
+            res = WEB.ler(URL)
+        e = res["etapas"]["texto"]
+        self.assertEqual(L.chamados, ["crw-duas"])
+        self.assertEqual((e["estado"], e["numeros"]["modo"]), ("ok", "página inteira, sem os menus"))
+        self.assertIn("palavra899", res["texto"])
+
+    def test_35_duas_leituras_parecidas_fica_o_corte_e_o_html_inchado_nao_vira_alarme(self):
+        duas = {"principal": crw(prosa(300)), "limpa": crw(prosa(330))}
+        with Leitores(duas=duas, exa=prosa(5000), html=pagina(5000)) as L:
+            res = WEB.ler(URL)
+        e = res["etapas"]["texto"]
+        self.assertEqual(L.chamados, ["crw-duas"])
+        self.assertEqual((e["estado"], e["numeros"]["modo"]), ("ok", "conteúdo principal"))
+        self.assertNotIn("palavra320", res["texto"])
+
+    def test_36_duas_leituras_site_que_barra_passa_para_o_proximo(self):
+        with Leitores(duas={"bloqueio": "Blocked by anti-bot (datadome): DataDome captcha"}, exa=prosa(400)) as L:
+            res = WEB.ler(URL)
+        self.assertEqual((L.chamados, res["de_onde"]), (["crw-duas", "exa"], "exa (grátis)"))
+        self.assertIn("barrou", res["tentativas"][0]["motivo"])
+
+    def test_37_duas_leituras_pagina_que_nao_existe_para_ali(self):
+        duas = {"principal": crw(prosa(300), status=404), "limpa": crw(prosa(300), status=404)}
+        with Leitores(duas=duas, exa=prosa(400), firecrawl=prosa(400)) as L:
+            res = WEB.ler(URL)
+        self.assertEqual((L.chamados, res["ok"], res["web"].get("nao_existe")), (["crw-duas"], False, True))
+
+    def test_38_so_a_primeira_leitura_veio_vale_a_regra_do_html(self):
+        with Leitores(duas={"principal": crw(prosa(300)), "limpa": None}, html=pagina(5000)) as L:
+            res = WEB.ler(URL)
+        self.assertEqual(res["etapas"]["texto"]["estado"], "parcial")
 
     def test_30_endereco_interno_e_recusado_antes_de_qualquer_leitor(self):
         with Leitores(crw=crw(prosa(600))) as L:

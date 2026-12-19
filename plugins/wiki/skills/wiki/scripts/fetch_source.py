@@ -1244,10 +1244,21 @@ def fracao_do_html(text: str, html_bytes: bytes) -> float | None:
     """Share of the page's words (stdlib text of the HTML, menus skipped) that the reader brought.
 
     None when the HTML has too few words to judge (a JavaScript shell, a tiny page)."""
-    base = _palavras(html_to_text(html_bytes)[0])
+    base = _palavras(_sem_blocos_de_dados(html_to_text(html_bytes)[0]))
     if base < _HTML_MINIMO:
         return None
     return _palavras(text) / base
+
+
+_BLOCO_DE_DADOS_RE = re.compile(r'^\s*(?:self\.__next_f\.push\(|[\[{]\s*["\[{])')
+
+
+def _sem_blocos_de_dados(texto: str) -> str:
+    """O texto do HTML sem os blocos de dados (JSON de configuração que o site embute na página).
+
+    Um site de documentação chega a embutir 400 mil caracteres de JSON; contado como texto, faz toda
+    leitura certa parecer que perdeu 90% da página."""
+    return "\n".join(l for l in texto.split("\n") if not (len(l) > 500 and _BLOCO_DE_DADOS_RE.match(l)))
 
 
 def conferir_tamanho(text: str, html_bytes: bytes) -> dict:
@@ -1286,6 +1297,93 @@ def via_crw(url: str, raw: bool = False, espera: int = 120) -> dict | None:
     avisos = [a for a in [d.get("warning"), *(d.get("warnings") or [])] if isinstance(a, str) and a]
     return {"texto": d["markdown"], "status": meta.get("statusCode"), "avisos": avisos,
             "renderizado": meta.get("renderedWith") or "", "titulo": meta.get("title") or ""}
+
+
+# O que sai da "página inteira, sem os menus": o que quase todo site usa para navegação e rodapé.
+CRW_FORA = ["nav", "header", "footer", "aside", "script", "style", "noscript", "form", "[role=navigation]",
+            "[role=banner]", "[role=contentinfo]", "[role=search]", "[aria-hidden=true]"]
+
+
+def via_crw_leituras(url: str, espera: int = 120) -> dict | None:
+    """A página lida pelo crw de dois jeitos, numa conversa só com o programa (`crw mcp`, sem rede própria).
+
+    Devolve {"principal": leitura, "limpa": leitura | None}: `principal` é o corte de "conteúdo principal"
+    (o padrão do crw); `limpa` é a página inteira sem menus, cabeçalho e rodapé (CRW_FORA). Cada leitura
+    tem a forma do `via_crw`. Site que barrou o crw: {"bloqueio": "motivo"}.
+    None quando o programa não existe, foi desligado, não fala esse protocolo ou demorou demais: quem
+    chama cai no `via_crw`. A linha de comando do crw não tem a opção de tirar os menus; por isso o MCP."""
+    prog = None if os.environ.get("LLM_WIKI_SEM_CRW") == "1" else shutil.which("crw")
+    if not prog:
+        return None
+    pedidos = {2: {"url": url, "maxLength": 0},
+               3: {"url": url, "maxLength": 0, "onlyMainContent": False, "excludeTags": CRW_FORA}}
+    linhas = [{"jsonrpc": "2.0", "id": 1, "method": "initialize",
+               "params": {"protocolVersion": "2024-11-05", "capabilities": {},
+                          "clientInfo": {"name": "wiki", "version": "1"}}},
+              {"jsonrpc": "2.0", "method": "notifications/initialized"}]
+    linhas += [{"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": "crw_scrape", "arguments": a}}
+               for i, a in pedidos.items()]
+    try:
+        p = subprocess.Popen([prog, "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    respostas: dict = {}
+
+    def ouvir():
+        for linha in p.stdout:
+            try:
+                d = json.loads(linha)
+            except ValueError:
+                continue
+            if isinstance(d, dict) and d.get("id") in pedidos:
+                respostas[d["id"]] = d
+                barrado = d["id"] == 2 and isinstance(d.get("result"), dict) and d["result"].get("isError")
+                if barrado or len(respostas) == len(pedidos):  # a primeira leitura falhou: não espera a outra
+                    return
+
+    try:
+        p.stdin.write("".join(json.dumps(l) + "\n" for l in linhas))
+        p.stdin.flush()
+        escuta = threading.Thread(target=ouvir, daemon=True)
+        escuta.start()
+        escuta.join(espera)
+    except OSError:
+        pass
+    finally:
+        p.kill()
+        p.wait()
+        for cano in (p.stdin, p.stdout):
+            try:
+                cano.close()
+            except OSError:
+                pass
+
+    def leitura(resposta) -> dict | None:
+        r = (resposta or {}).get("result")
+        if not isinstance(r, dict):
+            return None
+        texto = "".join(c.get("text", "") for c in r.get("content") or [] if isinstance(c, dict))
+        if r.get("isError"):
+            return {"bloqueio": " ".join(texto.split())[:200]} if _CRW_BLOQUEIO_RE.search(texto) else None
+        try:
+            d = json.loads(texto)
+        except ValueError:
+            return None
+        if not isinstance(d, dict) or not isinstance(d.get("markdown"), str):
+            return None
+        meta = d.get("metadata") if isinstance(d.get("metadata"), dict) else {}
+        avisos = [a for a in [d.get("warning"), *(d.get("warnings") or [])] if isinstance(a, str) and a]
+        return {"texto": d["markdown"], "status": meta.get("statusCode"), "avisos": avisos,
+                "renderizado": meta.get("renderedWith") or "", "titulo": meta.get("title") or ""}
+
+    principal = leitura(respostas.get(2))
+    if principal is None:
+        return None
+    if "bloqueio" in principal:
+        return principal
+    limpa = leitura(respostas.get(3))
+    return {"principal": principal, "limpa": limpa if limpa and "texto" in limpa else None}
 
 
 def via_context_dev(url: str) -> str | None:
