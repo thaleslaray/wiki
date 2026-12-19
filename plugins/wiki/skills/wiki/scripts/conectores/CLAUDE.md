@@ -115,7 +115,7 @@ Só crie quando a fonte tiver. O X é a referência de cada uma.
 | Parte | Para quê | Contrato | Guarda o estado em |
 |---|---|---|---|
 | `entrada.py` | listar os links do que é do dono | `listar(root, tipo, maximo, marcar)`; lembra onde parou; `autorizar` quando a API pede login | `<wiki>/.wiki/<nome>-entrada.json` |
-| `rotina.py` | rodada da noite: lista o novo, guarda em `raw/`, tenta de novo o que falhou | `rodar(root)`, `avisos(root)` → `{"fazer", "saber", "esperando", "ultima"}`, `texto_dos_avisos(a)`, `agendar` | `<wiki>/.wiki/<nome>-rotina.json` |
+| `rotina.py` | rodada da noite: lista o novo, guarda em `raw/`, tenta de novo o que falhou | `rodar(root)`, `avisos(root)` → `{"fazer", "saber", "esperando", "ultima"}`, `texto_dos_avisos(a)` → linhas da seção `## Do <nome>`, `agendar` | `<wiki>/.wiki/<nome>-rotina.json` |
 | ações em nome do dono | o que precisa de permissão (ler DM, cadastrar e-mail) | declarada no manifesto, desligada por padrão, conferida com `N.ligado` | `~/.config/wiki/conectores.json` |
 | caixa de e-mail do agente | receber material sem usar o e-mail do dono | reutilize `x/caixa.py`; a técnica está em `docs/tecnicas/caixa-de-email-do-agente.md`, na raiz do repositório | Cloudflare |
 
@@ -144,23 +144,24 @@ de capturas em `<wiki>/.wiki/capturas.jsonl` (`N.registrar`).
 4. **Manifesto:** `descricao`, `aceita`, `exemplo` e as etapas com os caminhos na ordem (grátis primeiro).
 5. **Grave respostas reais** em `testes/` e escreva os casos no `casos.json`.
 6. **Escreva o `ler.py`** até os casos passarem: um leitor por caminho, a regra de cada etapa em `regras`.
-7. **Ligue na captura** (ver "Ligações manuais").
-8. **`entrada.py` e `rotina.py`**, se a fonte tiver o que listar. Ligue os avisos na revisão.
+7. **Capture um link** com o `fetch_source.py` num wiki de teste: o conector entra sozinho (ver abaixo).
+8. **`entrada.py` e `rotina.py`**, se a fonte tiver o que listar. Os avisos entram sozinhos na revisão.
 9. **Prove de verdade:** `doctor.py --conector <nome> --ao-vivo` e uma captura inteira num wiki de teste, com a
    conta do dono quando houver login.
 10. **Documente:** `LEIAME.md` do conector, `SKILL.md` (o que o dono pode pedir), `CHANGELOG.md` e a versão.
 
-## Ligações manuais
+## Como o conector entra na captura e na revisão
 
-O núcleo escolhe o conector pelo link (`N.escolher`), mas dois pontos ainda citam o X pelo nome. Um conector novo
-precisa entrar neles:
+Sozinho, pelo nome da pasta. Não edite o `fetch_source.py` nem o `wiki_revisao.py` para ligar um conector.
 
-- `scripts/fetch_source.py`: `via_conector_x` e a escolha em `fetch_one` (`C.escolher(url) == "x"`, método
-  `conector-x`).
-- `scripts/wiki_revisao.py`: `avisos_dos_conectores` e a seção `## Do X`.
-
-Ao criar o segundo conector, troque os dois por uma chamada geral (`importlib` com o nome que `N.escolher`
-devolveu) em vez de copiar o trecho.
+- **Captura:** o `fetch_source.py` pergunta ao núcleo quem aceita o link (`N.escolher`) e chama o `ler.py` desse
+  conector. A fonte sai com `method: conector-<nome>` e `tipo: post`, em `raw/articles/` (defina
+  `subpasta(res)` no `ler.py` para mandar a outra, como `transcripts`). Se o `ler()` não trouxer o texto
+  principal, a captura segue para as reservas (ScrapeCreators, leitores web).
+- **Revisão da manhã:** entra o conector que tem `rotina.py` e já rodou neste wiki, isto é, tem algum
+  `<wiki>/.wiki/<nome>-*.json`. A seção dele é escrita pelo próprio `rotina.texto_dos_avisos`. Rotina que
+  quebra vira um aviso; a revisão não para.
+- **Opção só de um conector** (como `LLM_WIKI_X_SEM_VIDEO`) é lida dentro do `ler.py` dele, não na captura.
 
 ## Pronto quer dizer
 

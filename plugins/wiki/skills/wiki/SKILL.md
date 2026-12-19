@@ -494,7 +494,7 @@ Quando o dono pedir a revisão ("o que tenho para decidir", "revisão do wiki") 
    sugeria ao lado da decisão do dono. Depois, `wiki_commit.py "decide: revisão de AAAA-MM-DD" --so log.md
    sources/...`.
 ④ Tema que cresceu: se a revisão propõe sintetizar ou dividir, pergunte uma vez; com o sim, siga a operação 6.
-④b **Seção "Do X"** (só aparece em wiki com o conector do X em uso): mostre como está. Ela vem da rodada da
+④b **Seção "Do X"** (só aparece em wiki com o conector do X em uso; cada conector com rodada da noite ganha a sua): mostre como está. Ela vem da rodada da
    noite (`conectores/x/rotina.py`), que guarda em `raw/` os salvos e as curtidas novos e cuida do post isca.
    - O dono diz que já comentou, seguiu ou curtiu ("já comentei no 123"): `python3 "$S/conectores/x/rotina.py"
      feito 123`. Nunca comente, siga ou curta por ele.

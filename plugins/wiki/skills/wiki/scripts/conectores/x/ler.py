@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 import threading
 import shutil
@@ -232,6 +233,7 @@ def ler(url: str, video: bool = True) -> dict:
     """Lê um post do X. Devolve o resultado do núcleo com as partes em 'x'."""
     man = N.carregar_manifesto(NOME)
     regras = man.get("regras", {})
+    video = video and os.environ.get("LLM_WIKI_X_SEM_VIDEO") != "1"
     res = N.novo_resultado(NOME, url)
     pid = post_id(url)
     if not pid:

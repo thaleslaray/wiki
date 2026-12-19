@@ -117,15 +117,40 @@ def auto_guardar(root: Path, fs: list[dict], hoje: dt.date, gravar: bool) -> lis
 
 
 def avisos_dos_conectores(root: Path) -> dict:
-    """O que a rodada da noite dos conectores deixou para o dono (hoje, só o do X). Sem conector em uso, {}."""
-    if not (root / ".wiki" / "x-rotina.json").exists() and not (root / ".wiki" / "x-isca.json").exists():
+    """O que a rodada da noite de cada conector deixou para o dono: {conector: avisos}. Sem conector em uso, {}.
+
+    Entra o conector que já rodou neste wiki (tem estado em .wiki/<nome>-*.json) e tem `rotina.py`."""
+    if not any((root / ".wiki").glob("*-*.json")):
         return {}
     try:
-        from conectores.x import rotina
-        return {"x": rotina.avisos(root)}
-    except Exception as e:  # a revisão não para por causa de um conector
-        return {"x": {"fazer": [], "esperando": {"quantos": 0},
-                      "saber": [{"tipo": "erro", "texto": f"Não consegui ler os avisos do X: {type(e).__name__}: {e}"}]}}
+        from conectores import nucleo as N
+        nomes = [n for n in N.conectores() if N.em_uso(root, n)]
+    except Exception:  # a revisão não para por causa dos conectores
+        return {}
+    saida = {}
+    for nome in nomes:
+        try:
+            rotina = N.modulo(nome, "rotina")
+            if rotina:
+                saida[nome] = rotina.avisos(root)
+        except Exception as e:
+            saida[nome] = {"fazer": [], "esperando": {"quantos": 0}, "saber": [{
+                "tipo": "erro", "texto": f"Não consegui ler os avisos do conector {nome}: {type(e).__name__}: {e}"}]}
+    return saida
+
+
+def texto_dos_conectores(avisos: dict) -> list[str]:
+    """As seções dos conectores na revisão, cada uma escrita pelo `rotina.py` do próprio conector."""
+    L = []
+    for nome, a in (avisos or {}).items():
+        try:
+            from conectores import nucleo as N
+            L += N.modulo(nome, "rotina").texto_dos_avisos(a)
+        except Exception:  # o conector não soube escrever a seção: o que ele tinha a dizer não some
+            linhas = [f"- {i['texto']}" for i in (a.get("fazer") or []) + (a.get("saber") or []) if i.get("texto")]
+            if linhas:
+                L += [f"## Do conector {nome}", ""] + linhas + [""]
+    return L
 
 
 def montar(root: Path, hoje: dt.date, n: int, gravar: bool) -> dict:
@@ -207,10 +232,7 @@ def montar(root: Path, hoje: dt.date, n: int, gravar: bool) -> dict:
 
 def texto(rev: dict) -> str:
     L = [f"# Revisão de {rev['data']}", ""]
-    x = (rev.get("conectores") or {}).get("x")
-    if x:
-        from conectores.x import rotina
-        L += rotina.texto_dos_avisos(x)
+    L += texto_dos_conectores(rev.get("conectores"))
     testes = [i for i in rev["itens"] if i["tipo"] == "teste"]
     novas = [i for i in rev["itens"] if i["tipo"] == "nova"]
     voltam = [i for i in rev["itens"] if i["tipo"] == "volta"]

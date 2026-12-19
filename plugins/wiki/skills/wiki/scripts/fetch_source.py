@@ -69,7 +69,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wikilib as W  # noqa: E402
 import wiki_segredos as SEG  # noqa: E402
 from conectores import nucleo as C  # noqa: E402
-from conectores.x import ler as CX  # noqa: E402
 
 UA = "Mozilla/5.0 (compatible; llm-wiki-skill/1.0)"
 MAX_LINE = 400
@@ -577,19 +576,22 @@ def _sc_youtube(url: str):
     return md, f"youtube-{W.slugify(d['title'])[:50]}-{d.get('id', '')}", "transcripts" if transcript else "articles"
 
 
-def via_conector_x(url: str):
-    """(markdown, nome, subpasta, ficha, resultado) de um post do X pelo conector do X, ou None.
+def via_conector(nome: str, url: str):
+    """(markdown, nome do arquivo, subpasta, ficha, resultado) pelo conector que aceita o link, ou None.
 
-    None quando o fxtwitter não devolveu o post: aí o fetch_one segue para o ScrapeCreators."""
+    None quando o conector não trouxe o texto principal: aí o fetch_one segue para as reservas
+    (ScrapeCreators, leitores web). O contrato do `ler.py` está em conectores/CLAUDE.md."""
     try:
-        res = CX.ler(url, video=os.environ.get("LLM_WIKI_X_SEM_VIDEO") != "1")
+        mod = C.modulo(nome, "ler")
+        res = mod.ler(url) if mod else None
     except Exception:
         return None
-    if not res.get("ok"):
+    if not res or not res.get("ok"):
         return None
     inteiro, motivo = C.completo(res)
     ficha = {"completa": inteiro, **({} if inteiro else {"motivo_incompleta": motivo})}
-    return CX.para_markdown(res), CX.nome_do_arquivo(res), "articles", ficha, res
+    subpasta = mod.subpasta(res) if hasattr(mod, "subpasta") else "articles"
+    return mod.para_markdown(res), mod.nome_do_arquivo(res), subpasta, ficha, res
 
 
 def via_scrapecreators(url: str):
@@ -1370,8 +1372,9 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
     if drive_folder_id(url):
         return _drive_folder(url, root, dry_run, again)
 
-    conector_x = via_conector_x(url) if not gh and C.escolher(url) == "x" else None
-    social = gh[:3] if gh else conector_x[:3] if conector_x else via_scrapecreators(url)
+    nome_conector = None if gh else C.escolher(url)
+    conector = via_conector(nome_conector, url) if nome_conector else None
+    social = gh[:3] if gh else conector[:3] if conector else via_scrapecreators(url)
     sub_override = None
     if not social and repo_url(url):
         got = via_repo(repo_url(url), url)
@@ -1383,7 +1386,7 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
     try:
         if social:
             text, title, sub_override = social
-            method = (gh[3] if gh else "conector-x" if conector_x
+            method = (gh[3] if gh else f"conector-{nome_conector}" if conector
                       else "scrapecreators" if social_kind(url) else "git-clone")
         raw = None if social else raw_endpoint(url)
         if social:
@@ -1462,7 +1465,8 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
     if exa_cortado(text) is not None:  # never save a cut text as if it were whole
         return 3, {"ok": False, "error": f"cortada: o leitor parou no caractere {exa_cortado(text)} e o resto não "
                    "veio; nada foi guardado." + hint, "method": method}
-    if method not in ("scrapecreators", "conector-x", "git-clone", "gh-api", "git-clone (wiki)") and looks_like_login_wall(text):
+    if (method not in ("scrapecreators", "git-clone", "gh-api", "git-clone (wiki)")
+            and not (method or "").startswith("conector-") and looks_like_login_wall(text)):
         return 3, {"ok": False, "error": "parece uma página de login, não o conteúdo." + hint, "method": method}
     motivo = nao_leitura(text) if method in WEB_READERS else None
     if motivo:
@@ -1471,10 +1475,10 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
     tamanho = None
     if html_body is not None:
         tamanho = conferir_tamanho(text, html_body) if method != "stdlib-html" else {"completa": True}
-    if conector_x:
-        tamanho = conector_x[3]
+    if conector:
+        tamanho = conector[3]
         if not dry_run:
-            C.registrar(root, conector_x[4])
+            C.registrar(root, conector[4])
 
     text = wrap_long_lines(strip_base64_images(expand_tco_in_text(text.replace("\r\n", "\n"))))
     # sources that are not clean markdown must not be .md (Obsidian would parse their [[...]])
@@ -1549,7 +1553,7 @@ def tipo_da_fonte(method: str, sub: str, pdf_bytes) -> str:
         return "repositorio"
     if sub == "transcripts":
         return "transcricao"
-    if method in ("scrapecreators", "conector-x"):
+    if method == "scrapecreators" or (method or "").startswith("conector-"):
         return "post"
     if pdf_bytes or "pdf" in (method or ""):
         return "pdf"

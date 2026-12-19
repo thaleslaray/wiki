@@ -14,6 +14,7 @@ Só a biblioteca padrão do Python. O resultado é um dict simples, para virar J
 """
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import re
@@ -49,6 +50,24 @@ def escolher(url: str) -> str | None:
             if re.search(padrao, url) and len(padrao) > tamanho:
                 melhor, tamanho = nome, len(padrao)
     return melhor
+
+
+def modulo(nome: str, parte: str):
+    """O módulo `conectores.<nome>.<parte>` (ler, entrada, rotina), ou None quando o conector não tem essa parte.
+
+    Erro dentro do módulo não é escondido: só a falta do arquivo vira None."""
+    alvo = f"conectores.{nome}.{parte}"
+    try:
+        return importlib.import_module(alvo)
+    except ModuleNotFoundError as e:
+        if e.name in (alvo, f"conectores.{nome}"):
+            return None
+        raise
+
+
+def em_uso(root: Path, nome: str) -> bool:
+    """O conector já rodou neste wiki: existe algum estado dele em .wiki/<nome>-*.json."""
+    return any((Path(root) / ".wiki").glob(f"{nome}-*.json"))
 
 
 # ---------------------------------------------------------------- o padrão do manifesto

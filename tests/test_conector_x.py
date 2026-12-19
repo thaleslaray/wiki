@@ -973,3 +973,87 @@ class TestRotinaX(unittest.TestCase):
         self.assertIn("1 post(s) do X guardado(s) esperando virar página", saida)
         self.assertLess(saida.index("## Do X"), saida.index("Nada para decidir hoje."))
         self.assertEqual(RT.texto_dos_avisos({"fazer": [], "saber": [], "esperando": {"quantos": 0}}), [])
+
+
+class TestConectorNovoEntraSozinho(unittest.TestCase):
+    """Um conector copiado do modelo entra na captura e na revisão sem mexer em fetch_source nem em wiki_revisao."""
+
+    ROTINA = (
+        "from pathlib import Path\n"
+        "def avisos(root):\n"
+        "    return {'fazer': [{'tipo': 'autorizar', 'texto': 'Autorize o Falso.'}], 'saber': [],\n"
+        "            'esperando': {'quantos': 0}}\n"
+        "def texto_dos_avisos(a):\n"
+        "    return ['## Do Falso', ''] + [f\"- {i['texto']}\" for i in a['fazer']] + ['']\n")
+
+    def setUp(self):
+        import conectores
+        import shutil
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.pasta = base / "conectores" / "falso"
+        shutil.copytree(S / "conectores" / "_modelo", self.pasta)
+        man = json.loads((self.pasta / "manifesto.json").read_text(encoding="utf-8"))
+        man["nome"] = "falso"
+        (self.pasta / "manifesto.json").write_text(json.dumps(man), encoding="utf-8")
+        self.root = base / "wiki"
+        (self.root / "raw" / "articles").mkdir(parents=True)
+        self.antes = N.AQUI
+        N.AQUI = self.pasta.parent
+        self.pacote = conectores
+        conectores.__path__.append(str(self.pasta.parent))
+        os.environ["LLM_WIKI_NO_KEYLESS"] = "1"
+        self.gravado = {"https://example.com/api/item/123": (self.pasta / "testes" / "api-item-123.json").read_bytes()}
+
+    def tearDown(self):
+        N.AQUI = self.antes
+        self.pacote.__path__.remove(str(self.pasta.parent))
+        for m in [m for m in sys.modules if m.startswith("conectores.falso")]:
+            del sys.modules[m]
+        self.tmp.cleanup()
+
+    def test_110_link_do_conector_novo_vai_por_ele_e_fica_registrado(self):
+        self.assertEqual(N.validar_manifesto("falso"), [])
+        self.assertEqual(N.escolher("https://example.com/item/123"), "falso")
+        with Rede(extra=self.gravado):
+            code, out = F.fetch_one("https://example.com/item/123", self.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["method"], "conector-falso")
+        self.assertEqual(Path(out["path"]).name, "falso-123.md")
+        texto = Path(out["path"]).read_text(encoding="utf-8")
+        self.assertIn("Texto de exemplo do item 123", texto)
+        self.assertIn("tipo: post", texto)
+        self.assertIn("completa: sim", texto)
+        linha = json.loads((self.root / ".wiki" / "capturas.jsonl").read_text().splitlines()[0])
+        self.assertEqual((linha["conector"], linha["tentativas"][0]["caminho"]), ("falso", "api-publica"))
+
+    def test_111_conector_sem_rotina_ou_sem_uso_nao_aparece_na_revisao(self):
+        import wiki_revisao as RV
+        self.assertIsNone(N.modulo("falso", "rotina"))
+        (self.root / ".wiki").mkdir()
+        (self.root / ".wiki" / "falso-rotina.json").write_text("{}")
+        self.assertEqual(RV.avisos_dos_conectores(self.root), {})  # em uso, mas sem rotina.py
+        (self.pasta / "rotina.py").write_text(self.ROTINA, encoding="utf-8")
+        (self.root / ".wiki" / "falso-rotina.json").unlink()
+        self.assertEqual(RV.avisos_dos_conectores(self.root), {})  # tem rotina.py, mas nunca rodou neste wiki
+
+    def test_112_avisos_do_conector_novo_entram_na_revisao(self):
+        import wiki_revisao as RV
+        (self.pasta / "rotina.py").write_text(self.ROTINA, encoding="utf-8")
+        (self.root / ".wiki").mkdir()
+        (self.root / ".wiki" / "falso-rotina.json").write_text("{}")
+        avisos = RV.avisos_dos_conectores(self.root)
+        self.assertEqual(list(avisos), ["falso"])
+        saida = "\n".join(RV.texto_dos_conectores(avisos))
+        self.assertIn("## Do Falso", saida)
+        self.assertIn("- Autorize o Falso.", saida)
+
+    def test_113_rotina_que_quebra_vira_aviso_e_a_revisao_nao_cai(self):
+        import wiki_revisao as RV
+        (self.pasta / "rotina.py").write_text("def avisos(root):\n    raise RuntimeError('quebrou')\n", encoding="utf-8")
+        (self.root / ".wiki").mkdir()
+        (self.root / ".wiki" / "falso-rotina.json").write_text("{}")
+        avisos = RV.avisos_dos_conectores(self.root)
+        self.assertIn("RuntimeError: quebrou", avisos["falso"]["saber"][0]["texto"])
+        saida = "\n".join(RV.texto_dos_conectores(avisos))
+        self.assertIn("Não consegui ler os avisos do conector falso", saida)
