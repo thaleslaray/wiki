@@ -1,0 +1,30 @@
+{
+  "sobre": "Casos do conector web. 'gravado' aponta a resposta real do crw (crw scrape URL --format json, sem os campos html e links) que os testes usam sem internet. Com --ao-vivo, o doctor lê o link de verdade e confere os textos de 'contem' e o estado da etapa. 'pular' diz por que um caso não roda ao vivo.",
+  "casos": [
+    {
+      "nome": "blog estático",
+      "url": "https://simonwillison.net/2024/Dec/19/one-shot-python-tools/",
+      "gravado": {"crw": "crw-simonwillison.json"},
+      "contem": ["Building Python tools with a one-shot prompt", "inline script dependencies"],
+      "etapas": {"texto": "ok"}
+    },
+    {
+      "nome": "ensaio longo em HTML antigo",
+      "url": "https://paulgraham.com/greatwork.html",
+      "contem": ["If you collected lists of techniques for doing great work", "my younger son for suggestions and for reading drafts"],
+      "etapas": {"texto": "ok"}
+    },
+    {
+      "nome": "discussão: o corte de conteúdo principal leva os comentários",
+      "url": "https://news.ycombinator.com/item?id=8863",
+      "contem": ["My YC app: Dropbox", "the point of that rant was that dropbox uses"],
+      "etapas": {"texto": "ok"}
+    },
+    {
+      "nome": "página que só vem com JavaScript",
+      "url": "https://medium.com/@karpathy/software-2-0-a64152b37c35",
+      "contem": ["Software 2.0", "it will certainly be written in Software 2.0"],
+      "etapas": {"texto": "ok"}
+    }
+  ]
+}

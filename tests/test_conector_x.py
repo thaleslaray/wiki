@@ -14,6 +14,7 @@ S = HERE.parent / "plugins" / "wiki" / "skills" / "wiki" / "scripts"
 sys.path.insert(0, str(S))
 os.environ["WIKI_CONECTORES_CONFIG"] = str(HERE / "nao-existe.json")  # os testes não leem a config do dono
 os.environ["WIKI_SEGREDOS_COFRE"] = "arquivo"  # os testes nunca tocam no cofre do sistema
+os.environ["LLM_WIKI_SEM_CRW"] = "1"  # os testes não rodam o crw de verdade (ele iria à rede)
 os.environ["WIKI_SEGREDOS_DIR"] = tempfile.mkdtemp()
 import fetch_source as F  # noqa: E402
 from conectores import nucleo as N  # noqa: E402

@@ -43,13 +43,28 @@ def conectores() -> list[str]:
 
 
 def escolher(url: str) -> str | None:
-    """O conector que aceita o link. Entre vários, vence o padrão mais longo (o mais específico)."""
+    """O conector próprio do link. Entre vários, vence o padrão mais longo (o mais específico).
+
+    O conector geral (`"geral": true`) não entra aqui: ele é a reserva, ver `geral()`."""
     melhor, tamanho = None, -1
     for nome in conectores():
-        for padrao in carregar_manifesto(nome).get("aceita", []):
+        man = carregar_manifesto(nome)
+        if man.get("geral"):
+            continue
+        for padrao in man.get("aceita", []):
             if re.search(padrao, url) and len(padrao) > tamanho:
                 melhor, tamanho = nome, len(padrao)
     return melhor
+
+
+def geral(url: str | None = None) -> str | None:
+    """O conector geral: lê a página quando nenhum conector próprio e nenhum caminho da captura
+    (GitHub, PDF, arquivo, imagem) serve. Com `url`, só se ele aceitar o link."""
+    for nome in conectores():
+        man = carregar_manifesto(nome)
+        if man.get("geral") and (url is None or any(re.search(p, url) for p in man.get("aceita", []))):
+            return nome
+    return None
 
 
 def modulo(nome: str, parte: str):
@@ -72,7 +87,8 @@ def em_uso(root: Path, nome: str) -> bool:
 
 # ---------------------------------------------------------------- o padrão do manifesto
 CAMPOS = {"nome": str, "descricao": str, "aceita": list, "exemplo": str, "etapas": dict, "testes": str}
-OPCIONAIS = {"quebrado": (str, type(None)), "regras": dict, "entrada": dict, "acoes_em_nome_do_dono": dict}
+OPCIONAIS = {"quebrado": (str, type(None)), "regras": dict, "entrada": dict, "acoes_em_nome_do_dono": dict,
+             "geral": bool}
 CAMPOS_DO_CAMINHO = {"caminho": str, "custo": str, "nota": str, "exige_chaves": list, "exige_programas": list,
                      "exige_opcao": list}
 

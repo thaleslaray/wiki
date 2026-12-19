@@ -2,6 +2,20 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.7.0 (19/12/2026)
+O conector web: página comum lida neste computador, de graça. Não foi medido pelo método dos duelos: é captura, não mudança na página de estudo.
+
+- **Conector web** (`scripts/conectores/web/`): lê artigo, blog, documentação e discussão. A ordem dos leitores mudou para grátis primeiro: `crw` (programa local, [fastcrw/crw](https://github.com/fastcrw/crw)), Exa gratuito, e só então context.dev e Firecrawl, que são pagos. Antes a ordem era context.dev, Firecrawl, Exa.
+  - Leitura que não é leitura (erro, login, só o menu, cortada) passa para o leitor seguinte, em vez de falhar no primeiro que respondeu.
+  - Página que não existe (404 ou 410) não é guardada e não vai aos leitores pagos.
+  - Discussão em que o corte de "conteúdo principal" leva os comentários: o conector pede a página inteira ao crw.
+  - Sem o crw instalado, nada quebra: a leitura segue pelo Exa e pelos pagos.
+- **Conector geral** (`"geral": true` no manifesto): a reserva, que só entra quando nenhum conector próprio nem caminho da captura serve. `nucleo.geral()`.
+- **Placar:** as leituras do conector web, as que falharam inclusive, entram em `.wiki/capturas.jsonl` e no `doctor.py`.
+- **PDF sem `pdftotext`:** o crw é tentado antes do context.dev.
+- **Medido em 12 páginas reais:** o crw leu as 12; em 9 trouxe de 92% a 100% do texto do Firecrawl; pela captura completa, 11 páginas em 6 segundos sem chamada paga.
+- **Limites conhecidos:** só testado no Mac; na Wikipédia o crw corta a lista de referências; site com bloqueio pesado contra robôs não foi testado.
+
 ## 1.6.1 (19/12/2026)
 O padrão dos conectores, escrito e conferido por código. Nada muda na captura nem nas páginas.
 

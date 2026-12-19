@@ -1,0 +1,335 @@
+"""Conector web (o conector geral): crw primeiro, leitores de fora de reserva. Sem internet e sem rodar o crw."""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import urllib.error
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+S = HERE.parent / "plugins" / "wiki" / "skills" / "wiki" / "scripts"
+sys.path.insert(0, str(S))
+os.environ["WIKI_CONECTORES_CONFIG"] = str(HERE / "nao-existe.json")  # os testes não leem a config do dono
+os.environ["WIKI_SEGREDOS_COFRE"] = "arquivo"  # os testes nunca tocam no cofre do sistema
+os.environ.setdefault("WIKI_SEGREDOS_DIR", tempfile.mkdtemp())
+os.environ["LLM_WIKI_SEM_CRW"] = "1"
+os.environ["LLM_WIKI_NO_KEYLESS"] = "1"
+import fetch_source as F  # noqa: E402
+from conectores import nucleo as N  # noqa: E402
+from conectores.web import ler as WEB  # noqa: E402
+
+PASTA = S / "conectores" / "web"
+MAN = N.carregar_manifesto("web")
+CASOS = json.loads((PASTA / MAN["testes"]).read_text(encoding="utf-8"))["casos"]
+URL = "https://blog.example.com/artigo"
+
+
+def prosa(n: int, palavra: str = "palavra") -> str:
+    """n palavras de texto corrido, em parágrafos, com cara de artigo."""
+    return "# Artigo\n\n" + "\n\n".join(" ".join(f"{palavra}{i}" for i in range(k, min(k + 40, n))) + "."
+                                         for k in range(0, n, 40)) + "\n"
+
+
+def pagina(n: int) -> bytes:
+    return ("<html><head><title>Artigo</title></head><body><p>"
+            + " ".join(f"palavra{i}" for i in range(n)) + "</p></body></html>").encode()
+
+
+def crw(texto: str, status: int = 200, avisos=(), renderizado: str = "http") -> dict:
+    return {"texto": texto, "status": status, "avisos": list(avisos), "renderizado": renderizado, "titulo": "Artigo"}
+
+
+class Leitores:
+    """Troca os leitores da captura; anota quem foi chamado, na ordem. Nada vai à rede."""
+
+    NOMES = ("via_crw", "via_exa_keyless", "via_context_dev", "via_firecrawl", "http_get", "host_problem",
+             "via_scrapecreators")
+
+    def __init__(self, crw=None, crw_inteira=None, exa=None, context=None, firecrawl=None, html=None):
+        self.chamados = []
+        self.respostas = {"crw": crw, "crw-inteira": crw_inteira, "exa": exa, "context-dev": context,
+                          "firecrawl": firecrawl}
+        self.html = html
+
+    def _de(self, nome):
+        def leitor(url, *a, **k):
+            chave = "crw-inteira" if nome == "crw" and k.get("raw") else nome
+            self.chamados.append(chave)
+            return self.respostas[chave]
+        return leitor
+
+    def _http_get(self, url):
+        if self.html is None:
+            raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+        return self.html, "text/html; charset=utf-8", url
+
+    def __enter__(self):
+        self.antes = {n: getattr(F, n) for n in self.NOMES}
+        F.via_crw, F.via_exa_keyless = self._de("crw"), self._de("exa")
+        F.via_context_dev, F.via_firecrawl = self._de("context-dev"), self._de("firecrawl")
+        F.http_get = self._http_get
+        F.host_problem = lambda url, resolve=True: None
+        F.via_scrapecreators = lambda url: None
+        return self
+
+    def __exit__(self, *a):
+        for n, f in self.antes.items():
+            setattr(F, n, f)
+
+
+class TestManifesto(unittest.TestCase):
+    def test_01_manifesto_segue_o_padrao(self):
+        self.assertEqual(N.validar_manifesto("web"), [])
+
+    def test_02_e_o_conector_geral_e_nunca_passa_na_frente_de_um_proprio(self):
+        self.assertEqual(N.geral(), "web")
+        self.assertEqual(N.geral(MAN["exemplo"]), "web")
+        self.assertIsNone(N.geral("ftp://example.com/a"))
+        self.assertIsNone(N.escolher(MAN["exemplo"]))  # escolher() só devolve conector próprio
+        self.assertEqual(N.escolher("https://x.com/ana/status/1"), "x")
+
+    def test_03_gratis_vem_antes_de_pago(self):
+        custos = [c["custo"] for c in MAN["etapas"]["texto"] if c["caminho"] != "stdlib-html"]
+        self.assertEqual(custos, sorted(custos, key=lambda c: c != "grátis"))
+        self.assertEqual(MAN["etapas"]["texto"][0]["caminho"], "crw")
+        for c in MAN["etapas"]["texto"]:
+            self.assertIn(c["caminho"], WEB.LEITORES)
+            self.assertIn(c["caminho"], F.WEB_READERS)
+
+
+class TestViaCrw(unittest.TestCase):
+    """A função que roda o programa: aqui o programa é trocado pela resposta real gravada."""
+
+    def setUp(self):
+        self.antes = (subprocess.run, F.shutil.which, os.environ.pop("LLM_WIKI_SEM_CRW", None))
+        self.gravado = (PASTA / "testes" / "crw-simonwillison.json").read_text(encoding="utf-8")
+        self.pedidos = []
+        F.shutil.which = lambda prog: "/falso/crw" if prog == "crw" else None
+
+    def tearDown(self):
+        subprocess.run, F.shutil.which = self.antes[0], self.antes[1]
+        os.environ["LLM_WIKI_SEM_CRW"] = "1"
+
+    def _programa(self, saida, codigo=0):
+        def run(args, **k):
+            self.pedidos.append(args)
+            return subprocess.CompletedProcess(args, codigo, stdout=saida, stderr="info: qualquer coisa\n")
+        subprocess.run = run
+
+    def test_10_le_a_resposta_real_do_crw(self):
+        self._programa(self.gravado)
+        d = F.via_crw("https://simonwillison.net/2024/Dec/19/one-shot-python-tools/")
+        self.assertIn("inline script dependencies", d["texto"])
+        self.assertEqual((d["status"], d["renderizado"], d["avisos"]), (200, "http", []))
+        self.assertEqual(self.pedidos[0][:2] + self.pedidos[0][3:], ["/falso/crw", "scrape", "--format", "json"])
+        F.via_crw("https://a.example.com/", raw=True)
+        self.assertEqual(self.pedidos[1][-1], "--raw")
+
+    def test_11_aviso_e_status_do_site_chegam_inteiros(self):
+        self._programa(json.dumps({"markdown": "Forbidden", "warning": "Target returned 403 Forbidden",
+                                   "metadata": {"statusCode": 403, "renderedWith": "http"}}))
+        d = F.via_crw(URL)
+        self.assertEqual((d["status"], d["avisos"]), (403, ["Target returned 403 Forbidden"]))
+        self.assertTrue(F._CRW_BLOQUEIO_RE.search(d["avisos"][0]))
+
+    def test_12_sem_programa_desligado_ou_resposta_ruim_e_none(self):
+        for saida, codigo in (("error: Blocked by anti-bot", 1), ("não é json", 0), ('{"sem": "markdown"}', 0)):
+            self._programa(saida, codigo)
+            self.assertIsNone(F.via_crw(URL), saida)
+        self._programa(self.gravado)
+        os.environ["LLM_WIKI_SEM_CRW"] = "1"
+        self.assertIsNone(F.via_crw(URL))
+        os.environ.pop("LLM_WIKI_SEM_CRW")
+        F.shutil.which = lambda prog: None
+        self.assertIsNone(F.via_crw(URL))
+
+    def test_13_demora_demais_vira_none(self):
+        def run(args, **k):
+            raise subprocess.TimeoutExpired(args, k.get("timeout"))
+        subprocess.run = run
+        self.assertIsNone(F.via_crw(URL, espera=1))
+
+
+class TestLer(unittest.TestCase):
+    def test_20_caso_gravado_passa(self):
+        c = next(c for c in CASOS if c.get("gravado"))
+        d = json.loads((PASTA / "testes" / c["gravado"]["crw"]).read_text(encoding="utf-8"))
+        with Leitores(crw=crw(d["markdown"])) as L:
+            res = WEB.ler(c["url"], html=False)
+        self.assertTrue(res["ok"], res["etapas"])
+        self.assertEqual((res["de_onde"], L.chamados), ("crw", ["crw"]))
+        md = WEB.para_markdown(res)
+        for trecho in c["contem"]:
+            self.assertIn(trecho, md)
+        self.assertIn("| texto | ok | crw |", md)
+
+    def test_21_crw_bom_nao_chama_ninguem_mais(self):
+        with Leitores(crw=crw(prosa(600)), exa=prosa(600), context=prosa(600), firecrawl=prosa(600), html=pagina(600)) as L:
+            res = WEB.ler(URL)
+        self.assertEqual((res["ok"], res["de_onde"], L.chamados), (True, "crw", ["crw"]))
+        self.assertEqual(res["titulo"], "Artigo")
+        self.assertEqual(res["etapas"]["texto"]["numeros"]["modo"], "conteúdo principal")
+
+    def test_22_sem_crw_o_exa_gratis_vem_antes_dos_pagos(self):
+        with Leitores(exa=prosa(600), context=prosa(600), firecrawl=prosa(600), html=pagina(600)) as L:
+            res = WEB.ler(URL)
+        self.assertEqual((res["de_onde"], L.chamados), ("exa (grátis)", ["crw", "exa"]))
+        self.assertEqual([t["caminho"] for t in res["tentativas"]], ["crw", "exa (grátis)"])
+        self.assertIn(res["tentativas"][0]["resultado"], ("pulou", "falhou"))  # pulou quando o programa não existe
+        self.assertEqual(res["tentativas"][1]["resultado"], "ok")
+
+    def test_23_pagos_so_entram_quando_os_gratis_falham(self):
+        with Leitores(firecrawl=prosa(600), html=pagina(600)) as L:
+            res = WEB.ler(URL)
+        self.assertEqual((res["de_onde"], L.chamados), ("firecrawl", ["crw", "exa", "context-dev", "firecrawl"]))
+
+    def test_24_pagina_que_nao_existe_para_ali_sem_gastar(self):
+        for status in (404, 410):
+            with Leitores(crw=crw("# Não encontrada\n\n" + prosa(600), status=status), exa=prosa(600), firecrawl=prosa(600)) as L:
+                res = WEB.ler(URL, html=False)
+            self.assertFalse(res["ok"])
+            self.assertEqual(L.chamados, ["crw"])
+            self.assertIn(f"não existe (o site respondeu {status})", res["etapas"]["texto"]["motivo"])
+            self.assertTrue(res["web"]["nao_existe"])
+
+    def test_25_site_que_barra_o_crw_passa_para_o_proximo(self):
+        for resposta in (crw("Forbidden", status=403), crw(prosa(600), avisos=["Blocked by anti-bot protection"]),
+                         crw(prosa(600), status=429)):
+            with Leitores(crw=resposta, exa=prosa(600)) as L:
+                res = WEB.ler(URL, html=False)
+            self.assertEqual((res["de_onde"], L.chamados), ("exa (grátis)", ["crw", "exa"]))
+            self.assertEqual(res["tentativas"][0]["resultado"], "falhou")
+
+    def test_26_leitura_que_nao_e_leitura_e_recusada_e_passa_adiante(self):
+        login = "# Entrar\n\nFazer login para continuar. Criar conta. Continuar com Google.\n" + "x" * 150
+        erro = "# 404\n\nPage not found. The page you are looking for does not exist.\n" + "[Voltar](/) " * 20
+        with Leitores(crw=crw(login), exa=erro, firecrawl=prosa(600)) as L:
+            res = WEB.ler(URL, html=False)
+        self.assertEqual((res["de_onde"], L.chamados), ("firecrawl", ["crw", "exa", "context-dev", "firecrawl"]))
+        self.assertIn("login", res["tentativas"][0]["motivo"])
+        self.assertIn("erro", res["tentativas"][1]["motivo"])
+
+    def test_27_tudo_recusado_guarda_a_primeira_recusa_para_a_captura_decidir(self):
+        login = "# Entrar\n\nFazer login para continuar. Criar conta. Continuar com Google.\n" + "x" * 150
+        with Leitores(crw=crw(login)):
+            res = WEB.ler(URL, html=False)
+            texto, metodo, _ = F.via_leitor_web(URL, False)
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["texto"], "")
+        self.assertEqual(res["web"]["recusada"]["caminho"], "crw")
+        self.assertEqual((texto, metodo), (login, "crw"))
+
+    def test_28_corte_que_levou_o_corpo_pede_a_pagina_inteira(self):
+        so_links = "# Discussão\n\n" + "\n".join(f"[usuario{i}](https://e.com/u{i}) | [responder](https://e.com/r{i})"
+                                                 for i in range(120)) + "\n\numa frase curta de texto corrido aqui.\n"
+        with Leitores(crw=crw(so_links), crw_inteira=crw(prosa(900)), exa=prosa(900), html=pagina(1000)) as L:
+            res = WEB.ler(URL)
+        self.assertEqual(L.chamados, ["crw", "crw-inteira"])
+        self.assertEqual((res["etapas"]["texto"]["estado"], res["etapas"]["texto"]["numeros"]["modo"]),
+                         ("ok", "página inteira"))
+        self.assertIn("palavra899", res["texto"])
+
+    def test_29_html_com_menu_demais_fica_o_corte_dito_como_parcial_sem_chamar_os_pagos(self):
+        with Leitores(crw=crw(prosa(300)), crw_inteira=crw(prosa(330)), exa=prosa(5000), firecrawl=prosa(5000),
+                      html=pagina(5000)) as L:
+            res = WEB.ler(URL)
+        self.assertEqual(L.chamados, ["crw", "crw-inteira"])  # a inteira não trouxe o dobro: fica o corte
+        e = res["etapas"]["texto"]
+        self.assertEqual((res["ok"], res["de_onde"], e["estado"], e["numeros"]["modo"]), (True, "crw", "parcial", "conteúdo principal"))
+        self.assertIn("% do texto da página", e["motivo"])
+
+    def test_30_endereco_interno_e_recusado_antes_de_qualquer_leitor(self):
+        with Leitores(crw=crw(prosa(600))) as L:
+            F.host_problem = L.antes["host_problem"]
+            for url in ("http://127.0.0.1:8799/", "http://169.254.169.254/latest/meta-data/", "http://localhost/admin"):
+                res = WEB.ler(url, html=False)
+                self.assertFalse(res["ok"], url)
+                self.assertIn("URL recusada", res["etapas"]["texto"]["motivo"])
+        self.assertEqual(L.chamados, [])
+
+    def test_31_conversor_proprio_so_quando_nenhum_leitor_devolveu_texto(self):
+        html = ("<html><head><title>T</title></head><body><p>" + " ".join(f"termo{i}" for i in range(400))
+                + "</p></body></html>").encode()
+        with Leitores(html=html):
+            res = WEB.ler(URL)
+        self.assertEqual((res["ok"], res["de_onde"]), (True, "stdlib-html"))
+        login = "# Entrar\n\nFazer login para continuar. Criar conta. Continuar com Google.\n" + "x" * 150
+        with Leitores(crw=crw(login), html=html):
+            res = WEB.ler(URL)
+        self.assertFalse(res["ok"])  # um leitor respondeu (com login): o HTML cru não é tentado, como antes
+        self.assertEqual(res["tentativas"][-1], {"etapa": "texto", "caminho": "stdlib-html", "resultado": "pulou",
+                                                 "motivo": "um leitor já tinha devolvido texto"})
+
+    def test_32_leitor_que_quebra_nao_derruba_os_outros(self):
+        with Leitores(exa=prosa(600)) as L:
+            F.via_crw = lambda url, **k: (_ for _ in ()).throw(RuntimeError("quebrou"))
+            res = WEB.ler(URL, html=False)
+        self.assertEqual(res["de_onde"], "exa (grátis)")
+        self.assertIn("RuntimeError: quebrou", res["tentativas"][0]["motivo"])
+
+    def test_33_toda_tentativa_e_de_um_caminho_do_manifesto(self):
+        conhecidos = {c["caminho"] for c in MAN["etapas"]["texto"]}
+        with Leitores(firecrawl=prosa(600), html=pagina(600)):
+            res = WEB.ler(URL)
+        self.assertTrue({t["caminho"] for t in res["tentativas"]} <= conhecidos)
+
+
+class TestNaCaptura(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "raw" / "articles").mkdir(parents=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_40_pagina_comum_vai_pelo_crw_e_fica_no_placar(self):
+        with Leitores(crw=crw(prosa(600)), firecrawl=prosa(600), html=pagina(600)) as L:
+            code, out = F.fetch_one(URL, self.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual((out["method"], L.chamados), ("crw", ["crw"]))
+        texto = Path(out["path"]).read_text(encoding="utf-8")
+        self.assertIn("palavra599", texto)
+        self.assertIn("completa: sim", texto)
+        linha = json.loads((self.root / ".wiki" / "capturas.jsonl").read_text().splitlines()[0])
+        self.assertEqual((linha["conector"], linha["de_onde"]), ("web", "crw"))
+        self.assertEqual(N.acertos(self.root)["web/texto/crw"], {"ok": 1, "total": 1})
+
+    def test_41_site_que_recusa_o_pedido_direto_ainda_e_lido_pelo_crw(self):
+        with Leitores(crw=crw(prosa(600), renderizado="chrome")) as L:  # html=None: o http_get devolve 403
+            code, out = F.fetch_one(URL, self.root)
+        self.assertEqual((code, out["method"], L.chamados), (0, "crw", ["crw"]))
+
+    def test_42_pagina_que_nao_existe_nao_e_guardada_nem_vai_aos_pagos(self):
+        with Leitores(crw=crw("# 404\n\n" + prosa(600), status=404), firecrawl=prosa(600)) as L:
+            code, out = F.fetch_one(URL, self.root)
+        self.assertEqual((code, L.chamados), (3, ["crw"]))
+        self.assertIn("não existe", out["error"])
+        self.assertEqual(list((self.root / "raw").rglob("*.md")), [])
+        self.assertEqual(N.acertos(self.root)["web/texto/crw"], {"ok": 0, "total": 1})  # a falha entra no placar
+
+    def test_43_leitura_parcial_fica_marcada_no_cabecalho(self):
+        with Leitores(crw=crw(prosa(300)), crw_inteira=crw(prosa(330)), html=pagina(5000)):
+            code, out = F.fetch_one(URL, self.root)
+        self.assertEqual(code, 0, out)
+        self.assertIn("completa: nao", Path(out["path"]).read_text(encoding="utf-8"))
+
+    def test_44_tudo_recusado_a_captura_diz_o_motivo_e_o_leitor(self):
+        login = "# Entrar\n\nFazer login para continuar. Criar conta. Continuar com Google.\n" + "x" * 150
+        with Leitores(crw=crw(login), html=pagina(600)):
+            code, out = F.fetch_one(URL, self.root)
+        self.assertEqual((code, out["method"]), (3, "crw"))
+        self.assertIn("login", out["error"])
+
+    def test_45_sem_leitor_nenhum_o_conversor_proprio_ainda_guarda(self):
+        with Leitores(html=pagina(600)):
+            code, out = F.fetch_one(URL, self.root)
+        self.assertEqual((code, out["method"]), (0, "stdlib-html"))
+
+
+if __name__ == "__main__":
+    unittest.main()

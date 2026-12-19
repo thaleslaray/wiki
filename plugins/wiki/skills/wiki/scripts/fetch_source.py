@@ -29,10 +29,12 @@ Picks the most faithful route for each kind of URL, in this order:
   2. PDF                             -> raw/papers/<name>.pdf + <name>.md from `pdftotext`
                                         (fallback: context-dev, then line wrapping)
   3. text/plain, text/markdown       -> saved as is
-  4. HTML                            -> context-dev (CONTEXT_DEV_API_KEY), then the
-                                        firecrawl CLI, then Exa's free public MCP endpoint
-                                        (no key; off with LLM_WIKI_NO_KEYLESS=1), then a
-                                        stdlib HTML-to-text converter
+  4. HTML                            -> the web connector (conectores/web), free first: crw
+                                        (local program; off with LLM_WIKI_SEM_CRW=1), then
+                                        Exa's free public MCP endpoint (no key; off with
+                                        LLM_WIKI_NO_KEYLESS=1), then the paid readers
+                                        (context-dev, firecrawl CLI), then a stdlib
+                                        HTML-to-text converter
 If the site refuses the direct download, the remote readers are still tried.
 Very long lines are wrapped at sentence ends so ^[file:N-M] citations stay useful.
 Inline base64 images become "[IMAGE: alt]" so they do not swamp the text.
@@ -69,6 +71,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wikilib as W  # noqa: E402
 import wiki_segredos as SEG  # noqa: E402
 from conectores import nucleo as C  # noqa: E402
+
+sys.modules.setdefault("fetch_source", sys.modules[__name__])  # o conector web importa este módulo
 
 UA = "Mozilla/5.0 (compatible; llm-wiki-skill/1.0)"
 MAX_LINE = 400
@@ -594,6 +598,29 @@ def via_conector(nome: str, url: str):
     return mod.para_markdown(res), mod.nome_do_arquivo(res), subpasta, ficha, res
 
 
+def via_leitor_web(url: str, html):
+    """(texto, método, resultado) de uma página comum pelo conector geral (hoje, `conectores/web`).
+
+    `html`: os bytes do HTML já baixado, ou False quando o site recusou o pedido direto. O conector tenta
+    os caminhos do manifesto na ordem (grátis primeiro) e recusa o que não é leitura. Sem leitura inteira
+    mas com uma leitura recusada, devolve a recusada: as checagens do `fetch_one` (espelho da
+    documentação, página de erro, login) decidem o que dizer. (None, None, resultado) quando nada veio."""
+    nome = C.geral(url)
+    try:
+        mod = C.modulo(nome, "ler") if nome else None
+        res = mod.ler(url, html=html) if mod else None
+    except Exception:
+        res = None
+    if not res:
+        return None, None, None
+    if res.get("ok"):
+        return res["texto"], res["de_onde"], res
+    recusada = (res.get(nome) or {}).get("recusada")
+    if recusada:
+        return recusada["texto"], recusada["caminho"], res
+    return None, None, res
+
+
 def via_scrapecreators(url: str):
     """(markdown, name, raw subfolder) for a social post, or None without the key or on failure."""
     kind = social_kind(url)
@@ -1024,7 +1051,7 @@ _ERRO_RE = re.compile(
     r"\battention required\b",
     re.I | re.M)
 # Methods whose text came from a web reader or the HTML converter (not a file, a repo or an API).
-WEB_READERS = {"context-dev", "firecrawl", "exa (grátis)", "stdlib-html"}
+WEB_READERS = {"crw", "context-dev", "firecrawl", "exa (grátis)", "stdlib-html"}
 _CURTO = 2000  # visible characters; error and shell pages are short, articles are not
 
 
@@ -1233,6 +1260,34 @@ def conferir_tamanho(text: str, html_bytes: bytes) -> dict:
                                  "o corpo pode ter ficado de fora."}
 
 
+_CRW_BLOQUEIO_RE = re.compile(r"anti-?bot|captcha|forbidden|too many requests|blocked", re.I)
+
+
+def via_crw(url: str, raw: bool = False, espera: int = 120) -> dict | None:
+    """A página lida neste computador pelo crw (github.com/fastcrw/crw), ou None.
+
+    Devolve {"texto", "status", "avisos", "renderizado", "titulo"}. `raw` pede a página inteira, sem o
+    corte de "conteúdo principal". None quando o programa não existe, foi desligado
+    (LLM_WIKI_SEM_CRW=1), deu erro ou demorou demais.
+    O crw recusa redirecionamento para endereço interno, mas não o endereço dado: quem chama já
+    passou a URL pelo `host_problem`."""
+    prog = None if os.environ.get("LLM_WIKI_SEM_CRW") == "1" else shutil.which("crw")
+    if not prog:
+        return None
+    try:
+        r = subprocess.run([prog, "scrape", url, "--format", "json"] + (["--raw"] if raw else []),
+                           capture_output=True, text=True, timeout=espera)
+        d = json.loads(r.stdout[r.stdout.index("{"):]) if r.returncode == 0 else None
+    except (subprocess.TimeoutExpired, OSError, ValueError):
+        return None
+    if not isinstance(d, dict) or not isinstance(d.get("markdown"), str):
+        return None
+    meta = d.get("metadata") if isinstance(d.get("metadata"), dict) else {}
+    avisos = [a for a in [d.get("warning"), *(d.get("warnings") or [])] if isinstance(a, str) and a]
+    return {"texto": d["markdown"], "status": meta.get("statusCode"), "avisos": avisos,
+            "renderizado": meta.get("renderedWith") or "", "titulo": meta.get("title") or ""}
+
+
 def via_context_dev(url: str) -> str | None:
     chave = SEG.segredo("CONTEXT_DEV_API_KEY")
     if not (chave and shutil.which("context-dev")):
@@ -1354,6 +1409,7 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
             return 0, {"ok": True, "method": "já estava no wiki", "path": str(old), "url": url,
                        "ja_existia": True}
     method, text, title, pdf_bytes = None, None, "", None
+    web = None  # o resultado do conector geral, quando a página passou por ele: vai para o placar dos caminhos
     html_body = None  # the page's HTML when a web reader replaced it: its size is checked against the text
 
     refused = secret_in_url(url) or host_problem(url)
@@ -1407,13 +1463,14 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
                     raise
                 body, ctype, direct_error = b"", "", e  # the site refused us: the remote readers may still get it
             if direct_error is not None:
-                text = via_context_dev(url)
-                method = "context-dev"
+                text, method, web = via_leitor_web(url, False)
+                if web and not dry_run:
+                    C.registrar(root, web)  # o placar conta o que falhou também
                 if not text:
-                    text, method = via_firecrawl(url), "firecrawl"
-                if not text:
-                    text, method = via_exa_keyless(url), "exa (grátis)"
-                if not text:
+                    nao_existe = web and (web.get(web["conector"]) or {}).get("nao_existe")
+                    if nao_existe:
+                        return 3, {"ok": False, "url": url, "method": "crw",
+                                   "error": web["etapas"]["texto"]["motivo"] + "; nada foi guardado."}
                     raise direct_error
             elif ctype.lower().startswith("image/"):
                 return _save_image(root, url, body, ctype, name_arg, dry_run)
@@ -1426,6 +1483,9 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
                         subprocess.run(["pdftotext", "-enc", "UTF-8", str(pf), str(pf.with_suffix(".txt"))], check=True)
                         text = pf.with_suffix(".txt").read_text(errors="replace")
                     method = "pdftotext"
+                if not text or len(text.strip()) < 200:
+                    crw = via_crw(url)
+                    text, method = (crw["texto"] if crw and crw.get("renderizado") == "pdf" else None), "crw (pdf)"
                 if not text or len(text.strip()) < 200:
                     text, method = via_context_dev(url), "context-dev (pdf)"
                 if not text or len(text.strip()) < 200:
@@ -1440,13 +1500,10 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
             else:
                 _, title = html_to_text(body)
                 html_body = body
-                text = via_context_dev(url)
-                method = "context-dev"
-                if not text:
-                    text, method = via_firecrawl(url), "firecrawl"
-                if not text:
-                    text, method = via_exa_keyless(url), "exa (grátis)"
-                if not text:
+                text, method, web = via_leitor_web(url, body)
+                if web and not dry_run:
+                    C.registrar(root, web)
+                if not text:  # sem o conector geral, ou nenhum caminho devolveu nada: o conversor próprio
                     text, _ = html_to_text(body)
                     method = "stdlib-html"
     except Exception as e:
@@ -1479,6 +1536,10 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
         tamanho = conector[3]
         if not dry_run:
             C.registrar(root, conector[4])
+    if web and method != "espelho-md":
+        parcial = web["etapas"].get("texto", {})
+        if parcial.get("estado") == "parcial" and (tamanho or {}).get("completa", True):
+            tamanho = {"completa": False, "motivo_incompleta": parcial.get("motivo", "")}
 
     text = wrap_long_lines(strip_base64_images(expand_tco_in_text(text.replace("\r\n", "\n"))))
     # sources that are not clean markdown must not be .md (Obsidian would parse their [[...]])

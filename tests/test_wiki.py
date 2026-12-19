@@ -20,6 +20,7 @@ S = SKILL / "scripts"
 sys.path.insert(0, str(S))
 os.environ["WIKI_CONECTORES_CONFIG"] = str(HERE / "nao-existe.json")  # os testes não leem a config do dono
 os.environ["WIKI_SEGREDOS_COFRE"] = "arquivo"  # os testes nunca tocam no cofre do sistema
+os.environ["LLM_WIKI_SEM_CRW"] = "1"  # os testes não rodam o crw de verdade (ele iria à rede)
 os.environ["WIKI_SEGREDOS_DIR"] = tempfile.mkdtemp()
 import wikilib as W  # noqa: E402
 import fetch_source as F  # noqa: E402
@@ -1409,7 +1410,7 @@ class TestNaoLeitura(unittest.TestCase):
         F.via_scrapecreators = lambda url: None
         F.via_context_dev = lambda url: None
         F.via_firecrawl = lambda url: reader_text
-        F.via_exa_keyless = lambda url: self.fail("o Exa não deve ser chamado")
+        F.via_exa_keyless = lambda url: None  # o Exa (grátis) agora vem antes dos pagos
         try:
             with tempfile.TemporaryDirectory() as t:
                 root = Path(t)

@@ -1,8 +1,8 @@
 # Conectores: o padrão
 
 Um conector lê **uma fonte** (X, Instagram, YouTube, uma página) e entrega ao wiki o texto pronto para o `raw/`.
-Leia este arquivo antes de criar ou mudar um conector. O conector do X (`x/`) é o exemplo completo; a pasta
-`_modelo/` é o ponto de partida de um novo.
+Leia este arquivo antes de criar ou mudar um conector. O conector do X (`x/`) é o exemplo completo de uma rede social; o `web/` é o conector geral, das páginas
+comuns; a pasta `_modelo/` é o ponto de partida de um novo.
 
 ## Regras que valem para todo conector
 
@@ -65,6 +65,7 @@ O nome da pasta é o nome do conector: minúsculas, sem acento, sem hífen (vira
 | `regras` | não | os números que dizem quando uma etapa valeu (mínimos, limites). Ficam aqui, não no código |
 | `entrada` | não | por tipo (`salvos`, `curtidas`), um caminho só |
 | `acoes_em_nome_do_dono` | não | `"grupo.acao": "o que faz, em uma frase"`. A chave é a mesma de `N.ligado(nome, "grupo.acao")` |
+| `geral` | não | `true` só no conector de reserva (hoje, o `web`): ele não disputa o link com os outros, ver "O conector geral" |
 
 Cada **caminho** (em `etapas` e em `entrada`):
 
@@ -162,6 +163,19 @@ Sozinho, pelo nome da pasta. Não edite o `fetch_source.py` nem o `wiki_revisao.
   `<wiki>/.wiki/<nome>-*.json`. A seção dele é escrita pelo próprio `rotina.texto_dos_avisos`. Rotina que
   quebra vira um aviso; a revisão não para.
 - **Opção só de um conector** (como `LLM_WIKI_X_SEM_VIDEO`) é lida dentro do `ler.py` dele, não na captura.
+
+### O conector geral
+
+Um conector com `"geral": true` é a reserva: lê a página quando nenhum conector próprio aceita o link e nenhum
+caminho da captura (GitHub, gist, PDF, arquivo, imagem) serve. Hoje é o `web/`. Só pode haver um.
+
+- `N.escolher(url)` nunca devolve o geral; `N.geral(url)` devolve.
+- A captura chama `ler(url, html=...)` com o HTML que já baixou (ou `False`, quando o site recusou o pedido
+  direto) e usa `res["texto"]` e `res["de_onde"]`: o caminho vira o `method` da fonte, e as checagens da
+  captura (página de erro, login, tamanho, espelho da documentação) continuam valendo por cima.
+- Leitura recusada por todos os caminhos fica em `res[<nome>]["recusada"]`, para a captura dizer o motivo.
+- O `web/` é o exemplo de **reserva em cadeia**: tenta os caminhos na ordem, recusa o que não é leitura e só
+  chega nos pagos quando os grátis falham. Um conector próprio que quiser a mesma disciplina copia o laço dele.
 
 ## Pronto quer dizer
 
