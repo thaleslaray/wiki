@@ -5,8 +5,9 @@ Uso:
   entrada.py autorizar                 abre o navegador para o dono autorizar o app (uma vez)
   entrada.py salvos   [--lista ARQ]    salvos novos desde a última rodada
   entrada.py curtidas [--lista ARQ]    curtidas novas desde a última rodada
-Precisa de X_CLIENT_ID (e X_CLIENT_SECRET, se o app for "confidential") no ambiente, e do endereço
-http://127.0.0.1:8765/callback cadastrado no app. O token fica em ~/.config/wiki/x-token.json (só o
+Precisa de X_CLIENT_ID (ou X_OAUTH2_CLIENT_ID; e X_CLIENT_SECRET, se o app for "confidential") e do endereço de
+volta cadastrado no app (X_REDIRECT_URI; padrão http://127.0.0.1:8765/callback). Quem já tem um token autorizado
+(ex.: do X Curator) usa `entrada.py importar-token ARQUIVO`. O token fica em ~/.config/wiki/x-token.json (só o
 dono lê). Onde cada lista parou fica em <wiki>/.wiki/x-entrada.json.
 """
 from __future__ import annotations
@@ -29,7 +30,7 @@ from conectores import nucleo as N  # noqa: E402
 API = "https://api.x.com/2"
 AUTORIZAR = "https://x.com/i/oauth2/authorize"
 TOKEN_URL = f"{API}/oauth2/token"
-VOLTA = "http://127.0.0.1:8765/callback"
+VOLTA = (os.environ.get("X_REDIRECT_URI") or N.config("x").get("redirect_uri") or "http://127.0.0.1:8765/callback")
 ESCOPOS = "tweet.read users.read bookmark.read like.read offline.access tweet.write dm.read"
 TOKEN = Path(os.environ.get("WIKI_X_TOKEN", Path.home() / ".config" / "wiki" / "x-token.json"))
 TIPOS = {"salvos": "bookmarks", "curtidas": "liked_tweets"}
@@ -83,15 +84,29 @@ def autorizar() -> str:
         def log_message(self, *a):
             pass
 
-    servidor = http.server.HTTPServer(("127.0.0.1", 8765), Volta)
     print(f"Abrindo o navegador para autorizar. Se não abrir, cole este endereço:\n{url}", file=sys.stderr)
     webbrowser.open(url)
-    servidor.handle_request()
-    servidor.server_close()
+    if VOLTA.startswith("http://127.0.0.1:8765/"):
+        servidor = http.server.HTTPServer(("127.0.0.1", 8765), Volta)
+        servidor.handle_request()
+        servidor.server_close()
+    else:  # o app usa outro endereço de volta: o dono cola o endereço em que o navegador parou
+        colado = input("Depois de autorizar, cole aqui o endereço completo em que o navegador parou: ").strip()
+        recebido.update({k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(colado).query).items()})
     if recebido.get("state") != estado or not recebido.get("code"):
         raise SystemExit(f"autorização não concluída: {recebido.get('error', 'sem código')}")
     _guardar_token(_pedir_token({"grant_type": "authorization_code", "code": recebido["code"],
                                  "redirect_uri": VOLTA, "code_verifier": verificador}))
+    return eu()["username"]
+
+
+def importar_token(arquivo: str) -> str:
+    """Reaproveita um token já autorizado (ex.: o do X Curator): copia o refresh_token, renova e
+    devolve o @ autorizado. O arquivo de origem não é alterado."""
+    origem = json.loads(Path(os.path.expanduser(arquivo)).read_text(encoding="utf-8"))
+    if not origem.get("refresh_token"):
+        raise SystemExit("o arquivo não tem refresh_token")
+    _guardar_token({"refresh_token": origem["refresh_token"], "scope": origem.get("scope", ""), "vence_em": 0})
     return eu()["username"]
 
 
@@ -176,12 +191,16 @@ def main() -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
     import wikilib as W
     ap = argparse.ArgumentParser(description="Salvos e curtidas do X pela API oficial.")
-    ap.add_argument("acao", choices=["autorizar", "salvos", "curtidas"])
+    ap.add_argument("acao", choices=["autorizar", "importar-token", "salvos", "curtidas"])
+    ap.add_argument("arquivo", nargs="?", help="com importar-token: o arquivo do token já autorizado")
     ap.add_argument("--wiki")
     ap.add_argument("--maximo", type=int, default=300)
     ap.add_argument("--lista", help="grava os links num arquivo, um por linha (para o fetch_source --lista)")
     ap.add_argument("--nao-marcar", action="store_true", help="não lembra onde parou (para testar)")
     a = ap.parse_args()
+    if a.acao == "importar-token":
+        print(json.dumps({"ok": True, "autorizado": importar_token(a.arquivo)}, ensure_ascii=False))
+        return 0
     if a.acao == "autorizar":
         print(json.dumps({"ok": True, "autorizado": autorizar()}, ensure_ascii=False))
         return 0

@@ -10,20 +10,20 @@ Reescrito a partir das peças do X Curator do dono, só com o que alimenta o wik
 As três opções agem em nome do dono e começam desligadas em ~/.config/wiki/conectores.json:
   {"x": {"isca": {"responder": true, "ler_dm": true, "cadastrar_email": true}}}
 O andamento de cada post fica em <wiki>/.wiki/x-isca.json; cada ação é registrada lá.
-O Gmail é lido por IMAP com senha de app: GMAIL_ADDRESS e GMAIL_APP_PASSWORD no ambiente.
+O Gmail é lido pela API, só leitura: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET e GMAIL_ADDRESS no ambiente e o token em
+~/.config/wiki/gmail-token.json (quem já autorizou em outro projeto usa `isca.py --importar-gmail ARQUIVO`).
 """
 from __future__ import annotations
 
 import datetime as dt
-import email
-import imaplib
+import base64
+import html
 import json
 import os
 import re
 import sys
 import time
 import urllib.parse
-from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -142,41 +142,110 @@ def enviar_formulario(form: dict, endereco: str) -> bool:
         return False
 
 
-# ---------------------------------------------------------------- Gmail (IMAP, senha de app)
-def emails_desde(desde: dt.datetime, remetente_dominio: str | None = None) -> list[dict]:
-    """[{'de', 'assunto', 'quando', 'links'}] dos e-mails chegados depois de `desde`."""
-    caixa = imaplib.IMAP4_SSL("imap.gmail.com")
-    try:
-        caixa.login(os.environ["GMAIL_ADDRESS"], os.environ["GMAIL_APP_PASSWORD"])
-        caixa.select("INBOX", readonly=True)
-        criterio = f'(SINCE "{desde.strftime("%d-%b-%Y")}")'
-        if remetente_dominio:
-            criterio = f'(SINCE "{desde.strftime("%d-%b-%Y")}" FROM "{remetente_dominio}")'
-        _, ids = caixa.search(None, criterio)
-        saida = []
-        for i in (ids[0].split() if ids and ids[0] else [])[-30:]:
-            _, dados = caixa.fetch(i, "(RFC822)")
-            msg = email.message_from_bytes(dados[0][1])
-            try:
-                quando = parsedate_to_datetime(msg.get("Date"))
-            except (TypeError, ValueError):
-                continue
-            if quando.timestamp() < desde.timestamp():
-                continue
-            corpo = ""
-            for parte in msg.walk():
-                if parte.get_content_type() in ("text/plain", "text/html"):
-                    corpo += (parte.get_payload(decode=True) or b"").decode(parte.get_content_charset() or "utf-8",
-                                                                            errors="replace")
-            links = [u.rstrip(".,;:!?)\"'") for u in URL_RE.findall(corpo)]
-            saida.append({"de": msg.get("From", ""), "assunto": msg.get("Subject", ""), "quando": quando.isoformat(),
-                          "links": list(dict.fromkeys(links))})
-        return saida
-    finally:
-        try:
-            caixa.logout()
-        except Exception:
+# ---------------------------------------------------------------- Gmail (API, só leitura)
+GMAIL_TOKEN = Path(os.environ.get("WIKI_GMAIL_TOKEN", Path.home() / ".config" / "wiki" / "gmail-token.json"))
+GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me"
+
+
+def importar_token_gmail(arquivo: str) -> int:
+    """Reaproveita um token do Gmail já autorizado (escopo gmail.readonly). Devolve quantas mensagens
+    a caixa tem, só para provar que o acesso funciona. O arquivo de origem não é alterado."""
+    origem = json.loads(Path(os.path.expanduser(arquivo)).read_text(encoding="utf-8"))
+    GMAIL_TOKEN.parent.mkdir(parents=True, exist_ok=True)
+    GMAIL_TOKEN.write_text(json.dumps({"refresh_token": origem["refresh_token"], "vence_em": 0}), encoding="utf-8")
+    os.chmod(GMAIL_TOKEN, 0o600)
+    return int(_gmail("/profile").get("messagesTotal", 0))
+
+
+def autorizar_gmail() -> int:
+    """Abre o navegador para o dono autorizar a leitura do Gmail (só leitura) e guarda o token.
+    Usa o endereço de volta do app (GMAIL_REDIRECT_URI; padrão http://localhost:8089/callback)."""
+    import http.server
+    import secrets
+    import webbrowser
+    volta = os.environ.get("GMAIL_REDIRECT_URI", "http://localhost:8089/callback")
+    estado = secrets.token_urlsafe(16)
+    url = "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode({
+        "client_id": os.environ["GMAIL_CLIENT_ID"], "redirect_uri": volta, "response_type": "code",
+        "scope": "https://www.googleapis.com/auth/gmail.readonly", "access_type": "offline", "prompt": "consent",
+        "state": estado})
+    recebido: dict = {}
+
+    class Volta(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            recebido.update({k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).items()})
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.end_headers()
+            self.wfile.write("Pronto, pode fechar esta aba.".encode())
+
+        def log_message(self, *a):
             pass
+
+    partes = urllib.parse.urlsplit(volta)
+    servidor = http.server.HTTPServer((partes.hostname or "localhost", partes.port or 80), Volta)
+    print(f"Abrindo o navegador para autorizar o Gmail. Se não abrir, cole este endereço:\n{url}", file=sys.stderr)
+    webbrowser.open(url)
+    servidor.handle_request()
+    servidor.server_close()
+    if recebido.get("state") != estado or not recebido.get("code"):
+        raise SystemExit(f"autorização não concluída: {recebido.get('error', 'sem código')}")
+    corpo = urllib.parse.urlencode({"grant_type": "authorization_code", "code": recebido["code"], "redirect_uri": volta,
+                                    "client_id": os.environ["GMAIL_CLIENT_ID"],
+                                    "client_secret": os.environ.get("GMAIL_CLIENT_SECRET", "")}).encode()
+    novo = json.loads(N.abrir("https://oauth2.googleapis.com/token",
+                              {"Content-Type": "application/x-www-form-urlencoded"}, dados=corpo, metodo="POST"))
+    GMAIL_TOKEN.parent.mkdir(parents=True, exist_ok=True)
+    GMAIL_TOKEN.write_text(json.dumps({"refresh_token": novo["refresh_token"], "access_token": novo["access_token"],
+                                       "vence_em": time.time() + int(novo.get("expires_in", 3600)) - 60}),
+                           encoding="utf-8")
+    os.chmod(GMAIL_TOKEN, 0o600)
+    return int(_gmail("/profile").get("messagesTotal", 0))
+
+
+def _gmail_token() -> str:
+    dados = json.loads(GMAIL_TOKEN.read_text(encoding="utf-8"))
+    if time.time() >= dados.get("vence_em", 0):
+        corpo = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": dados["refresh_token"],
+                                        "client_id": os.environ.get("GMAIL_CLIENT_ID", ""),
+                                        "client_secret": os.environ.get("GMAIL_CLIENT_SECRET", "")}).encode()
+        novo = json.loads(N.abrir("https://oauth2.googleapis.com/token",
+                                  {"Content-Type": "application/x-www-form-urlencoded"}, dados=corpo, metodo="POST"))
+        dados.update(access_token=novo["access_token"], vence_em=time.time() + int(novo.get("expires_in", 3600)) - 60)
+        GMAIL_TOKEN.write_text(json.dumps(dados), encoding="utf-8")
+    return dados["access_token"]
+
+
+def _gmail(caminho: str, params: dict | None = None) -> dict:
+    url = GMAIL_API + caminho + ("?" + urllib.parse.urlencode(params) if params else "")
+    return json.loads(N.abrir(url, {"Authorization": f"Bearer {_gmail_token()}"}))
+
+
+def _partes(payload: dict) -> str:
+    texto = ""
+    if payload.get("mimeType") in ("text/plain", "text/html") and (payload.get("body") or {}).get("data"):
+        dados = payload["body"]["data"]
+        texto += base64.urlsafe_b64decode(dados + "=" * (-len(dados) % 4)).decode("utf-8", errors="replace")
+    for p in payload.get("parts") or []:
+        texto += _partes(p)
+    return texto
+
+
+def emails_desde(desde: dt.datetime, remetente_dominio: str | None = None) -> list[dict]:
+    """[{'de', 'assunto', 'quando', 'links'}] dos e-mails chegados depois de `desde` (até 30)."""
+    busca = f"after:{int(desde.timestamp())}" + (f" from:{remetente_dominio}" if remetente_dominio else "")
+    lista = _gmail("/messages", {"q": busca, "maxResults": 30}).get("messages") or []
+    saida = []
+    for m in lista:
+        msg = _gmail(f"/messages/{m['id']}", {"format": "full"})
+        cab = {h["name"].lower(): h["value"] for h in (msg.get("payload") or {}).get("headers", [])}
+        corpo = _partes(msg.get("payload") or {})
+        links = [u.rstrip(".,;:!?)\"'") for u in URL_RE.findall(html.unescape(corpo))]
+        saida.append({"de": cab.get("from", ""), "assunto": cab.get("subject", ""),
+                      "quando": dt.datetime.fromtimestamp(int(msg.get("internalDate", 0)) / 1000,
+                                                          dt.timezone.utc).isoformat(),
+                      "links": list(dict.fromkeys(links))})
+    return saida
 
 
 CONFIRMAR = re.compile(r"(?i)confirm|verif|subscribe|opt-?in|ativar|confirmar")
@@ -289,8 +358,16 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Post isca do X: classifica, responde, lê a DM e guarda o material.")
     ap.add_argument("--wiki")
     ap.add_argument("--posts", help="JSON de entrada.py salvos (o campo 'novos'); sem ele, lista os salvos novos")
+    ap.add_argument("--autorizar-gmail", action="store_true", help="autoriza a leitura do Gmail no navegador")
+    ap.add_argument("--importar-gmail", help="arquivo de um token do Gmail já autorizado")
     ap.add_argument("--so-classificar", action="store_true", help="só mostra quais posts são isca, sem agir")
     a = ap.parse_args()
+    if a.autorizar_gmail:
+        print(json.dumps({"ok": True, "mensagens_na_caixa": autorizar_gmail()}))
+        return 0
+    if a.importar_gmail:
+        print(json.dumps({"ok": True, "mensagens_na_caixa": importar_token_gmail(a.importar_gmail)}))
+        return 0
     root = W.wiki_root(a.wiki)
     if a.posts:
         dados = json.loads(Path(a.posts).read_text(encoding="utf-8"))
