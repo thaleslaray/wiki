@@ -102,3 +102,24 @@ arquivo só do dono). Nunca pelo chat: o dono copia, o script lê a área de tra
 
 `doctor.py --conector x` mostra o que está pronto, o que falta e o placar de cada caminho;
 `doctor.py --conector x --ao-vivo` lê os links de `testes/casos.json` de verdade.
+
+## Rodada da noite
+
+`rotina.py rodar` faz, de uma vez: lista os salvos e as curtidas novos (`entrada.py`), guarda cada post em `raw/`
+pelo caminho normal de captura (4 por vez) e roda o post isca. Não cria página: isso é da skill, quando o dono
+abre o wiki. Nunca levanta erro: o que falhou fica anotado em `<wiki>/.wiki/x-rotina.json`.
+
+- **Limite por noite:** 30 posts por tipo (`x.rotina.maximo`); `x.rotina.tipos` escolhe entre `salvos` e
+  `curtidas`. A primeira rodada não traz o histórico inteiro.
+- **Post que falhou** entra de novo nas noites seguintes, até 3 tentativas; depois a revisão avisa que desistiu.
+- **Agendar no Mac:** `rotina.py agendar --wiki <wiki> --hora 5` cria o LaunchAgent `com.wiki.rotina-x`
+  (todo dia às 5h; com o Mac dormindo, roda ao acordar). `rotina.py agendada` mostra; `desagendar` tira. A saída
+  de cada rodada fica em `~/.config/wiki/rotina-x.log`. No Windows ainda não há agendamento automático.
+- **Avisos na revisão da manhã** (`rotina.py avisos`, mostrados pelo `wiki_revisao.py` na seção "Do X"):
+  - só o dono pode fazer: comentar a palavra do post isca (até ele dizer que fez: `rotina.py feito <id>`),
+    autorizar o X de novo, destravar o chat;
+  - para saber, por 3 dias: material que chegou, página de que só veio o começo, DM sem material, autor que
+    não mandou a DM, falha da rodada, rodada parada há mais de 36 horas;
+  - quantos posts guardados ainda esperam virar página.
+
+Testado em 19/12/2026 num wiki de teste, com a conta real: 6 posts novos, 4 guardados (2 já estavam), 24 s.

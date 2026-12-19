@@ -756,3 +756,115 @@ class TestDesembrulharX(unittest.TestCase):
                  "https://www.google.com/search?q=teste": "https://www.google.com/search?q=teste"}
         for entrada, saida in casos.items():
             self.assertEqual(CXA.desembrulhar(entrada), saida, entrada)
+
+
+from conectores.x import rotina as RT  # noqa: E402
+
+
+class TestRotinaX(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        for pasta in ("raw/articles", "sources", ".wiki"):
+            (self.root / pasta).mkdir(parents=True)
+        self.antes = (EN.listar, RT.capturar, IS.rodada)
+        self.baixados = []
+        EN.listar = lambda root, tipo, maximo=300, marcar=True: {
+            "novos": [{"id": "1", "url": "https://x.com/ana/status/1", "autor": "ana", "texto": "oi"}]
+            if tipo == "salvos" else [], "custo_estimado_usd": 0.001}
+        RT.capturar = self._capturar
+        IS.rodada = lambda root, posts, espera=180: {"estados": {}}
+        self.falha = set()
+
+    def tearDown(self):
+        EN.listar, RT.capturar, IS.rodada = self.antes
+        self.tmp.cleanup()
+
+    def _capturar(self, root, url):
+        self.baixados.append(url)
+        if url in self.falha:
+            return {"ok": False, "erro": "fora do ar"}
+        arq = self.root / "raw" / "articles" / (url.rsplit("/", 1)[-1] + ".md")
+        arq.write_text("post\n")
+        return {"ok": True, "path": str(arq), "ja_existia": False}
+
+    def _isca(self, **campos):
+        item = {"url": "https://x.com/ana/status/7", "autor": "ana", "palavra": "KIT", "estado": "esperando_dm",
+                "acoes": [{"quando": "2026-12-19T05:00:00", "acao": "pediu ao dono"}],
+                "pede_ao_dono": ['comentar "KIT"', "seguir @ana"], **campos}
+        (self.root / ".wiki" / "x-isca.json").write_text(json.dumps({"7": item}))
+
+    AGORA = __import__("datetime").datetime(2026, 12, 19, 8, 0)
+
+    def test_100_rodada_guarda_o_que_e_novo_e_avisa_que_espera_pagina(self):
+        r = RT.rodar(self.root)
+        self.assertEqual((r["novos"], r["capturados"], r["falharam"], r["erros"]), (1, 1, 0, []))
+        a = RT.avisos(self.root, self.AGORA)
+        self.assertEqual(a["esperando"]["quantos"], 1)
+        (self.root / "sources" / "1.md").write_text("# estudo\n")  # a skill fez a página
+        self.assertEqual(RT.avisos(self.root, self.AGORA)["esperando"]["quantos"], 0)
+
+    def test_101_post_que_falhou_volta_nas_noites_seguintes_e_depois_para(self):
+        self.falha = {"https://x.com/ana/status/1"}
+        r = RT.rodar(self.root)
+        self.assertEqual((r["capturados"], r["falharam"]), (0, 1))
+        EN.listar = lambda *a, **k: {"novos": [], "custo_estimado_usd": 0}
+        RT.rodar(self.root)
+        RT.rodar(self.root)
+        self.assertEqual(len(self.baixados), 3)
+        r = RT.rodar(self.root)  # quarta noite: desistiu
+        self.assertEqual(len(self.baixados), 3)
+        self.assertEqual(r["desistiu"], ["https://x.com/ana/status/1"])
+        self.assertTrue(any(i["tipo"] == "desistiu" for i in RT.avisos(self.root, self.AGORA)["saber"]))
+
+    def test_102_x_recusou_o_acesso_vira_pedido_ao_dono_e_a_rodada_nao_cai(self):
+        def recusa(*a, **k):
+            raise SystemExit("o X ainda não foi autorizado")
+        EN.listar = recusa
+        IS.rodada = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("quebrou"))
+        r = RT.rodar(self.root)
+        self.assertEqual([e["onde"] for e in r["erros"]], ["salvos", "curtidas", "post isca"])
+        a = RT.avisos(self.root, __import__("datetime").datetime.now())
+        self.assertTrue(any(i["tipo"] == "autorizar" for i in a["fazer"]))
+        self.assertTrue(any("post isca" in i["texto"] for i in a["saber"]))
+
+    def test_103_pede_o_comentario_ate_o_dono_dizer_que_fez(self):
+        self._isca()
+        a = RT.avisos(self.root, self.AGORA)
+        self.assertEqual([i["tipo"] for i in a["fazer"]], ["comentar"])
+        self.assertIn('comentar "KIT", seguir @ana', a["fazer"][0]["texto"])
+        self.assertTrue(RT.feito(self.root, "7"))
+        self.assertFalse(RT.feito(self.root, "não existe"))
+        self.assertEqual(RT.avisos(self.root, self.AGORA)["fazer"], [])
+        self.assertEqual(json.loads((self.root / ".wiki" / "x-isca.json").read_text())["7"]["estado"], "esperando_dm")
+
+    def test_104_resultado_do_post_isca_aparece_por_poucos_dias(self):
+        for estado, tipo in (("so_a_previa", "so_a_previa"), ("material_guardado", "chegou"), ("sem_dm", "sem_dm"),
+                             ("link_sem_material", "sem_material")):
+            self._isca(estado=estado, material="raw/articles/guia.md", dm={"links": ["https://exemplo.com/p"]})
+            a = RT.avisos(self.root, self.AGORA)
+            self.assertEqual([i["tipo"] for i in a["saber"]], [tipo], estado)
+            self.assertEqual(a["fazer"], [])
+            depois = self.AGORA + __import__("datetime").timedelta(days=5)
+            self.assertEqual(RT.avisos(self.root, depois)["saber"], [], estado)
+
+    def test_105_chat_travado_e_rodada_parada_viram_aviso(self):
+        self._isca(dono_fez=True, acoes=[{"quando": "2026-12-19T05:00:00", "acao": "não leu a DM"}])
+        (self.root / ".wiki" / "x-rotina.json").write_text(json.dumps({"ultima": {"quando": "2026-12-15T05:00:00"}}))
+        a = RT.avisos(self.root, self.AGORA)
+        self.assertEqual([i["tipo"] for i in a["fazer"]], ["chat"])
+        self.assertEqual([i["tipo"] for i in a["saber"]], ["parada"])
+
+    def test_106_a_revisao_da_manha_mostra_os_avisos_do_x(self):
+        import wiki_revisao as RV
+        self.assertEqual(RV.avisos_dos_conectores(self.root), {})  # wiki sem conector: nada muda na revisão
+        self._isca()
+        RT.rodar(self.root)
+        rev = RV.montar(self.root, self.AGORA.date(), 10, False)
+        saida = RV.texto(rev)
+        self.assertIn("## Do X", saida)
+        self.assertIn('comentar "KIT"', saida)
+        self.assertIn('"já comentei no 7"', saida)
+        self.assertIn("1 post(s) do X guardado(s) esperando virar página", saida)
+        self.assertLess(saida.index("## Do X"), saida.index("Nada para decidir hoje."))
+        self.assertEqual(RT.texto_dos_avisos({"fazer": [], "saber": [], "esperando": {"quantos": 0}}), [])

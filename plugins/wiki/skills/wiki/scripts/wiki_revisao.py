@@ -116,6 +116,18 @@ def auto_guardar(root: Path, fs: list[dict], hoje: dt.date, gravar: bool) -> lis
     return feitos
 
 
+def avisos_dos_conectores(root: Path) -> dict:
+    """O que a rodada da noite dos conectores deixou para o dono (hoje, só o do X). Sem conector em uso, {}."""
+    if not (root / ".wiki" / "x-rotina.json").exists() and not (root / ".wiki" / "x-isca.json").exists():
+        return {}
+    try:
+        from conectores.x import rotina
+        return {"x": rotina.avisos(root)}
+    except Exception as e:  # a revisão não para por causa de um conector
+        return {"x": {"fazer": [], "esperando": {"quantos": 0},
+                      "saber": [{"tipo": "erro", "texto": f"Não consegui ler os avisos do X: {type(e).__name__}: {e}"}]}}
+
+
 def montar(root: Path, hoje: dt.date, n: int, gravar: bool) -> dict:
     fs = fontes(root)
     auto = auto_guardar(root, fs, hoje, gravar)
@@ -180,6 +192,7 @@ def montar(root: Path, hoje: dt.date, n: int, gravar: bool) -> dict:
     rev = {"data": hoje.isoformat(), "itens": itens, "temas": temas, "propor_descarte": descarte,
            "auto_guardadas": auto, "fila_restante": max(0, len(novas) - len(escolhidas)),
            "temas_restantes": temas_restantes}
+    rev["conectores"] = avisos_dos_conectores(root)
     if gravar:
         d = root / ".wiki"
         d.mkdir(exist_ok=True)
@@ -194,6 +207,10 @@ def montar(root: Path, hoje: dt.date, n: int, gravar: bool) -> dict:
 
 def texto(rev: dict) -> str:
     L = [f"# Revisão de {rev['data']}", ""]
+    x = (rev.get("conectores") or {}).get("x")
+    if x:
+        from conectores.x import rotina
+        L += rotina.texto_dos_avisos(x)
     testes = [i for i in rev["itens"] if i["tipo"] == "teste"]
     novas = [i for i in rev["itens"] if i["tipo"] == "nova"]
     voltam = [i for i in rev["itens"] if i["tipo"] == "volta"]
