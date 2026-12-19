@@ -29,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from conectores import nucleo as N  # noqa: E402
+from conectores.x import caixa as CX  # noqa: E402
 from conectores.x import entrada as E  # noqa: E402
 
 ASPAS = "[\"'“”‘’«»`*]?"
@@ -310,20 +311,25 @@ def rodada(root: Path, posts: list[dict], espera_email: int = 180) -> dict:
                 it["material"] = r["path"]
                 it["estado"] = "material_guardado"
                 break
-            if N.ligado("x", "isca.cadastrar_email") and N.segredo("GMAIL_ADDRESS"):
-                cadastro = cadastrar_e_buscar(root, link, it["url"], espera_email)
+            if N.ligado("x", "isca.cadastrar_email") and (CX.pronta() is None or N.segredo("GMAIL_ADDRESS")):
+                cadastro = cadastrar_e_buscar(root, link, it["url"], espera_email, it, i)
                 it["acoes"].append({"quando": _agora(), "acao": "cadastro", **cadastro})
                 if cadastro.get("material"):
                     it["material"], it["estado"] = cadastro["material"], "material_guardado"
                     break
         else:
             it["estado"] = "link_sem_material"
+    vencidos = apagar_enderecos_vencidos(estado) if CX.pronta() is None else []
     _gravar(arq, estado)
-    return {"classificados": feito, "estados": {i: it["estado"] for i, it in estado.items()}}
+    return {"classificados": feito, "enderecos_apagados": vencidos, "estados": {i: it["estado"] for i, it in estado.items()}}
 
 
-def cadastrar_e_buscar(root: Path, link: str, post_url: str, espera: int = 180) -> dict:
-    """Preenche o formulário de e-mail da página, espera o e-mail, confirma e guarda o material."""
+def cadastrar_e_buscar(root: Path, link: str, post_url: str, espera: int = 180, item: dict | None = None,
+                       post_id: str = "") -> dict:
+    """Preenche o formulário de e-mail da página, espera o e-mail, confirma e guarda o material.
+
+    Usa a caixa do agente (um endereço só para este post, ver caixa.py) quando ela está pronta; senão, o
+    Gmail do dono (só leitura). O endereço usado fica anotado em `item['caixa']`."""
     try:
         html = N.abrir(link).decode("utf-8", errors="replace")
     except Exception as e:
@@ -331,25 +337,58 @@ def cadastrar_e_buscar(root: Path, link: str, post_url: str, espera: int = 180) 
     form = formulario_de_email(html, link)
     if not form:
         return {"ok": False, "motivo": "a página não tem formulário de e-mail"}
+    usar_caixa = CX.pronta() is None and post_id
+    if usar_caixa:
+        criado = CX.criar(post_id)
+        if item is not None:
+            item["caixa"] = {**criado, "criado": time.time()}
+        endereco = criado["endereco"]
+        time.sleep(5)  # a regra nova leva alguns segundos para valer
+    else:
+        endereco = N.segredo("GMAIL_ADDRESS")
+        if not endereco:
+            return {"ok": False, "motivo": "sem caixa do agente e sem Gmail configurado"}
     inicio = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)
-    if not enviar_formulario(form, N.segredo("GMAIL_ADDRESS")):
-        return {"ok": False, "motivo": "o formulário recusou o envio"}
+    if not enviar_formulario(form, endereco):
+        return {"ok": False, "motivo": "o formulário recusou o envio", "endereco": endereco}
     dominio = urllib.parse.urlsplit(link).hostname or ""
     dominio = ".".join(dominio.split(".")[-2:])
     limite = time.time() + espera
+    clicados: set = set()
     while time.time() < limite:
-        confirmar, material = links_do_material(emails_desde(inicio, dominio) or emails_desde(inicio))
+        recebidos = CX.mensagens(endereco) if usar_caixa else (emails_desde(inicio, dominio) or emails_desde(inicio))
+        confirmar, material = links_do_material(recebidos)
         for u in confirmar:
-            try:
-                N.abrir(u)
-            except Exception:
-                pass
+            if u not in clicados:
+                clicados.add(u)
+                try:
+                    N.abrir(u)
+                except Exception:
+                    pass
         for u in material:
             r = guardar_material(root, u, post_url)
             if r["ok"]:
-                return {"ok": True, "material": r["path"], "link": u}
+                if usar_caixa:
+                    CX.limpar(endereco)
+                return {"ok": True, "material": r["path"], "link": u, "endereco": endereco}
         time.sleep(15)
-    return {"ok": False, "motivo": f"nenhum e-mail com o material em {espera} s"}
+    return {"ok": False, "motivo": f"nenhum e-mail com o material em {espera} s", "endereco": endereco}
+
+
+def apagar_enderecos_vencidos(estado: dict) -> list[str]:
+    """Apaga os endereços da caixa com mais de N dias (padrão 7). Devolve os apagados."""
+    dias = CX.config().get("dias_do_endereco", 7)
+    apagados = []
+    for it in estado.values():
+        c = it.get("caixa")
+        if c and c.get("regra") and not c.get("apagado") and time.time() - c.get("criado", 0) > dias * 86400:
+            try:
+                CX.apagar(c["regra"])
+                c["apagado"] = time.time()
+                apagados.append(c["endereco"])
+            except RuntimeError:
+                pass
+    return apagados
 
 
 def main() -> int:

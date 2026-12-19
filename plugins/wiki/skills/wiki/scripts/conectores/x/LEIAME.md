@@ -42,6 +42,12 @@ Responder, ler DMs e cadastrar o e-mail agem em nome do dono: ligar em `~/.confi
 
 Custo da API: US$ 0,015 por resposta e US$ 0,010 por DM lida. Cada ação fica em `<wiki>/.wiki/x-isca.json`.
 
+## Caixa de e-mail do agente
+
+No cadastro do post isca, o conector usa um endereço só para aquele post (`isca-<id>@<domínio>`), numa caixa na
+Cloudflare (`caixa.py` e `caixa-cloudflare/`), em vez do e-mail do dono. A técnica completa, para reaproveitar:
+`docs/tecnicas/caixa-de-email-do-agente.md`.
+
 ## Chaves
 
 Todas no cofre do wiki (`wiki_segredos.py`): Chaves do macOS ou Gerenciador de Credenciais do Windows (reserva:

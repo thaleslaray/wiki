@@ -387,3 +387,62 @@ class TestAutorizarX(unittest.TestCase):
             EN.autorizar_concluir()
         self.assertEqual(self.pedidos, [])
 
+
+
+from conectores.x import caixa as CXA  # noqa: E402
+
+
+class TestCaixaX(unittest.TestCase):
+    BRUTO = (b"From: Autor <autor@exemplo.com>\r\nTo: isca-9@dominio.com\r\nSubject: Seu guia\r\n"
+             b"MIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=b\r\n\r\n"
+             b"--b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nConfirme: https://exemplo.com/confirm?t=1\r\n"
+             b"--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n"
+             b"<p>Baixe <a href=\"https://exemplo.com/download/guia.pdf?a=1&amp;b=2\">aqui</a></p>\r\n--b--\r\n")
+
+    def test_60_le_o_email_bruto(self):
+        m = CXA.ler_bruto(self.BRUTO)
+        self.assertEqual(m["assunto"], "Seu guia")
+        self.assertIn("https://exemplo.com/confirm?t=1", m["links"])
+        self.assertIn("https://exemplo.com/download/guia.pdf?a=1&b=2", m["links"])
+        confirmar, material = IS.links_do_material([m])
+        self.assertEqual(confirmar, ["https://exemplo.com/confirm?t=1"])
+        self.assertEqual(material, ["https://exemplo.com/download/guia.pdf?a=1&b=2"])
+
+    def test_61_cadastro_usa_a_caixa_e_limpa_depois(self):
+        import base64
+        antes = (CXA.pronta, CXA.criar, CXA.mensagens, CXA.limpar, IS.enviar_formulario, IS.guardar_material,
+                 N.abrir, IS.time.sleep)
+        chamadas = []
+        CXA.pronta = lambda: None
+        CXA.criar = lambda pid: chamadas.append(("criar", pid)) or {"endereco": f"isca-{pid}@d.com", "regra": "r1"}
+        CXA.mensagens = lambda end: [CXA.ler_bruto(self.BRUTO)]
+        CXA.limpar = lambda end: chamadas.append(("limpar", end)) or 1
+        IS.enviar_formulario = lambda form, end: chamadas.append(("form", end)) or True
+        IS.guardar_material = lambda root, u, post: {"ok": True, "path": "raw/papers/guia.md"}
+        N.abrir = lambda url, *a, **k: (b'<form method="post"><input type="email" name="email"></form>'
+                                        if "pagina" in url else b"ok")
+        IS.time.sleep = lambda s: None
+        try:
+            item = {}
+            r = IS.cadastrar_e_buscar(Path("."), "https://exemplo.com/pagina", "https://x.com/a/status/9", 30, item, "9")
+        finally:
+            (CXA.pronta, CXA.criar, CXA.mensagens, CXA.limpar, IS.enviar_formulario, IS.guardar_material,
+             N.abrir, IS.time.sleep) = antes
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(r["endereco"], "isca-9@d.com")
+        self.assertEqual(chamadas, [("criar", "9"), ("form", "isca-9@d.com"), ("limpar", "isca-9@d.com")])
+        self.assertEqual(item["caixa"]["regra"], "r1")
+
+    def test_62_apaga_enderecos_vencidos(self):
+        antes = (CXA.apagar, CXA.config)
+        apagados = []
+        CXA.apagar = lambda regra: apagados.append(regra)
+        CXA.config = lambda: {"dias_do_endereco": 7}
+        try:
+            estado = {"1": {"caixa": {"endereco": "isca-1@d.com", "regra": "r1", "criado": 0}},
+                      "2": {"caixa": {"endereco": "isca-2@d.com", "regra": "r2", "criado": 9e12}}}
+            self.assertEqual(IS.apagar_enderecos_vencidos(estado), ["isca-1@d.com"])
+        finally:
+            CXA.apagar, CXA.config = antes
+        self.assertEqual(apagados, ["r1"])
+        self.assertIn("apagado", estado["1"]["caixa"])
