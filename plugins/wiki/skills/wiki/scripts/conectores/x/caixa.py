@@ -22,6 +22,7 @@ import html
 import json
 import re
 import subprocess
+import urllib.parse
 import sys
 import urllib.request
 from pathlib import Path
@@ -71,7 +72,7 @@ def criar(post_id: str) -> dict:
 
 
 def apagar(regra: str) -> None:
-    _cf("email-routing", "rules", "delete", regra, "--zone", config()["dominio"])
+    _cf("email-routing", "rules", "delete", regra, "--zone", config()["dominio"], "--force")
 
 
 def _pedir(caminho: str, metodo: str = "GET") -> dict:
@@ -84,6 +85,22 @@ def _pedir(caminho: str, metodo: str = "GET") -> dict:
 
 def _local(end: str) -> str:
     return end.split("@")[0].lower()
+
+
+_EMBRULHOS = {"www.google.com": "q", "google.com": "q", "l.facebook.com": "u", "lm.facebook.com": "u",
+              "l.instagram.com": "u", "out.reddit.com": "url"}
+
+
+def desembrulhar(url: str) -> str:
+    """Tira o redirecionamento que alguns remetentes põem em volta do link (google.com/url?q=...)."""
+    url = html.unescape(url)
+    partes = urllib.parse.urlsplit(url)
+    chave = _EMBRULHOS.get(partes.hostname or "")
+    if chave and partes.path in ("/url", "/l.php", "/"):
+        alvo = urllib.parse.parse_qs(partes.query).get(chave, [""])[0]
+        if alvo.startswith("http"):
+            return alvo
+    return url
 
 
 def ler_bruto(bruto: bytes) -> dict:
@@ -103,7 +120,7 @@ def ler_bruto(bruto: bytes) -> dict:
             conteudo = re.sub(r"<[^>]+>", " ", conteudo)
         texto += html.unescape(conteudo) + "\n"
         links += URL_RE.findall(conteudo)
-    links = [u.rstrip(".,;:!?)\"'") for u in links if u.startswith("http")]
+    links = [desembrulhar(u.rstrip(".,;:!?)\"'")) for u in links if u.startswith("http")]
     anexos = [p.get_filename() for p in msg.iter_attachments() if p.get_filename()]
     return {"de": str(msg.get("From", "")), "assunto": str(msg.get("Subject", "")), "quando": str(msg.get("Date", "")),
             "texto": re.sub(r"\s+\n", "\n", texto).strip(), "links": list(dict.fromkeys(links)), "anexos": anexos}

@@ -514,3 +514,14 @@ class TestAnexosX(unittest.TestCase):
         self.assertEqual(len(caminhos), 1)
         self.assertTrue(Path(caminhos[0]).exists())
 
+
+
+class TestDesembrulharX(unittest.TestCase):
+    def test_80_tira_o_redirecionamento_e_o_amp(self):
+        casos = {"https://www.google.com/url?q=https://exemplo.com/guia.pdf&amp;source=gmail&amp;sa=E":
+                 "https://exemplo.com/guia.pdf",
+                 "https://l.facebook.com/l.php?u=https%3A%2F%2Fexemplo.com%2Fa&h=x": "https://exemplo.com/a",
+                 "https://exemplo.com/a?x=1&amp;y=2": "https://exemplo.com/a?x=1&y=2",
+                 "https://www.google.com/search?q=teste": "https://www.google.com/search?q=teste"}
+        for entrada, saida in casos.items():
+            self.assertEqual(CXA.desembrulhar(entrada), saida, entrada)
