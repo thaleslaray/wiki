@@ -26,13 +26,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from conectores import nucleo as N  # noqa: E402
+from conectores.web import leitores as L  # noqa: E402
 
 NOME = Path(__file__).resolve().parent.name
 ETAPA = "texto"
 
 
 def _F():
-    """A captura, importada na hora: os leitores moram lá e os testes trocam cada um por nome."""
+    """A captura, importada na hora: as réguas de julgamento e o conversor próprio moram lá.
+    Os leitores moram ao lado, em `leitores.py` (`L`), e os testes trocam cada um por nome."""
     import fetch_source
     return fetch_source
 
@@ -43,7 +45,7 @@ def julgar(texto: str | None, html, minimo: int = 200) -> tuple[str, str]:
     F = _F()
     if not texto or len(texto.strip()) < minimo:
         return "recusada", "veio vazio ou curto demais"
-    corte = F.exa_cortado(texto)
+    corte = L.exa_cortado(texto)
     if corte is not None:
         return "recusada", f"veio cortado no caractere {corte}"
     motivo = F.nao_leitura(texto)
@@ -69,17 +71,17 @@ class NaoExiste(Exception):
 def _crw(url: str, html, regras: dict) -> tuple[str | None, str, dict]:
     F = _F()
     espera = int(regras.get("crw_espera_segundos", 120))
-    duas = F.via_crw_leituras(url, espera=espera, com_html=F.defuddle_disponivel())
+    duas = L.via_crw_leituras(url, espera=espera, com_html=L.defuddle_disponivel())
     if duas and duas.get("bloqueio"):
         return None, f"o site barrou a leitura ({duas['bloqueio']})", {}
-    d = duas["principal"] if duas else F.via_crw(url, espera=espera)
+    d = duas["principal"] if duas else L.via_crw(url, espera=espera)
     if not d:
         return None, "o crw não respondeu", {}
     if d.get("status") in (404, 410):
         raise NaoExiste(f"a página não existe (o site respondeu {d['status']})")
     if isinstance(d.get("status"), int) and d["status"] >= 400:
         return None, f"a página respondeu {d['status']}", {}
-    bloqueio = next((a for a in d.get("avisos", []) if F._CRW_BLOQUEIO_RE.search(a)), None)
+    bloqueio = next((a for a in d.get("avisos", []) if L._CRW_BLOQUEIO_RE.search(a)), None)
     if bloqueio:
         return None, f"o site barrou a leitura ({bloqueio})", {}
     numeros = {"modo": "conteúdo principal", "renderizado": d.get("renderizado") or "http"}
@@ -103,7 +105,7 @@ def _crw(url: str, html, regras: dict) -> tuple[str | None, str, dict]:
     # Sem o modo de duas leituras (crw antigo): a regra de antes, pela linha de comando.
     base = F._palavras(F.html_to_text(html)[0]) if html else 0
     if base >= F._HTML_MINIMO and prosa < base * float(regras.get("crw_prosa_minima_do_html", 0.5)):
-        inteira = F.via_crw(url, raw=True, espera=espera)
+        inteira = L.via_crw(url, raw=True, espera=espera)
         if inteira and F._palavras_de_prosa(inteira["texto"]) >= prosa * float(regras.get("crw_inteira_vezes", 2)):
             return inteira["texto"], "", {"modo": "página inteira", "renderizado": inteira.get("renderizado") or "http"}
     return d["texto"], "", numeros
@@ -116,9 +118,9 @@ def _com_defuddle(url: str, html: str | None, texto: str, numeros: dict, regras:
     pedaço (num fórum, a pergunta e a primeira resposta). A leitura do crw é a régua: o defuddle só fica
     se tiver quase todo o texto corrido dela (`defuddle_minimo_do_crw`) e passar no mesmo julgamento."""
     F = _F()
-    if not html or not F.defuddle_disponivel():
+    if not html or not L.defuddle_disponivel():
         return texto, "", numeros
-    d = F.via_defuddle(html, url, espera=int(regras.get("defuddle_espera_segundos", 60)))
+    d = L.via_defuddle(html, url, espera=int(regras.get("defuddle_espera_segundos", 60)))
     if not d:
         return texto, "", dict(numeros, extrator="crw (o defuddle não devolveu texto)")
     minimo = F._palavras_de_prosa(texto) * float(regras.get("defuddle_minimo_do_crw", 0.85))
@@ -133,7 +135,7 @@ def _com_defuddle(url: str, html: str | None, texto: str, numeros: dict, regras:
 
 def _texto_de(nome_da_funcao: str):
     def leitor(url: str, html, regras: dict) -> tuple[str | None, str, dict]:
-        texto = getattr(_F(), nome_da_funcao)(url)
+        texto = getattr(L, nome_da_funcao)(url)
         return (texto, "", {}) if texto else (None, "não devolveu a página", {})
     return leitor
 

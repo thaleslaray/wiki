@@ -4,6 +4,20 @@ Lê páginas comuns da web (artigo, blog, documentação, notícia, discussão) 
 É o **conector geral**: a captura só chega aqui quando o link não é de outro conector (X) nem de um caminho
 próprio do `fetch_source.py` (GitHub, gist, PDF, arquivo de texto, imagem, pasta do Drive).
 
+## Onde está cada coisa
+
+| Arquivo | O que faz |
+|---|---|
+| `manifesto.json` | os caminhos, na ordem, com custo e o que cada um exige; as regras (os números) |
+| `ler.py` | chama os leitores na ordem do manifesto, julga cada leitura e monta o resultado |
+| `leitores.py` | quem busca: `via_crw`, `via_crw_leituras`, `via_defuddle`, `via_exa_keyless`, `via_context_dev`, `via_firecrawl` |
+| `defuddle_extrair.cjs` | o apoio em Node que chama a biblioteca do defuddle |
+| `testes/` | os casos e as respostas gravadas |
+
+Do `fetch_source.py` este conector só usa o que é comum a toda captura: as réguas de julgamento, o conversor
+de HTML (o caminho `stdlib-html`), o `http_get` e as recusas de URL. A captura usa o `leitores.py` daqui no
+caminho de PDF.
+
 ## Ler (`ler.py`)
 
 | Ordem | Caminho | Onde roda | Custo | O que precisa |
@@ -34,7 +48,7 @@ Por isso o conector pede as duas leituras de uma vez, na mesma conversa com o pr
 
 1. **conteúdo principal:** o padrão do crw;
 2. **página inteira, sem os menus:** tudo, menos navegação, cabeçalho, rodapé, barra lateral, formulários e
-   scripts (a lista `CRW_FORA`, no `fetch_source.py`).
+   scripts (a lista `CRW_FORA`, no `leitores.py`).
 
 Se a segunda tem pelo menos 25% mais texto corrido que a primeira (`crw_limpa_vezes`, no manifesto), fica a
 segunda. Senão fica a primeira. Medido em 19/12/2026:
@@ -75,7 +89,7 @@ inteira" (`formats: ["markdown", "rawHtml"]`), e o defuddle roda neste computado
 - **Sem o defuddle** nada muda: o crw nem pede o HTML cru. `LLM_WIKI_SEM_DEFUDDLE=1` desliga.
 - **Por que um arquivo `.cjs`:** a linha de comando do defuddle, lendo da entrada padrão, não recebe o
   endereço da página, e sem o endereço as regras por site não rodam (Reddit: 5.982 palavras em vez de
-  7.679). O `defuddle_extrair.cjs` (20 linhas, na pasta `scripts/`) chama a biblioteca com o endereço,
+  7.679). O `defuddle_extrair.cjs` (20 linhas, nesta pasta) chama a biblioteca com o endereço,
   com `useAsync: false` e com o `fetch` trocado por um que recusa.
 - Autor e data ficam no resultado do `ler()` (`autor`, `data`); ainda não vão para o cabeçalho da fonte.
 

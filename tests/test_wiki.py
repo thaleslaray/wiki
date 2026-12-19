@@ -24,6 +24,12 @@ os.environ["LLM_WIKI_SEM_CRW"] = "1"  # os testes não rodam o crw de verdade (e
 os.environ["WIKI_SEGREDOS_DIR"] = tempfile.mkdtemp()
 import wikilib as W  # noqa: E402
 import fetch_source as F  # noqa: E402
+from conectores.web import leitores as LW  # noqa: E402  (os leitores do conector web)
+
+
+def _dono(nome):
+    """O módulo onde o nome mora: os leitores da web, em `conectores/web/leitores.py`; o resto, na captura."""
+    return LW if hasattr(LW, nome) else F
 import wiki_revisao as R  # noqa: E402
 
 TODAY = "2026-12-17"
@@ -533,9 +539,9 @@ class TestFetchSafety(unittest.TestCase):
 
     def test_60_parse_exa_sse_answer(self):
         sse = 'event: message\ndata: {"result":{"content":[{"type":"text","text":"# Example Domain\\nURL: https://example.com\\n\\ntexto"}]},"jsonrpc":"2.0","id":1}\n'
-        self.assertTrue(F.parse_mcp_text(sse).startswith("# Example Domain"))
-        self.assertIsNone(F.parse_mcp_text('data: {"result":{"isError":true,"content":[{"type":"text","text":"rate limit"}]}}'))
-        self.assertIsNone(F.parse_mcp_text('data: {"error":{"message":"x"}}'))
+        self.assertTrue(LW.parse_mcp_text(sse).startswith("# Example Domain"))
+        self.assertIsNone(LW.parse_mcp_text('data: {"result":{"isError":true,"content":[{"type":"text","text":"rate limit"}]}}'))
+        self.assertIsNone(LW.parse_mcp_text('data: {"error":{"message":"x"}}'))
 
     def test_61_cli_refuses_before_downloading(self):
         with tempfile.TemporaryDirectory() as t:
@@ -1040,16 +1046,16 @@ class TestDuplicataPorConteudo(unittest.TestCase):
     def via_readers(self, pages):
         """fetch_one in this process: the direct download fails and the Exa reader answers from pages."""
         import urllib.error
-        saved = (F.http_get, F.via_context_dev, F.via_firecrawl, F.via_exa_keyless)
+        saved = (F.http_get, LW.via_context_dev, LW.via_firecrawl, LW.via_exa_keyless)
 
         def refuse(url):
             raise urllib.error.URLError("403")
-        F.http_get, F.via_context_dev, F.via_firecrawl = refuse, (lambda u: None), (lambda u: None)
-        F.via_exa_keyless = lambda u: pages[u]
+        F.http_get, LW.via_context_dev, LW.via_firecrawl = refuse, (lambda u: None), (lambda u: None)
+        LW.via_exa_keyless = lambda u: pages[u]
         try:
             return [F.fetch_one(u, self.root)[1] for u in pages]
         finally:
-            F.http_get, F.via_context_dev, F.via_firecrawl, F.via_exa_keyless = saved
+            F.http_get, LW.via_context_dev, LW.via_firecrawl, LW.via_exa_keyless = saved
 
     def test_701_exa_url_line_is_not_part_of_the_content(self):
         corpo = "Um artigo inteiro sobre captura de fontes, com texto suficiente. " * 6
@@ -1404,13 +1410,13 @@ class TestNaoLeitura(unittest.TestCase):
     def _fetch_with_reader(self, reader_text):
         """fetch_one in this process: the page is HTML, the web reader answers with reader_text. No network."""
         names = ("http_get", "via_context_dev", "via_firecrawl", "via_exa_keyless", "via_scrapecreators")
-        saved = {n: getattr(F, n) for n in names}
+        saved = {n: getattr(_dono(n), n) for n in names}
         html = b"<html><head><title>Guia</title></head><body><p>texto</p></body></html>"
         F.http_get = lambda url: (html, "text/html; charset=utf-8", url)
         F.via_scrapecreators = lambda url: None
-        F.via_context_dev = lambda url: None
-        F.via_firecrawl = lambda url: reader_text
-        F.via_exa_keyless = lambda url: None  # o Exa (grátis) agora vem antes dos pagos
+        LW.via_context_dev = lambda url: None
+        LW.via_firecrawl = lambda url: reader_text
+        LW.via_exa_keyless = lambda url: None  # o Exa (grátis) agora vem antes dos pagos
         try:
             with tempfile.TemporaryDirectory() as t:
                 root = Path(t)
@@ -1419,7 +1425,7 @@ class TestNaoLeitura(unittest.TestCase):
                 return code, out, sorted(p.name for p in (root / "raw").rglob("*") if p.is_file())
         finally:
             for n, f in saved.items():
-                setattr(F, n, f)
+                setattr(_dono(n), n, f)
 
     def test_205_fetch_refuses_error_and_menu_from_reader(self):
         menu = "\n".join(f"- [Seção {i}](https://docs.example.com/{i})" for i in range(30))
@@ -1603,18 +1609,18 @@ class TestExaCorte(unittest.TestCase):
     URL = "https://site.test/artigo"
 
     def setUp(self):
-        self.saved = {k: getattr(F, k) for k in ("_exa_call", "http_get", "via_context_dev", "via_firecrawl",
+        self.saved = {k: getattr(_dono(k), k) for k in ("_exa_call", "http_get", "via_context_dev", "via_firecrawl",
                                                   "via_exa_keyless", "host_problem")}
         self.saved_env = os.environ.pop("LLM_WIKI_NO_KEYLESS", None)
         self.pages, self.offsets = {}, []
-        F._exa_call = lambda url, offset=0: (self.offsets.append(offset), self.pages.get(offset))[1]
+        LW._exa_call = lambda url, offset=0: (self.offsets.append(offset), self.pages.get(offset))[1]
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         (self.root / "raw" / "articles").mkdir(parents=True)
 
     def tearDown(self):
         for k, v in self.saved.items():
-            setattr(F, k, v)
+            setattr(_dono(k), k, v)
         if self.saved_env is not None:
             os.environ["LLM_WIKI_NO_KEYLESS"] = self.saved_env
         self.tmp.cleanup()
@@ -1623,25 +1629,25 @@ class TestExaCorte(unittest.TestCase):
         um = "# dono/repo\nURL: https://site.test/artigo\n\n" + "primeira parte da página. " * 12
         dois = "segunda parte, o fim da página. " * 8
         self.pages = {0: um + _exa_marca(0, len(um)), len(um): dois}
-        text = F.via_exa_keyless(self.URL)
+        text = LW.via_exa_keyless(self.URL)
         self.assertEqual(self.offsets, [0, len(um)])
         self.assertIn("primeira parte", text)
         self.assertIn("o fim da página", text)
-        self.assertIsNone(F.exa_cortado(text))
+        self.assertIsNone(LW.exa_cortado(text))
         self.assertNotIn("Showing characters", text)
 
     def test_191_marker_only_counts_at_the_end(self):
-        self.assertEqual(F.exa_cortado("texto" + _exa_marca(0, 19985)), 19985)
-        self.assertEqual(F.exa_cortado("texto" + _exa_marca(0, 20000) + "\n  \n"), 20000)
+        self.assertEqual(LW.exa_cortado("texto" + _exa_marca(0, 19985)), 19985)
+        self.assertEqual(LW.exa_cortado("texto" + _exa_marca(0, 20000) + "\n  \n"), 20000)
         meio = "um artigo que cita " + _exa_marca(0, 10) + " no meio\ne continua."
-        self.assertIsNone(F.exa_cortado(meio))
-        self.assertIsNone(F.exa_cortado(None))
+        self.assertIsNone(LW.exa_cortado(meio))
+        self.assertIsNone(LW.exa_cortado(None))
 
     def _fetch_html_with(self, firecrawl_text=None):
         F.host_problem = lambda url, resolve=True: None
         F.http_get = lambda url: (b"<html><title>Artigo</title><body><p>oi</p></body></html>", "text/html", url)
-        F.via_context_dev = lambda url: None
-        F.via_firecrawl = lambda url: firecrawl_text
+        LW.via_context_dev = lambda url: None
+        LW.via_firecrawl = lambda url: firecrawl_text
         return F.fetch_one(self.URL, self.root)
 
     def _raw_files(self):
@@ -1665,9 +1671,9 @@ class TestExaCorte(unittest.TestCase):
 
     def test_194_page_limit_keeps_marker(self):
         self.pages = {i * 300: "x" * 300 + _exa_marca(i * 300, (i + 1) * 300) for i in range(50)}
-        text = F.via_exa_keyless(self.URL)
-        self.assertEqual(len(self.offsets), F.EXA_MAX_PAGES)
-        self.assertIsNotNone(F.exa_cortado(text))
+        text = LW.via_exa_keyless(self.URL)
+        self.assertEqual(len(self.offsets), LW.EXA_MAX_PAGES)
+        self.assertIsNotNone(LW.exa_cortado(text))
 
     def test_195_whole_exa_page_is_saved_joined(self):
         um = "# dono/repo\nURL: https://site.test/artigo\n\n" + "parte um, " * 30
@@ -1689,11 +1695,11 @@ class TestRepoClone(unittest.TestCase):
         self.t = Path(self.tmp.name)
         self.root = self.t / "wiki"
         run("wiki_init.py", "--wiki", str(self.root), "--domain", "Estudos", "--tags", TAGS, "--today", TODAY, check=True)
-        self.saved = (F.via_repo, F.http_get, F.via_firecrawl, F.via_context_dev, F.via_exa_keyless,
+        self.saved = (F.via_repo, F.http_get, LW.via_firecrawl, LW.via_context_dev, LW.via_exa_keyless,
                       F.REPO_TOTAL_LIMIT)
 
     def tearDown(self):
-        (F.via_repo, F.http_get, F.via_firecrawl, F.via_context_dev, F.via_exa_keyless,
+        (F.via_repo, F.http_get, LW.via_firecrawl, LW.via_context_dev, LW.via_exa_keyless,
          F.REPO_TOTAL_LIMIT) = self.saved
         self.tmp.cleanup()
 
@@ -1762,7 +1768,7 @@ class TestRepoClone(unittest.TestCase):
 
     def test_443_clone_failure_is_refused_not_sent_to_the_web(self):
         F.via_repo = lambda *a: None
-        F.http_get = F.via_firecrawl = F.via_context_dev = F.via_exa_keyless = self.no_web
+        F.http_get = LW.via_firecrawl = LW.via_context_dev = LW.via_exa_keyless = self.no_web
         code, d = F.fetch_one("https://github.com/ana/projeto", self.root)
         self.assertEqual(code, 2)
         self.assertFalse(d["ok"])
@@ -1770,7 +1776,7 @@ class TestRepoClone(unittest.TestCase):
         self.assertEqual(list((self.root / "raw").rglob("*.md")), [])
 
     def test_444_other_github_pages_never_reach_the_web_reader(self):
-        F.http_get = F.via_firecrawl = F.via_context_dev = F.via_exa_keyless = self.no_web
+        F.http_get = LW.via_firecrawl = LW.via_context_dev = LW.via_exa_keyless = self.no_web
         saved_gh = F.gh_api
         F.gh_api = lambda *a, **kw: self.fail("estas páginas não têm leitura pela API")
         try:
@@ -1784,7 +1790,7 @@ class TestRepoClone(unittest.TestCase):
 
     def test_445_real_clone_through_fetch_one(self):
         repo = self.repo()
-        F.http_get = F.via_firecrawl = F.via_context_dev = F.via_exa_keyless = self.no_web
+        F.http_get = LW.via_firecrawl = LW.via_context_dev = LW.via_exa_keyless = self.no_web
         real = self.saved[0]
         F.via_repo = lambda clone, url: real(str(repo), url)
         code, d = F.fetch_one("https://github.com/ana/projeto", self.root)
@@ -1810,7 +1816,7 @@ class TestGithubPaginas(unittest.TestCase):
         self.root = Path(self.tmp.name)
         (self.root / "raw" / "articles").mkdir(parents=True)
         names = ("gh_api", "_clonar", "http_get", "via_context_dev", "via_firecrawl", "via_exa_keyless")
-        self.saved = {n: getattr(F, n) for n in names}
+        self.saved = {n: getattr(_dono(n), n) for n in names}
         self.answers = {}
         self.asked = []
 
@@ -1820,11 +1826,11 @@ class TestGithubPaginas(unittest.TestCase):
                 raise F.GhErro("HTTP 404: Not Found")
             return self.answers[path]
         F.gh_api = fake_gh
-        F.http_get = F.via_context_dev = F.via_firecrawl = F.via_exa_keyless = self.no_web
+        F.http_get = LW.via_context_dev = LW.via_firecrawl = LW.via_exa_keyless = self.no_web
 
     def tearDown(self):
         for k, v in self.saved.items():
-            setattr(F, k, v)
+            setattr(_dono(k), k, v)
         self.tmp.cleanup()
 
     def no_web(self, *a, **kw):
@@ -2101,16 +2107,16 @@ class TestTamanhoContraHtml(unittest.TestCase):
 
     def _fetch(self, url, body, ctype, reader_text, downloads):
         names = ("http_get", "via_context_dev", "via_firecrawl", "via_exa_keyless", "via_scrapecreators")
-        saved = {n: getattr(F, n) for n in names}
+        saved = {n: getattr(_dono(n), n) for n in names}
 
         def http_get(u):
             downloads.append(u)
             return body, ctype, u
         F.http_get = http_get
         F.via_scrapecreators = lambda u: None
-        F.via_context_dev = lambda u: None
-        F.via_firecrawl = lambda u: reader_text
-        F.via_exa_keyless = lambda u: None
+        LW.via_context_dev = lambda u: None
+        LW.via_firecrawl = lambda u: reader_text
+        LW.via_exa_keyless = lambda u: None
         try:
             with tempfile.TemporaryDirectory() as t:
                 root = Path(t)
@@ -2118,7 +2124,7 @@ class TestTamanhoContraHtml(unittest.TestCase):
                 return F.fetch_one(url, root)
         finally:
             for n, f in saved.items():
-                setattr(F, n, f)
+                setattr(_dono(n), n, f)
 
     def test_300_reader_with_small_fraction_marked_incomplete(self):
         downloads = []
@@ -2227,16 +2233,16 @@ class TestFichaDaFonte(unittest.TestCase):
 
     def test_606_fetch_saves_the_ficha(self):
         names = ("http_get", "via_context_dev", "via_firecrawl", "via_exa_keyless", "via_scrapecreators")
-        saved = {n: getattr(F, n) for n in names}
+        saved = {n: getattr(_dono(n), n) for n in names}
         html = TestTamanhoContraHtml()._html(5000)
         F.http_get = lambda u: (html, "text/html", u)
-        F.via_scrapecreators = F.via_context_dev = F.via_exa_keyless = lambda u: None
-        F.via_firecrawl = lambda u: TestTamanhoContraHtml()._prosa(300)
+        F.via_scrapecreators = LW.via_context_dev = LW.via_exa_keyless = lambda u: None
+        LW.via_firecrawl = lambda u: TestTamanhoContraHtml()._prosa(300)
         try:
             code, out = F.fetch_one("https://blog.example.com/post", self.w.root)
         finally:
             for n, f in saved.items():
-                setattr(F, n, f)
+                setattr(_dono(n), n, f)
         self.assertEqual(code, 0, out)
         data, body, _ = W.parse_frontmatter(Path(out["path"]).read_text())
         self.assertEqual((data["tipo"], data["completa"]), ("pagina", "nao"))
@@ -2255,7 +2261,7 @@ class TestDocsEspelho(unittest.TestCase):
     def setUp(self):
         names = ("http_get", "host_problem", "via_context_dev", "via_firecrawl", "via_exa_keyless",
                  "via_scrapecreators")
-        self.saved = {n: getattr(F, n) for n in names}
+        self.saved = {n: getattr(_dono(n), n) for n in names}
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         (self.root / "raw" / "articles").mkdir(parents=True)
@@ -2272,13 +2278,13 @@ class TestDocsEspelho(unittest.TestCase):
         F.http_get = fake_get
         F.host_problem = lambda url, resolve=True: None
         F.via_scrapecreators = lambda url: None
-        F.via_context_dev = lambda url: None
-        F.via_firecrawl = lambda url: self.reader
-        F.via_exa_keyless = lambda url: None
+        LW.via_context_dev = lambda url: None
+        LW.via_firecrawl = lambda url: self.reader
+        LW.via_exa_keyless = lambda url: None
 
     def tearDown(self):
         for k, v in self.saved.items():
-            setattr(F, k, v)
+            setattr(_dono(k), k, v)
         self.tmp.cleanup()
 
     def _files(self):

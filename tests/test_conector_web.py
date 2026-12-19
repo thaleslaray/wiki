@@ -22,6 +22,7 @@ os.environ["LLM_WIKI_NO_KEYLESS"] = "1"
 import fetch_source as F  # noqa: E402
 from conectores import nucleo as N  # noqa: E402
 from conectores.web import ler as WEB  # noqa: E402
+from conectores.web import leitores as LW  # noqa: E402  (os leitores do conector)
 
 PASTA = S / "conectores" / "web"
 MAN = N.carregar_manifesto("web")
@@ -60,6 +61,11 @@ class Leitores:
                           "firecrawl": firecrawl}
         self.html = html
 
+    @staticmethod
+    def _dono(nome):
+        """O módulo onde o nome mora: os leitores, em `conectores/web/leitores.py`; o resto, na captura."""
+        return LW if hasattr(LW, nome) else F
+
     def _de(self, nome):
         def leitor(url, *a, **k):
             chave = "crw-inteira" if nome == "crw" and k.get("raw") else nome
@@ -73,25 +79,36 @@ class Leitores:
         return self.html, "text/html; charset=utf-8", url
 
     def __enter__(self):
-        self.antes = {n: getattr(F, n) for n in self.NOMES}
-        F.via_crw, F.via_exa_keyless = self._de("crw"), self._de("exa")
-        F.via_crw_leituras = lambda url, **k: (self.chamados.append("crw-duas"), self.duas)[1] if self.duas else None
-        F.via_context_dev, F.via_firecrawl = self._de("context-dev"), self._de("firecrawl")
+        self.antes = {n: getattr(self._dono(n), n) for n in self.NOMES}
+        LW.via_crw, LW.via_exa_keyless = self._de("crw"), self._de("exa")
+        LW.via_crw_leituras = lambda url, **k: (self.chamados.append("crw-duas"), self.duas)[1] if self.duas else None
+        LW.via_context_dev, LW.via_firecrawl = self._de("context-dev"), self._de("firecrawl")
         F.http_get = self._http_get
         F.host_problem = lambda url, resolve=True: None
         F.via_scrapecreators = lambda url: None
-        F.defuddle_disponivel = lambda: self.defuddle is not self.SEM_DEFUDDLE
-        F.via_defuddle = lambda html, url, **k: (self.chamados.append("defuddle"), self.defuddle)[1]
+        LW.defuddle_disponivel = lambda: self.defuddle is not self.SEM_DEFUDDLE
+        LW.via_defuddle = lambda html, url, **k: (self.chamados.append("defuddle"), self.defuddle)[1]
         return self
 
     def __exit__(self, *a):
         for n, f in self.antes.items():
-            setattr(F, n, f)
+            setattr(self._dono(n), n, f)
 
 
 class TestManifesto(unittest.TestCase):
     def test_01_manifesto_segue_o_padrao(self):
         self.assertEqual(N.validar_manifesto("web"), [])
+
+    def test_05_os_leitores_moram_na_pasta_do_conector_nao_na_captura(self):
+        leitores = ("via_crw", "via_crw_leituras", "via_defuddle", "defuddle_disponivel", "via_exa_keyless",
+                    "via_context_dev", "via_firecrawl", "_exa_call", "parse_mcp_text", "CRW_FORA")
+        for nome in leitores:
+            self.assertTrue(hasattr(LW, nome), nome)
+            self.assertFalse(hasattr(F, nome), f"{nome} voltou para o fetch_source.py")
+        self.assertEqual({p.name for p in (S / "conectores" / "web").glob("*.cjs")}, {"defuddle_extrair.cjs"})
+        self.assertEqual(list(S.glob("*.cjs")), [])
+        self.assertNotIn("fetch_source", (S / "conectores" / "web" / "leitores.py").read_text().split('"""', 2)[2])
+        self.assertIs(F.exa_cortado, LW.exa_cortado)  # a captura usa a régua do corte daqui
 
     def test_02_e_o_conector_geral_e_nunca_passa_na_frente_de_um_proprio(self):
         self.assertEqual(N.geral(), "web")
@@ -114,7 +131,7 @@ class TestManifesto(unittest.TestCase):
             N.shutil.which = antes
         self.assertEqual(N._erros_do_caminho("x", {"caminho": "a", "custo": "grátis", "melhora_com_programas": "defuddle"}),
                          ["x.melhora_com_programas: tipo errado"])
-        self.assertTrue((S / "defuddle_extrair.cjs").is_file())
+        self.assertTrue((S / "conectores" / "web" / "defuddle_extrair.cjs").is_file())
 
     def test_03_gratis_vem_antes_de_pago(self):
         custos = [c["custo"] for c in MAN["etapas"]["texto"] if c["caminho"] != "stdlib-html"]
@@ -146,36 +163,36 @@ class TestViaCrw(unittest.TestCase):
 
     def test_10_le_a_resposta_real_do_crw(self):
         self._programa(self.gravado)
-        d = F.via_crw("https://simonwillison.net/2024/Dec/19/one-shot-python-tools/")
+        d = LW.via_crw("https://simonwillison.net/2024/Dec/19/one-shot-python-tools/")
         self.assertIn("inline script dependencies", d["texto"])
         self.assertEqual((d["status"], d["renderizado"], d["avisos"]), (200, "http", []))
         self.assertEqual(self.pedidos[0][:2] + self.pedidos[0][3:], ["/falso/crw", "scrape", "--format", "json"])
-        F.via_crw("https://a.example.com/", raw=True)
+        LW.via_crw("https://a.example.com/", raw=True)
         self.assertEqual(self.pedidos[1][-1], "--raw")
 
     def test_11_aviso_e_status_do_site_chegam_inteiros(self):
         self._programa(json.dumps({"markdown": "Forbidden", "warning": "Target returned 403 Forbidden",
                                    "metadata": {"statusCode": 403, "renderedWith": "http"}}))
-        d = F.via_crw(URL)
+        d = LW.via_crw(URL)
         self.assertEqual((d["status"], d["avisos"]), (403, ["Target returned 403 Forbidden"]))
-        self.assertTrue(F._CRW_BLOQUEIO_RE.search(d["avisos"][0]))
+        self.assertTrue(LW._CRW_BLOQUEIO_RE.search(d["avisos"][0]))
 
     def test_12_sem_programa_desligado_ou_resposta_ruim_e_none(self):
         for saida, codigo in (("error: Blocked by anti-bot", 1), ("não é json", 0), ('{"sem": "markdown"}', 0)):
             self._programa(saida, codigo)
-            self.assertIsNone(F.via_crw(URL), saida)
+            self.assertIsNone(LW.via_crw(URL), saida)
         self._programa(self.gravado)
         os.environ["LLM_WIKI_SEM_CRW"] = "1"
-        self.assertIsNone(F.via_crw(URL))
+        self.assertIsNone(LW.via_crw(URL))
         os.environ.pop("LLM_WIKI_SEM_CRW")
         F.shutil.which = lambda prog: None
-        self.assertIsNone(F.via_crw(URL))
+        self.assertIsNone(LW.via_crw(URL))
 
     def test_13_demora_demais_vira_none(self):
         def run(args, **k):
             raise subprocess.TimeoutExpired(args, k.get("timeout"))
         subprocess.run = run
-        self.assertIsNone(F.via_crw(URL, espera=1))
+        self.assertIsNone(LW.via_crw(URL, espera=1))
 
 
 FALSO_CRW = r'''#!/usr/bin/env python3
@@ -222,36 +239,36 @@ class TestViaCrwLeituras(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_14_as_duas_leituras_voltam_cada_uma_com_o_seu_texto(self):
-        d = F.via_crw_leituras(URL, espera=20)
+        d = LW.via_crw_leituras(URL, espera=20)
         self.assertEqual((d["principal"]["texto"], d["limpa"]["texto"]), ("conteudo principal", "pagina inteira sem menus"))
         self.assertEqual((d["principal"]["status"], d["principal"]["avisos"], d["principal"]["renderizado"]),
                          (200, ["aviso um"], "http"))
 
     def test_15_site_que_barra_volta_como_bloqueio_e_erro_qualquer_como_none(self):
         os.environ["FALSO_CRW"] = "barrado"
-        self.assertIn("anti-bot", F.via_crw_leituras(URL, espera=20)["bloqueio"])
+        self.assertIn("anti-bot", LW.via_crw_leituras(URL, espera=20)["bloqueio"])
         os.environ["FALSO_CRW"] = "quebrado"
-        self.assertIsNone(F.via_crw_leituras(URL, espera=20))
+        self.assertIsNone(LW.via_crw_leituras(URL, espera=20))
 
     def test_16_so_a_primeira_veio_no_tempo_a_segunda_fica_none(self):
         os.environ["FALSO_CRW"] = "so-uma"
-        d = F.via_crw_leituras(URL, espera=2)
+        d = LW.via_crw_leituras(URL, espera=2)
         self.assertEqual((d["principal"]["texto"], d["limpa"]), ("conteudo principal", None))
 
     def test_17_desligado_ou_sem_programa_e_none(self):
         os.environ["LLM_WIKI_SEM_CRW"] = "1"
-        self.assertIsNone(F.via_crw_leituras(URL))
+        self.assertIsNone(LW.via_crw_leituras(URL))
         os.environ.pop("LLM_WIKI_SEM_CRW")
         F.shutil.which = lambda nome: None
-        self.assertIsNone(F.via_crw_leituras(URL))
+        self.assertIsNone(LW.via_crw_leituras(URL))
 
     def test_19_com_html_a_segunda_leitura_traz_o_html_cru_na_mesma_busca(self):
-        self.assertEqual(F.via_crw_leituras(URL, espera=20)["html"], "")  # sem pedir, não vem
-        d = F.via_crw_leituras(URL, espera=20, com_html=True)
+        self.assertEqual(LW.via_crw_leituras(URL, espera=20)["html"], "")  # sem pedir, não vem
+        d = LW.via_crw_leituras(URL, espera=20, com_html=True)
         self.assertEqual(d["html"], "<html><body>html cru</body></html>")
         self.assertEqual((d["principal"]["texto"], d["limpa"]["texto"]), ("conteudo principal", "pagina inteira sem menus"))
         os.environ["FALSO_CRW"] = "so-uma"
-        self.assertEqual(F.via_crw_leituras(URL, espera=2, com_html=True)["html"], "")
+        self.assertEqual(LW.via_crw_leituras(URL, espera=2, com_html=True)["html"], "")
 
     def test_18_bloco_de_dados_embutido_no_html_nao_conta_como_texto_da_pagina(self):
         dados = "<div>" + json.dumps({"docsConfig": {f"chave{i}": f"valor numero {i}" for i in range(3000)}}) + "</div>"
@@ -309,30 +326,30 @@ class TestViaDefuddle(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_50_extrai_do_html_recebido_com_o_endereco_e_a_ficha(self):
-        self.assertTrue(F.defuddle_disponivel())
-        d = F.via_defuddle("<html>oi</html>", "https://www.reddit.com/r/x/1", espera=20)
+        self.assertTrue(LW.defuddle_disponivel())
+        d = LW.via_defuddle("<html>oi</html>", "https://www.reddit.com/r/x/1", espera=20)
         self.assertEqual(d["texto"], "# Titulo da pagina\n\ncorpo extraido de https://www.reddit.com/r/x/1 com 15 caracteres\n")
         self.assertEqual((d["titulo"], d["autor"], d["data"], d["site"], d["regra"]),
                          ("Titulo da pagina", "Fulana", "2026-12-01", "Blog", "reddit"))
         os.environ["FALSO_DEFUDDLE"] = "com-titulo"  # texto que já abre com título não ganha outro
-        self.assertTrue(F.via_defuddle("<html>oi</html>", URL, espera=20)["texto"].startswith("# Ja tem titulo\n"))
+        self.assertTrue(LW.via_defuddle("<html>oi</html>", URL, espera=20)["texto"].startswith("# Ja tem titulo\n"))
 
     def test_51_quebrou_veio_lixo_ou_vazio_e_none(self):
         for modo in ("quebrado", "lixo", "vazio"):
             os.environ["FALSO_DEFUDDLE"] = modo
-            self.assertIsNone(F.via_defuddle("<html>oi</html>", URL, espera=20), modo)
+            self.assertIsNone(LW.via_defuddle("<html>oi</html>", URL, espera=20), modo)
         os.environ.pop("FALSO_DEFUDDLE")
-        self.assertIsNone(F.via_defuddle("   ", URL))  # sem HTML não há o que extrair
+        self.assertIsNone(LW.via_defuddle("   ", URL))  # sem HTML não há o que extrair
 
     def test_52_desligado_ou_sem_o_programa_ou_sem_o_node_e_none(self):
         os.environ["LLM_WIKI_SEM_DEFUDDLE"] = "1"
-        self.assertFalse(F.defuddle_disponivel())
-        self.assertIsNone(F.via_defuddle("<html>oi</html>", URL))
+        self.assertFalse(LW.defuddle_disponivel())
+        self.assertIsNone(LW.via_defuddle("<html>oi</html>", URL))
         os.environ.pop("LLM_WIKI_SEM_DEFUDDLE")
         for falta in ("defuddle", "node"):
             F.shutil.which = lambda nome, falta=falta: None if nome == falta else str(self.prog if nome == "defuddle" else self.node)
-            self.assertFalse(F.defuddle_disponivel(), falta)
-            self.assertIsNone(F.via_defuddle("<html>oi</html>", URL), falta)
+            self.assertFalse(LW.defuddle_disponivel(), falta)
+            self.assertIsNone(LW.via_defuddle("<html>oi</html>", URL), falta)
 
     def test_53_no_windows_o_comando_fica_ao_lado_da_pasta_do_pacote(self):
         raiz = Path(self.tmp.name) / "Roaming" / "x" / "npm"
@@ -342,9 +359,9 @@ class TestViaDefuddle(unittest.TestCase):
         cmd = raiz / "defuddle.cmd"
         cmd.write_text("@echo off")
         F.shutil.which = lambda nome: {"defuddle": str(cmd), "node": str(self.node)}.get(nome)
-        self.assertEqual(F._defuddle()[1], str(raiz / "node_modules" / "defuddle"))
+        self.assertEqual(LW._defuddle()[1], str(raiz / "node_modules" / "defuddle"))
         (raiz / "node_modules" / "defuddle" / "dist" / "node.js").unlink()  # pacote de outra forma: não arrisca
-        self.assertIsNone(F._defuddle())
+        self.assertIsNone(LW._defuddle())
 
 
 class TestLer(unittest.TestCase):
@@ -532,7 +549,7 @@ class TestLer(unittest.TestCase):
         duas = {"principal": crw(prosa(600)), "limpa": crw(prosa(620)), "html": ""}
         for defuddle in (Leitores.SEM_DEFUDDLE, None):
             with Leitores(duas=duas, defuddle=defuddle, html=pagina(600)):
-                F.via_crw_leituras = lambda url, **k: (pedidos.append(k.get("com_html")), duas)[1]
+                LW.via_crw_leituras = lambda url, **k: (pedidos.append(k.get("com_html")), duas)[1]
                 WEB.ler(URL)
         self.assertEqual(pedidos, [False, True])
 
@@ -581,7 +598,7 @@ class TestLer(unittest.TestCase):
 
     def test_32_leitor_que_quebra_nao_derruba_os_outros(self):
         with Leitores(exa=prosa(600)) as L:
-            F.via_crw = lambda url, **k: (_ for _ in ()).throw(RuntimeError("quebrou"))
+            LW.via_crw = lambda url, **k: (_ for _ in ()).throw(RuntimeError("quebrou"))
             res = WEB.ler(URL, html=False)
         self.assertEqual(res["de_onde"], "exa (grátis)")
         self.assertIn("RuntimeError: quebrou", res["tentativas"][0]["motivo"])

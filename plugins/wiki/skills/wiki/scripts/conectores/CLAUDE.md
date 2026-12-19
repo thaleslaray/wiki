@@ -44,8 +44,14 @@ conectores/
     LEIAME.md        obrigatório: caminhos, custos, chaves, riscos, o que foi provado
     entrada.py       opcional: listar o que é do dono (salvos, curtidas)
     rotina.py        opcional: a rodada da noite e os avisos para a revisão da manhã
-    <outros>.py      opcional: o que for só desta fonte (no X: isca.py, chat.py, caixa.py)
+    <outros>.py      opcional: o que for só desta fonte (no X: isca.py, chat.py, caixa.py; na web: leitores.py)
 ```
+
+**Tudo o que é de um conector mora na pasta dele:** quem vai à rede ou roda um programa por essa fonte
+(leitor, API, extrator, script de apoio) fica aqui, não no `fetch_source.py`. Da captura o conector só usa
+o que é comum a todos: as réguas de julgamento (`nao_leitura`, `conferir_tamanho`, `termina_no_meio`), o
+conversor de HTML, o `http_get` e as recusas de URL. Se a captura precisar de um leitor do conector, ela
+importa da pasta dele (como faz com `web/leitores.py` no caminho de PDF). Um teste de cada conector confere.
 
 O nome da pasta é o nome do conector: minúsculas, sem acento, sem hífen (vira módulo do Python).
 
@@ -146,6 +152,7 @@ de capturas em `<wiki>/.wiki/capturas.jsonl` (`N.registrar`).
 4. **Manifesto:** `descricao`, `aceita`, `exemplo` e as etapas com os caminhos na ordem (grátis primeiro).
 5. **Grave respostas reais** em `testes/` e escreva os casos no `casos.json`.
 6. **Escreva o `ler.py`** até os casos passarem: um leitor por caminho, a regra de cada etapa em `regras`.
+   Se os leitores ficarem grandes, ponha-os num `leitores.py` ao lado (como na web), nunca no `fetch_source.py`.
 7. **Capture um link** com o `fetch_source.py` num wiki de teste: o conector entra sozinho (ver abaixo).
 8. **`entrada.py` e `rotina.py`**, se a fonte tiver o que listar. Os avisos entram sozinhos na revisão.
 9. **Prove de verdade:** `doctor.py --conector <nome> --ao-vivo` e uma captura inteira num wiki de teste, com a

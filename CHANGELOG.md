@@ -2,6 +2,12 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.8.1 (19/12/2026)
+Arrumação, sem mudança de comportamento.
+
+- **O conector web fica inteiro na pasta dele**, como o do X. Os leitores (crw, defuddle, Exa grátis, context.dev, Firecrawl) saíram do `fetch_source.py` para `conectores/web/leitores.py`, e o `defuddle_extrair.cjs` foi para a mesma pasta. A captura usa esse módulo no caminho de PDF.
+- **Regra escrita no padrão** (`conectores/CLAUDE.md`): quem vai à rede ou roda programa por uma fonte mora na pasta do conector. Um teste acusa se um leitor voltar para a captura.
+
 ## 1.8.0 (19/12/2026)
 O defuddle entra como extrator opcional depois do crw. Não foi medido pelo método dos duelos: é captura.
 
