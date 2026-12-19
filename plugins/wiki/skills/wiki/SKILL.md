@@ -258,16 +258,21 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
    - **Leia a fonte inteira antes de escrever,** em pedaços de até 200 linhas
      (`raw_hash.py numbered ARQ --from N --to M`), do começo ao fim. Não pare no começo e não escolha trechos
      por busca.
-   - **Um bloco por ponto maior, na ordem da fonte:** cada argumento, mecanismo, processo, comparação, exemplo
+   - **Um bloco por ponto maior:** cada argumento, mecanismo, processo, comparação, exemplo
      ou armadilha que importa vira um parágrafo ou uma seção própria, com o porquê e as condições, não só o
      nome do tema. Uma lista de temas com uma frase cada não é estudo, mesmo que tudo esteja certo e citado.
    - **Estrutura:**
      - `## O que é, de fato` (sempre primeiro; ver abaixo);
      - `## Como funciona` (quando a fonte é uma ferramenta, um método ou um sistema; ver abaixo);
      - `## Para você` (ver abaixo);
-     - os pontos da fonte, na ordem dela;
-     - `## Como usar e armadilhas`, quando houver;
+     - `## Exemplos`, quando a fonte traz casos, receitas, prompts ou usos reais: os exemplos concretos dela juntos,
+       um por item, com o nome do caso em negrito e o que ele faz; nunca os resuma num parágrafo nem os espalhe;
+     - os pontos da fonte, na ordem do que serve ao dono, não na ordem em que a fonte os escreve: primeiro o que a
+       coisa faz e como, depois o que dá para fazer com ela;
+     - `## Como usar e armadilhas` (sempre que a fonte for uma ferramenta, um método ou um sistema);
      - `## Limites e ressalvas`;
+     - `## Histórico e números`, quando houver: versões e changelog, datas, estrelas, forks, downloads, autores,
+       licença, instalação passo a passo. Fica no fim; nunca abre a página nem vem antes do que a coisa faz;
      - `## O que ficou de fora`: os trechos sem conteúdo reutilizável, com as linhas e o porquê.
    - **`## O que é, de fato`:** o seu entendimento da fonte, em 3 a 5 frases suas, para o dono saber do que se
      trata sem ler o resto. Diga:

@@ -2,6 +2,14 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.5.1 (19/12/2026)
+Uma mudança só, medida pelo método v2 contra a 1.5.0.
+
+- **Ordem fixa da página de estudo, com seção "Exemplos":** a página segue a ordem do que serve ao dono, não a ordem em que a fonte foi escrita: o que é, como funciona, para você, exemplos, os pontos da fonte, como usar e armadilhas, limites, o que ficou de fora e, no fim, "Histórico e números" (versões, changelog, estrelas, autores, licença, instalação passo a passo).
+  - `## Exemplos` entra quando a fonte traz casos, receitas, prompts ou usos reais: ficam juntos, um por item, com o nome do caso em negrito; nunca resumidos num parágrafo nem espalhados.
+  - `## Como usar e armadilhas` passa a ser obrigatória quando a fonte é uma ferramenta, um método ou um sistema.
+- **Medição:** no duelo às cegas venceu a 1.5.0 por 20 a 0 em 10 fontes longas e por 44 a 2 (14 empates) em 30 fontes comuns; o leitor apressado foi de 0,64 para 0,69 nas comuns e ficou igual nas longas; custo igual nas comuns e 1,32 vez nas longas.
+
 ## 1.5.0 (19/12/2026)
 Esta é a versão "só o que foi medido". Cada mudança desde a 1.0.9 passou por um benchmark, uma de cada vez; fica o que ganhou, mais três coisas que ficam por decisão do dono.
 
