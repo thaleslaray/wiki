@@ -354,3 +354,36 @@ class TestIscaX(unittest.TestCase):
             "https://exemplo.com/unsubscribe", "https://x.com/ana", "https://exemplo.com/logo.png"]}])
         self.assertEqual(confirmar, ["https://exemplo.com/confirm?t=1"])
         self.assertEqual(material, ["https://exemplo.com/download/guia.pdf"])
+
+
+class TestAutorizarX(unittest.TestCase):
+    def setUp(self):
+        N.SEG._CACHE.clear()
+        self.antes = (EN._pedir_token, EN.eu, N.SEG.ler_area_de_transferencia, N.SEG.limpar_area_de_transferencia)
+        self.pedidos = []
+        EN._pedir_token = lambda campos: self.pedidos.append(campos) or {"access_token": "a", "refresh_token": "r",
+                                                                         "vence_em": 9e12}
+        EN.eu = lambda: {"username": "dono", "id": "1"}
+        N.SEG.limpar_area_de_transferencia = lambda: True
+
+    def tearDown(self):
+        EN._pedir_token, EN.eu, N.SEG.ler_area_de_transferencia, N.SEG.limpar_area_de_transferencia = self.antes
+        for n in (EN.PENDENTE, EN.TOKEN_NOME):
+            N.SEG.apagar(n)
+
+    def test_50_concluir_le_o_endereco_da_area_de_transferencia(self):
+        N.SEG.guardar(EN.PENDENTE, json.dumps({"verificador": "v123", "estado": "e9"}))
+        N.SEG.ler_area_de_transferencia = lambda: "https://localhost:9876/callback?state=e9&code=COD"
+        self.assertEqual(EN.autorizar_concluir(), "dono")
+        self.assertEqual(self.pedidos[0]["code"], "COD")
+        self.assertEqual(self.pedidos[0]["code_verifier"], "v123")
+        self.assertIsNone(N.segredo(EN.PENDENTE))
+        self.assertEqual(json.loads(N.segredo(EN.TOKEN_NOME))["refresh_token"], "r")
+
+    def test_51_estado_diferente_e_recusado(self):
+        N.SEG.guardar(EN.PENDENTE, json.dumps({"verificador": "v", "estado": "certo"}))
+        N.SEG.ler_area_de_transferencia = lambda: "https://localhost:9876/callback?state=outro&code=COD"
+        with self.assertRaises(SystemExit):
+            EN.autorizar_concluir()
+        self.assertEqual(self.pedidos, [])
+

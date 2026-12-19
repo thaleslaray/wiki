@@ -182,6 +182,7 @@ def autorizar_gmail() -> int:
 
     partes = urllib.parse.urlsplit(volta)
     servidor = http.server.HTTPServer((partes.hostname or "localhost", partes.port or 80), Volta)
+    servidor.timeout = 600  # o Claude roda em segundo plano; desiste em 10 min se ninguém autorizar
     print(f"Abrindo o navegador para autorizar o Gmail. Se não abrir, cole este endereço:\n{url}", file=sys.stderr)
     webbrowser.open(url)
     servidor.handle_request()
@@ -203,7 +204,7 @@ def _gmail_token() -> str:
     try:
         dados = json.loads(N.segredo(GMAIL_TOKEN_NOME) or "")
     except ValueError:
-        raise SystemExit("o Gmail ainda não foi autorizado: rode `isca.py --autorizar-gmail` no terminal.")
+        raise SystemExit("o Gmail ainda não foi autorizado: peça ao Claude para rodar `isca.py --autorizar-gmail`.")
     if time.time() >= dados.get("vence_em", 0):
         corpo = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": dados["refresh_token"],
                                         "client_id": N.segredo("GMAIL_CLIENT_ID") or "",

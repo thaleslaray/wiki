@@ -91,15 +91,23 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 
 ### Chaves e senhas: nunca pelo chat
 
-As chaves (ScrapeCreators, context.dev, app do X, Gmail) ficam no **cofre do wiki**, que usa o cofre do próprio
-sistema. Os scripts leem sozinhos: variável de ambiente → cofre do sistema → arquivo protegido.
+As chaves (ScrapeCreators, context.dev, app do X, Gmail) ficam no **cofre do wiki**: as Chaves do macOS ou o
+Gerenciador de Credenciais do Windows (sem cofre, um arquivo só do dono). Os scripts leem sozinhos: variável de
+ambiente → cofre → arquivo.
 - **Nunca peça uma chave, senha ou token no chat** e nunca leia o cofre, o arquivo `segredos.env` ou um `.env`.
-  Se faltar uma chave, diga o nome e o comando para o dono rodar **no terminal dele**:
-  `python3 "$S/wiki_segredos.py" guardar NOME` (o valor é pedido sem aparecer na tela).
+- **Quando faltar uma chave**, diga ao dono onde pegá-la e peça: "copie a chave (Cmd+C ou Ctrl+C) e me avise".
+  Quando ele avisar, rode `python3 "$S/wiki_segredos.py" guardar NOME --da-area-de-transferencia`. O script lê a
+  área de transferência, guarda no cofre e a limpa; devolve só o tamanho e os 4 últimos caracteres, para o dono
+  conferir. Se ele colar a chave no chat mesmo assim, guarde-a do mesmo jeito (peça para copiar de novo) e
+  recomende trocar a chave no serviço, porque ela ficou na conversa.
 - Para trazer as chaves de um `.env` que o dono já tem: `python3 "$S/wiki_segredos.py" importar CAMINHO.env`
-  (traz só as chaves que o plugin usa e não mostra valores).
-- Autorizações no navegador (X, Gmail) também são comandos do dono no terminal:
-  `python3 "$S/conectores/x/entrada.py" autorizar` e `python3 "$S/conectores/x/isca.py" --autorizar-gmail`.
+  (só as chaves que o plugin usa; não mostra valores).
+- **Autorizar o X:** rode `python3 "$S/conectores/x/entrada.py" autorizar`. Se o app voltar para
+  `http://127.0.0.1:8765/callback`, o script espera o dono autorizar e termina sozinho (rode em segundo plano).
+  Se voltar para outro endereço, o navegador para numa página de erro: peça ao dono para copiar o endereço da barra
+  e rode `python3 "$S/conectores/x/entrada.py" concluir`.
+- **Autorizar o Gmail:** rode em segundo plano `python3 "$S/conectores/x/isca.py" --autorizar-gmail` e peça ao dono
+  para autorizar no navegador que abriu.
 - Para saber o que existe: `wiki_segredos.py listar` (só nomes) e `conectores/doctor.py`.
 
 Nunca calcule hash, contagem de linhas ou lista de links "de cabeça": rode o script.

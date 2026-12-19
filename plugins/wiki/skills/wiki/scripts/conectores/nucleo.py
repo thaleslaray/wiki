@@ -81,7 +81,7 @@ def requisitos(caminho: dict) -> str | None:
     """Por que o caminho não pode rodar aqui (falta chave, programa ou opção do dono), ou None."""
     for var in caminho.get("exige_chaves", []):
         if not segredo(var):
-            return f"falta a chave {var} (guarde com: wiki_segredos.py guardar {var})"
+            return f"falta a chave {var} (copie a chave e peça ao Claude para guardar)"
     for prog in caminho.get("exige_programas", []):
         if not shutil.which(prog):
             return f"falta o programa {prog}"

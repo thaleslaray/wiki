@@ -20,8 +20,9 @@ Cada etapa sai com um estado (ok, parcial, falhou, pulou), escrito na seção "C
 
 ## Salvos e curtidas (`entrada.py`)
 
-API oficial do X, app do próprio dono: US$ 0,001 por post. Uma vez, no terminal do dono:
-`wiki_segredos.py guardar X_CLIENT_ID` (ou `importar` de um `.env`) e `entrada.py autorizar`. O endereço de volta do
+API oficial do X, app do próprio dono: US$ 0,001 por post. Uma vez: o dono copia o Client ID e o Claude roda
+`wiki_segredos.py guardar X_CLIENT_ID --da-area-de-transferencia` (ou `importar` de um `.env`); depois
+`entrada.py autorizar` e, se a volta do app não for 127.0.0.1:8765, `entrada.py concluir` com o endereço copiado. O endereço de volta do
 app vai em `~/.config/wiki/conectores.json` (`"x": {"redirect_uri": ...}`); sem ele, `http://127.0.0.1:8765/callback`.
 O token fica no cofre do wiki (`X_OAUTH_TOKEN`). Depois, a cada rodada:
 `entrada.py salvos --lista /tmp/salvos.txt` e `fetch_source.py --lista /tmp/salvos.txt`. Cada lista lembra
@@ -43,8 +44,8 @@ Custo da API: US$ 0,015 por resposta e US$ 0,010 por DM lida. Cada ação fica e
 
 ## Chaves
 
-Todas no cofre do wiki (`wiki_segredos.py`): Chaves do macOS, Gerenciador de Credenciais do Windows,
-`secret-tool` no Linux ou arquivo protegido. Nunca pelo chat.
+Todas no cofre do wiki (`wiki_segredos.py`): Chaves do macOS ou Gerenciador de Credenciais do Windows (reserva:
+arquivo só do dono). Nunca pelo chat: o dono copia, o script lê a área de transferência e a limpa.
 
 ## Riscos
 

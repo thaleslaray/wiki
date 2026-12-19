@@ -3,15 +3,17 @@
 
   Mac      Chaves do macOS (comando `security`), serviço "wiki", conta = nome da chave
   Windows  Gerenciador de Credenciais do Windows, alvo "wiki:NOME" (biblioteca padrão, ctypes)
-  Linux    `secret-tool` (libsecret), quando existe
   Reserva  arquivo segredos.env só do dono (0600), em ~/.config/wiki/ ou %APPDATA%\\wiki\\,
            quando o sistema não tem cofre ou o cofre não responde
 
 Para ler, a ordem é: variável de ambiente → cofre do sistema → arquivo de reserva.
 O nome de cada chave guardada fica em segredos-nomes.json (só nomes, nunca valores).
 
-Uso (sempre no terminal do dono, nunca pelo chat):
-  wiki_segredos.py guardar NOME            pergunta o valor sem mostrar e guarda
+Uso (a chave nunca passa pelo chat):
+  wiki_segredos.py guardar NOME --da-area-de-transferencia
+                                           o dono copia a chave; o script lê a área de transferência, guarda no
+                                           cofre e limpa a área de transferência (o Claude roda; não vê o valor)
+  wiki_segredos.py guardar NOME            no terminal: pergunta o valor sem mostrar
   wiki_segredos.py importar ARQ.env [--so A,B]  traz chaves de um .env (sem mostrar valores)
   wiki_segredos.py listar                  nomes, onde está cada um e se existe
   wiki_segredos.py apagar NOME
@@ -24,7 +26,6 @@ import json
 import os
 import platform
 import re
-import shutil
 import stat
 import subprocess
 import sys
@@ -189,35 +190,11 @@ class CredenciaisWindows:
         return None
 
 
-class SecretToolLinux:
-    nome = "secret-tool (Linux)"
-
-    def disponivel(self) -> bool:
-        return platform.system() == "Linux" and shutil.which("secret-tool") is not None
-
-    def ler(self, nome: str) -> str | None:
-        r = subprocess.run(["secret-tool", "lookup", "service", SERVICO, "account", nome],
-                           capture_output=True, text=True, timeout=TEMPO)
-        return r.stdout.rstrip("\n") if r.returncode == 0 and r.stdout else None
-
-    def gravar(self, nome: str, valor: str) -> None:
-        r = subprocess.run(["secret-tool", "store", f"--label=wiki: {nome}", "service", SERVICO, "account", nome],
-                           input=valor, capture_output=True, text=True, timeout=TEMPO * 6)
-        if r.returncode != 0:
-            raise RuntimeError("o secret-tool recusou a gravação")
-
-    def apagar(self, nome: str) -> None:
-        subprocess.run(["secret-tool", "clear", "service", SERVICO, "account", nome], capture_output=True, timeout=TEMPO)
-
-    def aviso(self) -> str | None:
-        return None
-
-
 def cofre_do_sistema():
     """O cofre deste computador, ou None. WIKI_SEGREDOS_COFRE=arquivo força a reserva (testes)."""
     if os.environ.get("WIKI_SEGREDOS_COFRE") == "arquivo":
         return None
-    for c in (ChavesMac(), CredenciaisWindows(), SecretToolLinux()):
+    for c in (ChavesMac(), CredenciaisWindows()):
         if c.disponivel():
             return c
     return None
@@ -317,6 +294,57 @@ def onde_esta(nome: str) -> str | None:
     return Arquivo.nome if Arquivo().ler(nome) else None
 
 
+# ---------------------------------------------------------------- área de transferência (Mac e Windows)
+def ler_area_de_transferencia() -> str:
+    if platform.system() == "Darwin":
+        r = subprocess.run(["/usr/bin/pbpaste"], capture_output=True, text=True, timeout=TEMPO)
+    elif platform.system() == "Windows":
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"],
+                           capture_output=True, text=True, timeout=TEMPO * 3)
+    else:
+        raise RuntimeError("área de transferência só no Mac e no Windows")
+    return r.stdout if r.returncode == 0 else ""
+
+
+def limpar_area_de_transferencia() -> bool:
+    try:
+        if platform.system() == "Darwin":
+            subprocess.run(["/usr/bin/pbcopy"], input="", text=True, timeout=TEMPO, check=True)
+        elif platform.system() == "Windows":
+            subprocess.run(["powershell", "-NoProfile", "-Command", "Set-Clipboard -Value $null"],
+                           timeout=TEMPO * 3, check=True)
+        else:
+            return False
+        return True
+    except (subprocess.SubprocessError, OSError):
+        return False
+
+
+def conferir_valor(valor: str) -> str | None:
+    """Por que o que veio da área de transferência não parece uma chave, ou None."""
+    if not valor:
+        return "a área de transferência está vazia: copie a chave e tente de novo"
+    if "\n" in valor or "\r" in valor:
+        return "a área de transferência tem várias linhas: copie só a chave"
+    if any(c.isspace() for c in valor):
+        return "a área de transferência tem espaços: copie só a chave, sem texto em volta"
+    if len(valor) > 4096:
+        return "a área de transferência tem texto demais para ser uma chave"
+    return None
+
+
+def guardar_da_area_de_transferencia(nome: str) -> dict:
+    """Lê a chave da área de transferência, guarda no cofre e limpa a área de transferência.
+    Devolve só o tamanho e os 4 últimos caracteres, para o dono conferir que era a chave certa."""
+    valor = ler_area_de_transferencia().strip()
+    problema = conferir_valor(valor)
+    if problema:
+        return {"ok": False, "erro": problema}
+    onde = guardar(nome, valor)
+    return {"ok": True, "guardada": nome, "onde": onde, "caracteres": len(valor), "termina_em": "…" + valor[-4:],
+            "area_de_transferencia": "limpa" if limpar_area_de_transferencia() else "não deu para limpar: limpe à mão"}
+
+
 # ---------------------------------------------------------------- máscara
 _PADROES = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,}|ya29\.[0-9A-Za-z_-]{20,}"
                       r"|xox[abprs]-[A-Za-z0-9-]{10,}|Bearer\s+[A-Za-z0-9._~+/=-]{16,}|EAA[A-Za-z0-9]{30,})")
@@ -346,6 +374,8 @@ def main() -> int:
     sub = ap.add_subparsers(dest="acao", required=True)
     g = sub.add_parser("guardar")
     g.add_argument("nome")
+    g.add_argument("--da-area-de-transferencia", action="store_true",
+                   help="lê a chave que o dono copiou, guarda e limpa a área de transferência")
     i = sub.add_parser("importar")
     i.add_argument("arquivo")
     i.add_argument("--so", help="nomes separados por vírgula (padrão: as chaves que o plugin conhece)")
@@ -355,9 +385,13 @@ def main() -> int:
     sub.add_parser("cofre")
     args = ap.parse_args()
 
+    if args.acao == "guardar" and args.da_area_de_transferencia:
+        r = guardar_da_area_de_transferencia(args.nome)
+        print(json.dumps(r, ensure_ascii=False))
+        return 0 if r["ok"] else 2
     if args.acao == "guardar":
         if not sys.stdin.isatty():
-            print("rode este comando no seu terminal: o valor é pedido sem aparecer na tela.", file=sys.stderr)
+            print("sem terminal: copie a chave e use --da-area-de-transferencia.", file=sys.stderr)
             return 2
         valor = getpass.getpass(f"Cole o valor de {args.nome} (não aparece na tela) e aperte Enter: ").strip()
         print(json.dumps({"ok": True, "guardada": args.nome, "onde": guardar(args.nome, valor)}, ensure_ascii=False))

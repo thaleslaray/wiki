@@ -96,6 +96,27 @@ class TestCofre(unittest.TestCase):
             self.assertEqual(SEG._de_b64(SEG._para_b64(v)), v)
         self.assertEqual(SEG._para_b64("simples"), "simples")
 
+    def test_10_guarda_da_area_de_transferencia_e_limpa(self):
+        antes = (SEG.ler_area_de_transferencia, SEG.limpar_area_de_transferencia)
+        limpou = []
+        SEG.ler_area_de_transferencia = lambda: "  chave-copiada-XYZ9\n"
+        SEG.limpar_area_de_transferencia = lambda: limpou.append(True) or True
+        try:
+            r = SEG.guardar_da_area_de_transferencia("WIKI_TESTE_CHAVE")
+        finally:
+            SEG.ler_area_de_transferencia, SEG.limpar_area_de_transferencia = antes
+        self.assertEqual(r["termina_em"], "…XYZ9")
+        self.assertEqual(r["area_de_transferencia"], "limpa")
+        self.assertNotIn("chave-copiada", str(r))
+        self.assertEqual(SEG.segredo("WIKI_TESTE_CHAVE"), "chave-copiada-XYZ9")
+        self.assertEqual(limpou, [True])
+
+    def test_11_recusa_o_que_nao_parece_chave(self):
+        self.assertIn("vazia", SEG.conferir_valor(""))
+        self.assertIn("várias linhas", SEG.conferir_valor("a\nb"))
+        self.assertIn("espaços", SEG.conferir_valor("minha chave"))
+        self.assertIsNone(SEG.conferir_valor("sk-abc123"))
+
     def test_09_cofres_do_sistema_so_no_seu_sistema(self):
         import platform
         self.assertEqual(SEG.CredenciaisWindows().disponivel(), platform.system() == "Windows")

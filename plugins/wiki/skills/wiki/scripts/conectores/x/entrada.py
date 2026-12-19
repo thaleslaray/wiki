@@ -3,6 +3,8 @@
 Custo: US$ 0,001 por post lido ("Owned Reads": o app de desenvolvedor é do próprio dono).
 Uso:
   entrada.py autorizar                 abre o navegador para o dono autorizar o app (uma vez)
+  entrada.py concluir                  depois de autorizar: lê da área de transferência o endereço em que o
+                                       navegador parou (quando a volta do app não é 127.0.0.1:8765)
   entrada.py salvos   [--lista ARQ]    salvos novos desde a última rodada
   entrada.py curtidas [--lista ARQ]    curtidas novas desde a última rodada
 Precisa de X_CLIENT_ID (ou X_OAUTH2_CLIENT_ID; e X_CLIENT_SECRET, se o app for "confidential") e do endereço de
@@ -59,23 +61,35 @@ def _guardar_token(dados: dict) -> None:
     N.SEG.guardar(TOKEN_NOME, json.dumps(so_o_necessario))
 
 
-def autorizar() -> str:
-    """Abre o navegador, espera a volta em 127.0.0.1:8765 e guarda o token. Devolve o @ autorizado."""
+PENDENTE = "X_OAUTH_PENDENTE"  # verificador e estado entre os dois passos da autorização, no cofre
+
+
+def _volta_local() -> bool:
+    return VOLTA.startswith("http://127.0.0.1:8765/")
+
+
+def autorizar_iniciar() -> dict:
+    """Passo 1: abre o navegador para o dono autorizar. Com a volta em 127.0.0.1:8765, espera a resposta
+    aqui mesmo e já conclui; com outro endereço (ex.: https://localhost), o navegador para numa página de
+    erro: o dono copia o endereço da barra e o passo 2 (`autorizar_concluir`) lê da área de transferência."""
     if not N.segredo("X_CLIENT_ID"):
-        raise SystemExit("falta X_CLIENT_ID: crie o app em console.x.com e guarde o Client ID com "
-                         "`wiki_segredos.py guardar X_CLIENT_ID`.")
+        raise SystemExit("falta X_CLIENT_ID: copie o Client ID do app (console.x.com) e peça ao Claude para guardar.")
     verificador = secrets.token_urlsafe(64)[:96]
     desafio = base64.urlsafe_b64encode(hashlib.sha256(verificador.encode()).digest()).decode().rstrip("=")
     estado = secrets.token_urlsafe(16)
     url = AUTORIZAR + "?" + urllib.parse.urlencode({
         "response_type": "code", "client_id": N.segredo("X_CLIENT_ID"), "redirect_uri": VOLTA,
         "scope": ESCOPOS, "state": estado, "code_challenge": desafio, "code_challenge_method": "S256"})
+    N.SEG.guardar(PENDENTE, json.dumps({"verificador": verificador, "estado": estado, "quando": time.time()}))
+    webbrowser.open(url)
+    if not _volta_local():
+        return {"ok": True, "passo": "copie o endereço da barra do navegador depois de autorizar (a página vai "
+                "mostrar erro: é normal) e avise o Claude", "endereco_se_nao_abrir": url}
     recebido: dict = {}
 
     class Volta(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
-            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-            recebido.update({k: v[0] for k, v in q.items()})
+            recebido.update({k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).items()})
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.end_headers()
@@ -84,20 +98,34 @@ def autorizar() -> str:
         def log_message(self, *a):
             pass
 
-    print(f"Abrindo o navegador para autorizar. Se não abrir, cole este endereço:\n{url}", file=sys.stderr)
-    webbrowser.open(url)
-    if VOLTA.startswith("http://127.0.0.1:8765/"):
-        servidor = http.server.HTTPServer(("127.0.0.1", 8765), Volta)
-        servidor.handle_request()
-        servidor.server_close()
-    else:  # o app usa outro endereço de volta: o dono cola o endereço em que o navegador parou
-        colado = input("Depois de autorizar, cole aqui o endereço completo em que o navegador parou: ").strip()
-        recebido.update({k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(colado).query).items()})
-    if recebido.get("state") != estado or not recebido.get("code"):
-        raise SystemExit(f"autorização não concluída: {recebido.get('error', 'sem código')}")
+    servidor = http.server.HTTPServer(("127.0.0.1", 8765), Volta)
+    servidor.timeout = 600
+    servidor.handle_request()
+    servidor.server_close()
+    return {"ok": True, "autorizado": _concluir(recebido)}
+
+
+def _concluir(recebido: dict) -> str:
+    try:
+        pend = json.loads(N.segredo(PENDENTE) or "")
+    except ValueError:
+        raise SystemExit("não há autorização em andamento: comece de novo.")
+    if recebido.get("state") != pend["estado"] or not recebido.get("code"):
+        raise SystemExit(f"autorização não concluída: {recebido.get('error', 'o endereço não tem o código')}")
     _guardar_token(_pedir_token({"grant_type": "authorization_code", "code": recebido["code"],
-                                 "redirect_uri": VOLTA, "code_verifier": verificador}))
+                                 "redirect_uri": VOLTA, "code_verifier": pend["verificador"]}))
+    N.SEG.apagar(PENDENTE)
     return eu()["username"]
+
+
+def autorizar_concluir(endereco: str | None = None) -> str:
+    """Passo 2: lê o endereço em que o navegador parou (da área de transferência, ou dado), troca o código
+    pelo token e guarda no cofre. Limpa a área de transferência. Devolve o @ autorizado."""
+    endereco = (endereco or N.SEG.ler_area_de_transferencia()).strip()
+    if endereco and not endereco.startswith("http"):
+        raise SystemExit("a área de transferência não tem o endereço do navegador: copie a barra inteira.")
+    N.SEG.limpar_area_de_transferencia()
+    return _concluir({k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(endereco).query).items()})
 
 
 def importar_token(arquivo: str) -> str:
@@ -115,7 +143,7 @@ def token() -> str:
     try:
         dados = json.loads(N.segredo(TOKEN_NOME) or "")
     except ValueError:
-        raise SystemExit("o X ainda não foi autorizado: rode `entrada.py autorizar` no terminal.")
+        raise SystemExit("o X ainda não foi autorizado: peça ao Claude para rodar `entrada.py autorizar`.")
     if time.time() >= dados.get("vence_em", 0):
         novo = _pedir_token({"grant_type": "refresh_token", "refresh_token": dados["refresh_token"]})
         novo.setdefault("refresh_token", dados["refresh_token"])
@@ -191,7 +219,7 @@ def main() -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
     import wikilib as W
     ap = argparse.ArgumentParser(description="Salvos e curtidas do X pela API oficial.")
-    ap.add_argument("acao", choices=["autorizar", "importar-token", "salvos", "curtidas"])
+    ap.add_argument("acao", choices=["autorizar", "concluir", "importar-token", "salvos", "curtidas"])
     ap.add_argument("arquivo", nargs="?", help="com importar-token: o arquivo do token já autorizado")
     ap.add_argument("--wiki")
     ap.add_argument("--maximo", type=int, default=300)
@@ -202,7 +230,10 @@ def main() -> int:
         print(json.dumps({"ok": True, "autorizado": importar_token(a.arquivo)}, ensure_ascii=False))
         return 0
     if a.acao == "autorizar":
-        print(json.dumps({"ok": True, "autorizado": autorizar()}, ensure_ascii=False))
+        print(json.dumps(autorizar_iniciar(), ensure_ascii=False))
+        return 0
+    if a.acao == "concluir":
+        print(json.dumps({"ok": True, "autorizado": autorizar_concluir(a.arquivo)}, ensure_ascii=False))
         return 0
     r = listar(W.wiki_root(a.wiki), a.acao, a.maximo, not a.nao_marcar)
     if a.lista:
