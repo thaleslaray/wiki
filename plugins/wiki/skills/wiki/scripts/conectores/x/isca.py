@@ -26,6 +26,7 @@ import re
 import sys
 import time
 import urllib.parse
+import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -173,6 +174,31 @@ def formulario_de_email(html: str, url_pagina: str) -> dict | None:
     return None
 
 
+ENCURTADORES = {"t.co", "bit.ly", "lnkd.in", "tinyurl.com", "buff.ly", "ow.ly", "rebrand.ly"}
+PEDE_EMAIL = re.compile(r"subscribe to (keep|continue) reading|leave your e-?mail|enter your e-?mail (address )?to|"
+                        r"(get|unlock|access|download)[^.<]{0,40}(with|by entering) your e-?mail|"
+                        r"deixe (o )?seu e-?mail|digite (o )?seu e-?mail|informe (o )?seu e-?mail|"
+                        r"cadastre(-se)? para (ler|receber|baixar|continuar)", re.I)
+
+
+def endereco_final(link: str) -> str:
+    """O destino de um link encurtado (t.co, bit.ly...); os outros voltam como vieram."""
+    if (urllib.parse.urlsplit(link).hostname or "").lower() not in ENCURTADORES:
+        return link
+    try:
+        req = urllib.request.Request(link, headers={"User-Agent": N.UA})
+        with urllib.request.urlopen(req, timeout=25) as r:
+            return r.geturl()
+    except Exception:
+        return link
+
+
+def pede_email(html: str, url_pagina: str) -> bool:
+    """A página esconde o material atrás de um e-mail: tem formulário de e-mail E diz que é preciso deixá-lo.
+    Caixa de boletim no rodapé, sem esse aviso, não conta."""
+    return bool(formulario_de_email(html, url_pagina)) and bool(PEDE_EMAIL.search(re.sub(r"<[^>]+>", " ", html or "")))
+
+
 def enviar_formulario(form: dict, endereco: str) -> bool:
     campos = {**form["campos"], form["email"]: endereco}
     corpo = urllib.parse.urlencode(campos).encode()
@@ -184,6 +210,108 @@ def enviar_formulario(form: dict, endereco: str) -> bool:
         return True
     except Exception:
         return False
+
+
+# ---------------------------------------------------------------- texto que a página já traz, escondido atrás do pedido
+_BLOCOS = {"paragraph", "heading", "bulletList", "orderedList", "codeBlock", "blockquote"}
+
+
+def _pm_linha(no: dict) -> str:
+    """O texto corrido de um nó (ProseMirror/Tiptap), com negrito, código e links em markdown."""
+    if no.get("type") == "text":
+        t = no.get("text", "")
+        for m in no.get("marks") or []:
+            if m.get("type") == "code":
+                t = f"`{t}`"
+            elif m.get("type") == "bold" and t.strip():
+                t = f"**{t.strip()}**" + (" " if t.endswith(" ") else "")
+            elif m.get("type") == "link" and (m.get("attrs") or {}).get("href"):
+                t = f"[{t}]({m['attrs']['href']})"
+        return t
+    if no.get("type") == "hardBreak":
+        return "\n"
+    return "".join(_pm_linha(f) for f in no.get("content") or [])
+
+
+def _pm_md(no: dict, saida: list) -> None:
+    tipo, attrs, filhos = no.get("type"), no.get("attrs") or {}, no.get("content") or []
+    if tipo == "paragraph":
+        saida.append(_pm_linha(no).strip())
+    elif tipo == "heading":
+        saida.append("#" * int(attrs.get("level") or 2) + " " + _pm_linha(no).strip())
+    elif tipo in ("bulletList", "orderedList"):
+        saida.append("\n".join(f"{'-' if tipo == 'bulletList' else f'{n}.'} {_pm_linha(li).strip()}"
+                               for n, li in enumerate(filhos, 1)))
+    elif tipo == "codeBlock":
+        codigo = _pm_linha(no) or re.sub(r"<[^>]+>", "", str((attrs.get("data") or {}).get("highlighted_code") or ""))
+        saida.append("```\n" + codigo.strip("\n") + "\n```")
+    elif tipo == "blockquote":
+        saida.append("\n".join("> " + linha for linha in _pm_linha(no).strip().splitlines()))
+    elif tipo == "horizontalRule":
+        saida.append("---")
+    elif tipo == "button" and attrs.get("href"):
+        saida.append(f"[{_pm_linha(no).strip() or attrs['href']}]({attrs['href']})")
+    elif tipo in ("imageBlock", "image") and attrs.get("src") and "sponsor_text" not in attrs:
+        saida.append(f"![{attrs.get('alt') or ''}]({attrs['src']})")
+    elif tipo == "subscriberBreak":
+        saida.append("<!-- daqui para baixo a página pede o e-mail -->")
+    else:
+        for f in filhos:
+            _pm_md(f, saida)
+
+
+def texto_embutido(html: str) -> str:
+    """O artigo inteiro, quando a página já o manda dentro do próprio HTML (em JSON, formato ProseMirror/Tiptap)
+    e só o esconde na tela atrás do pedido de e-mail; é o caso do beehiiv. Sem isso, ''."""
+    melhor: tuple[int, dict | None] = (0, None)
+
+    def anda(o):
+        nonlocal melhor
+        if isinstance(o, dict):
+            filhos = o.get("content")
+            if o.get("type") == "doc" and isinstance(filhos, list):
+                n = sum(1 for f in filhos if isinstance(f, dict) and f.get("type") in _BLOCOS)
+                if n > melhor[0]:
+                    melhor = (n, o)
+            for v in o.values():
+                anda(v)
+        elif isinstance(o, list):
+            for v in o:
+                anda(v)
+
+    for m in re.finditer(r"<script[^>]*>", html or ""):
+        resto = html[m.end():m.end() + 200]
+        inicio = re.match(r"\s*(?:window\.[\w$.]+\s*=\s*)?(?=[{\[])", resto)
+        if not inicio:
+            continue
+        try:
+            dados, _ = json.JSONDecoder().raw_decode(html, m.end() + inicio.end())
+        except ValueError:
+            continue
+        anda(dados)
+    if melhor[0] < 5:  # menos que isso é rodapé, menu ou janela de cadastro
+        return ""
+    saida: list = []
+    _pm_md(melhor[1], saida)
+    return "\n\n".join(b for b in saida if b.strip()) + "\n"
+
+
+def guardar_texto_embutido(root: Path, link: str, post_url: str, minimo: int = 0) -> dict:
+    """Guarda como fonte o texto inteiro que a página traz embutido. `minimo`: só vale se for maior que a prévia."""
+    import fetch_source as F
+    try:
+        html = N.abrir(link).decode("utf-8", errors="replace")
+    except Exception as e:
+        return {"ok": False, "error": f"não abriu a página: {e}"}
+    texto = texto_embutido(html)
+    if len(texto) <= minimo:
+        return {"ok": False, "error": "a página não traz o texto inteiro"}
+    titulo = re.search(r"<title[^>]*>(.*?)</title>", html, re.S | re.I)
+    titulo = re.sub(r"\s+", " ", titulo.group(1)).strip() if titulo else ""
+    corpo = (f"# {titulo}\n\n" if titulo else "") + F.wrap_long_lines(texto)
+    code, out = F._save(Path(root), link, corpo, F.default_name(link, titulo) + "-inteiro", "articles", ".md",
+                        "texto embutido na página", None, False, {"completa": True}, post_url)
+    return {"ok": code == 0, **{k: out.get(k) for k in ("path", "method", "chars")}}
 
 
 # ---------------------------------------------------------------- Gmail (API, só leitura)
@@ -316,6 +444,14 @@ def guardar_material(root: Path, url: str, post_url: str) -> dict:
     return {"ok": code == 0, **{k: out.get(k) for k in ("path", "method", "error")}}
 
 
+def _pede_email(link: str) -> bool:
+    try:
+        final = endereco_final(link)
+        return pede_email(N.abrir(final).decode("utf-8", errors="replace"), final)
+    except Exception:
+        return False
+
+
 def rodada(root: Path, posts: list[dict], espera_email: int = 180) -> dict:
     """Uma rodada do post isca para os posts salvos (de entrada.listar). Devolve o que aconteceu.
     O conector não comenta: reconhece o post, anota o que o dono precisa fazer e espera a DM do autor."""
@@ -367,30 +503,39 @@ def rodada(root: Path, posts: list[dict], espera_email: int = 180) -> dict:
             continue
         for link in it["dm"]["links"]:
             r = guardar_material(root, link, it["url"])
-            it["acoes"].append({"quando": _agora(), "acao": "baixou", "link": link, **r})
-            if r["ok"]:
+            previa = r["ok"] and _pede_email(link)  # baixou, mas a página corta o material e pede e-mail
+            it["acoes"].append({"quando": _agora(), "acao": "baixou", "link": link, **r,
+                                **({"so_a_previa": True} if previa else {})})
+            if r["ok"] and not previa:
                 it["material"] = r["path"]
                 it["estado"] = "material_guardado"
                 break
+            if previa:
+                it["previa"] = r["path"]
             if N.ligado("x", "isca.cadastrar_email") and (CX.pronta() is None or N.segredo("GMAIL_ADDRESS")):
-                cadastro = cadastrar_e_buscar(root, link, it["url"], espera_email, it, i)
+                tam = len(Path(r["path"]).read_text(encoding="utf-8", errors="replace")) if previa else None
+                cadastro = cadastrar_e_buscar(root, link, it["url"], espera_email, it, i, previa=tam)
                 it["acoes"].append({"quando": _agora(), "acao": "cadastro", **cadastro})
                 if cadastro.get("material"):
                     it["material"], it["estado"] = cadastro["material"], "material_guardado"
                     break
         else:
-            it["estado"] = "link_sem_material"
+            # ficou só com a prévia: o dono vê que falta o resto, em vez de achar que está completo
+            it["estado"] = "so_a_previa" if it.get("previa") else "link_sem_material"
+            if it.get("previa"):
+                it["material"] = it["previa"]
     vencidos = apagar_enderecos_vencidos(estado) if CX.pronta() is None else []
     _gravar(arq, estado)
     return {"classificados": feito, "enderecos_apagados": vencidos, "estados": {i: it["estado"] for i, it in estado.items()}}
 
 
 def cadastrar_e_buscar(root: Path, link: str, post_url: str, espera: int = 180, item: dict | None = None,
-                       post_id: str = "") -> dict:
+                       post_id: str = "", previa: int | None = None) -> dict:
     """Preenche o formulário de e-mail da página, espera o e-mail, confirma e guarda o material.
 
     Usa a caixa do agente (um endereço só para este post, ver caixa.py) quando ela está pronta; senão, o
     Gmail do dono (só leitura). O endereço usado fica anotado em `item['caixa']`."""
+    link = endereco_final(link)
     try:
         html = N.abrir(link).decode("utf-8", errors="replace")
     except Exception as e:
@@ -400,11 +545,17 @@ def cadastrar_e_buscar(root: Path, link: str, post_url: str, espera: int = 180, 
         return {"ok": False, "motivo": "a página não tem formulário de e-mail"}
     usar_caixa = CX.pronta() is None and post_id
     if usar_caixa:
-        criado = CX.criar(post_id)
-        if item is not None:
-            item["caixa"] = {**criado, "criado": time.time()}
-        endereco = criado["endereco"]
-        time.sleep(5)  # a regra nova leva alguns segundos para valer
+        if item is not None and (item.get("caixa") or {}).get("endereco"):
+            endereco = item["caixa"]["endereco"]  # segunda tentativa do mesmo post: o endereço já existe
+        else:
+            try:
+                criado = CX.criar(post_id)
+            except Exception as e:
+                return {"ok": False, "motivo": f"não criou o endereço: {e}"[:200]}
+            if item is not None:
+                item["caixa"] = {**criado, "criado": time.time()}
+            endereco = criado["endereco"]
+            time.sleep(5)  # a regra nova leva alguns segundos para valer
     else:
         endereco = N.segredo("GMAIL_ADDRESS")
         if not endereco:
@@ -412,6 +563,13 @@ def cadastrar_e_buscar(root: Path, link: str, post_url: str, espera: int = 180, 
     inicio = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)
     if not enviar_formulario(form, endereco):
         return {"ok": False, "motivo": "o formulário recusou o envio", "endereco": endereco}
+    if previa is not None:  # página de "cadastre-se para continuar lendo": o resto do texto vem nela mesma
+        inteiro = guardar_texto_embutido(root, link, post_url, minimo=previa)
+        if inteiro["ok"]:
+            if usar_caixa:
+                CX.limpar(endereco)
+            return {"ok": True, "material": inteiro["path"], "link": link, "endereco": endereco,
+                    "como": "texto da própria página, depois do cadastro"}
     dominio = urllib.parse.urlsplit(link).hostname or ""
     dominio = ".".join(dominio.split(".")[-2:])
     limite = time.time() + espera

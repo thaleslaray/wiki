@@ -574,6 +574,110 @@ class TestCaixaX(unittest.TestCase):
         self.assertEqual(apagados, ["r1"])
         self.assertIn("apagado", estado["1"]["caixa"])
 
+class TestPaginaQuePedeEmail(unittest.TestCase):
+    """Página que mostra só o começo e pede o e-mail para o resto (caso real: boletim no beehiiv)."""
+    PORTAO = ('<p>Comeco do artigo.</p><h3>Subscribe to keep reading</h3>'
+              '<form action="/create" method="post"><input type="email" name="email"></form>')
+
+    def _pagina(self, n=8):
+        blocos = ([{"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "Titulo"}]}]
+                  + [{"type": "paragraph", "content": [{"type": "text", "text": f"Paragrafo {i} do artigo. "},
+                                                       {"type": "text", "text": "forte", "marks": [{"type": "bold"}]}]}
+                     for i in range(n)]
+                  + [{"type": "subscriberBreak"},
+                     {"type": "bulletList", "content": [{"type": "listItem", "content": [
+                         {"type": "paragraph", "content": [{"type": "text", "text": "item"}]}]}]},
+                     {"type": "button", "attrs": {"href": "https://github.com/a/kit"},
+                      "content": [{"type": "text", "text": "PEGAR O KIT"}]}])
+        dados = {"state": {"menu": {"type": "doc", "content": [{"type": "paragraph"}]},
+                           "pagina": {"type": "doc", "content": blocos}}}
+        return ("<html><title>Artigo  Teste</title>" + self.PORTAO
+                + "<script>window.__remixContext = " + json.dumps(dados) + ";</script></html>")
+
+    def test_90_reconhece_o_portao_e_nao_a_caixa_de_boletim(self):
+        self.assertTrue(IS.pede_email(self.PORTAO, "https://exemplo.com/p/a"))
+        rodape = '<p>Artigo inteiro.</p><form method="post"><input type="email" name="e"></form><p>Newsletter</p>'
+        self.assertFalse(IS.pede_email(rodape, "https://exemplo.com/p/a"))
+        self.assertFalse(IS.pede_email("<p>Subscribe to keep reading</p>", "https://exemplo.com/p/a"))
+
+    def test_91_link_que_nao_e_encurtador_nao_e_aberto(self):
+        self.assertEqual(IS.endereco_final("https://exemplo.com/guia?a=1"), "https://exemplo.com/guia?a=1")
+
+    def test_92_tira_o_texto_inteiro_que_a_pagina_ja_traz(self):
+        texto = IS.texto_embutido(self._pagina())
+        self.assertIn("## Titulo", texto)
+        self.assertIn("Paragrafo 7 do artigo. **forte**", texto)
+        self.assertIn("- item", texto)
+        self.assertIn("[PEGAR O KIT](https://github.com/a/kit)", texto)
+        self.assertLess(texto.index("Paragrafo 7"), texto.index("pede o e-mail"))
+        self.assertEqual(IS.texto_embutido(self._pagina(n=2)), "")  # doc pequeno é menu ou rodapé
+        self.assertEqual(IS.texto_embutido("<script>var x = 1;</script><script>{quebrado</script>"), "")
+
+    def _rodada(self, pagina, envio_ok=True):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "raw" / "articles").mkdir(parents=True)
+        (root / ".wiki").mkdir()
+        previa = root / "raw" / "articles" / "artigo.md"
+        previa.write_text("Comeco do artigo.\n")
+        (root / ".wiki" / "x-isca.json").write_text(json.dumps({"7": {
+            "url": "https://x.com/ana/status/7", "autor": "ana", "palavra": "KIT", "trecho": "", "acoes": [],
+            "estado": "com_link", "data": "", "dm": {"links": ["https://exemplo.com/p/a"]}}}))
+        antes = (CXA.pronta, CXA.criar, CXA.mensagens, CXA.limpar, IS.enviar_formulario, IS.guardar_material,
+                 N.abrir, IS.time.sleep, N.ligado, IS.time.time)
+        self.chamadas = []
+        relogio = iter(range(0, 10 ** 6, 20))
+        CXA.pronta = lambda: None
+        CXA.criar = lambda pid: self.chamadas.append("criar") or {"endereco": f"isca-{pid}@d.com", "regra": "r1"}
+        CXA.mensagens = lambda end, **k: []
+        CXA.limpar = lambda end: self.chamadas.append("limpar") or 0
+        IS.enviar_formulario = lambda form, end: self.chamadas.append("form") or envio_ok
+        IS.guardar_material = lambda r, u, post: {"ok": True, "path": str(previa), "method": "leitor"}
+        N.abrir = lambda url, *a, **k: pagina.encode()
+        N.ligado = lambda c, acao: acao == "isca.cadastrar_email"
+        IS.time.sleep = lambda s: None
+        IS.time.time = lambda: next(relogio)
+        try:
+            r = IS.rodada(root, [], espera_email=30)
+            if self.segunda:
+                estado = json.loads((root / ".wiki" / "x-isca.json").read_text())
+                estado["7"]["estado"] = "com_link"
+                (root / ".wiki" / "x-isca.json").write_text(json.dumps(estado))
+                r = IS.rodada(root, [], espera_email=30)
+        finally:
+            (CXA.pronta, CXA.criar, CXA.mensagens, CXA.limpar, IS.enviar_formulario, IS.guardar_material,
+             N.abrir, IS.time.sleep, N.ligado, IS.time.time) = antes
+        return r, json.loads((root / ".wiki" / "x-isca.json").read_text())["7"], previa
+
+    segunda = False
+
+    def test_93_depois_do_cadastro_guarda_o_texto_inteiro_da_pagina(self):
+        r, item, previa = self._rodada(self._pagina())
+        self.assertEqual(r["estados"]["7"], "material_guardado")
+        self.assertNotEqual(item["material"], str(previa))
+        texto = Path(item["material"]).read_text()
+        self.assertIn("# Artigo Teste", texto)
+        self.assertIn("Paragrafo 7", texto)
+        self.assertIn("https://github.com/a/kit", texto)
+        self.assertIn("veio_de", texto)
+        self.assertTrue(item["acoes"][0]["so_a_previa"])
+        self.assertEqual(self.chamadas, ["criar", "form", "limpar"])
+
+    def test_94_sem_o_resto_fica_marcado_como_so_a_previa(self):
+        r, item, previa = self._rodada("<html>" + self.PORTAO + "</html>")
+        self.assertEqual(r["estados"]["7"], "so_a_previa")
+        self.assertEqual(item["material"], str(previa))
+        self.assertIn("nenhum e-mail", item["acoes"][-1]["motivo"])
+
+    def test_95_segunda_tentativa_usa_o_mesmo_endereco(self):
+        self.segunda = True
+        r, item, _ = self._rodada("<html>" + self.PORTAO + "</html>")
+        self.assertEqual(self.chamadas.count("criar"), 1)
+        self.assertEqual(self.chamadas.count("form"), 2)
+        self.assertEqual(r["estados"]["7"], "so_a_previa")
+
+
 
 class TestAnexosX(unittest.TestCase):
     def setUp(self):

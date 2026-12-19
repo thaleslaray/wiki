@@ -64,6 +64,16 @@ autor de cada post que espera DM, e só vale mensagem do autor, com link, poster
 destravado, a rodada anota "não leu a DM" e segue. Testado em 19/12/2026 com uma DM real de post isca.
 O Grok Bot não contorna isso: o plugin do X dele pede o mesmo PIN.
 
+**Página que pede e-mail para mostrar o resto** ("Subscribe to keep reading", "deixe seu e-mail"): o leitor
+baixa só o começo. O conector reconhece (formulário de e-mail mais o aviso; caixa de boletim no rodapé não
+conta), anota `so_a_previa` na ação e faz o cadastro com o endereço do post. Depois do cadastro aceito, ele
+procura o texto inteiro no próprio HTML: o beehiiv manda o artigo completo em JSON e só o esconde na tela.
+Achou: guarda como `<nome>-inteiro.md`, com os links e botões do artigo. Não achou e nenhum e-mail chegou: o
+estado fica `so_a_previa` (a prévia é o material, e o dono vê que falta o resto), nunca `material_guardado`.
+Link encurtado (t.co, bit.ly) é resolvido antes. Segunda tentativa do mesmo post usa o mesmo endereço.
+Testado em 19/12/2026 com uma DM real (boletim Big Players, beehiiv): 17 mil caracteres guardados, contra
+2 mil da prévia; o beehiiv aceitou o cadastro e não mandou e-mail nenhum.
+
 Cada ação fica em `<wiki>/.wiki/x-isca.json`.
 
 ## Caixa de e-mail do agente
