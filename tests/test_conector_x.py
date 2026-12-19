@@ -274,9 +274,6 @@ class TestFetchSourceComConector(unittest.TestCase):
         self.assertEqual(out["method"], "scrapecreators")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_22_video_e_baixado_pelo_endereco_direto_antes_do_yt_dlp(self):
         antes = (N.abrir, X.subprocess.run)
         chamados = []
@@ -297,6 +294,10 @@ if __name__ == "__main__":
             self.assertEqual(chamados[0], "yt-dlp")  # sem o arquivo direto, cai no caminho antigo
         finally:
             N.abrir, X.subprocess.run = antes
+
+
+if __name__ == "__main__":
+    unittest.main()
 
 
 from conectores.x import entrada as EN  # noqa: E402
