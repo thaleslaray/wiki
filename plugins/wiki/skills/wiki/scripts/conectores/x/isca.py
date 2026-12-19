@@ -101,6 +101,37 @@ def responder(post_id: str, palavra: str) -> str:
     return d["data"]["id"]
 
 
+def seguir(autor_id: str, autor: str = "") -> None:
+    """Segue o autor do post (muitos só mandam a DM para quem segue). Sem o id, procura pelo @."""
+    if not autor_id:
+        autor_id = E.api(f"/users/by/username/{urllib.parse.quote(autor)}")["data"]["id"]
+    E.api(f"/users/{E.eu()['id']}/following", corpo={"target_user_id": autor_id})
+
+
+def curtir(post_id: str) -> None:
+    """Curte o post, quando o post pede curtida para mandar o material."""
+    E.api(f"/users/{E.eu()['id']}/likes", corpo={"tweet_id": post_id})
+
+
+def _antes_de_responder(item: dict, p: dict) -> None:
+    """Segue e curte quando o post exige e o dono ligou. Uma falha aqui é registrada e não impede a resposta."""
+    passos = [("exige_seguir", "isca.seguir", "seguiu", lambda: seguir(p.get("autor_id", ""), p.get("autor", ""))),
+              ("exige_curtir", "isca.curtir", "curtiu", lambda: curtir(p["id"]))]
+    for exige, opcao, feito, agir in passos:
+        if not item.get(exige) or any(a.get("acao") == feito for a in item["acoes"]):
+            continue
+        if not N.ligado("x", opcao):
+            item["acoes"].append({"quando": _agora(), "acao": "pulou", "motivo": f"o post pede, mas a opção x:{opcao} está desligada"})
+            continue
+        try:
+            agir()
+            item["acoes"].append({"quando": _agora(), "acao": feito})
+        except Exception as e:  # 403 = o X ainda não foi autorizado com esta permissão
+            sem = getattr(e, "code", None) in (401, 403)
+            item["acoes"].append({"quando": _agora(), "acao": f"não {feito}", "motivo":
+                                  "falta autorizar o X de novo (entrada.py autorizar)" if sem else f"{type(e).__name__}: {e}"[:160]})
+
+
 def dms_com_links(desde: str | None = None) -> list[dict]:
     """As DMs recebidas com link: [{'de': '@', 'quando': iso, 'links': [...]}]. Custo: US$ 0,010 por DM."""
     d = E.api("/dm_events", {"dm_event.fields": "created_at,sender_id,text", "event_types": "MessageCreate",
@@ -321,6 +352,7 @@ def rodada(root: Path, posts: list[dict], espera_email: int = 180) -> dict:
                 pass  # fica como promessa; a próxima rodada responde
             elif N.ligado("x", "isca.responder"):
                 respondidas += 1
+                _antes_de_responder(item, p)
                 item["resposta_id"] = responder(p["id"], pedido["palavra"])
                 item["respondido_em"] = _agora()
                 item["acoes"].append({"quando": _agora(), "acao": "respondeu", "palavra": pedido["palavra"]})

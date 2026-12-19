@@ -33,7 +33,8 @@ API = "https://api.x.com/2"
 AUTORIZAR = "https://x.com/i/oauth2/authorize"
 TOKEN_URL = f"{API}/oauth2/token"
 VOLTA = (os.environ.get("X_REDIRECT_URI") or N.config("x").get("redirect_uri") or "http://127.0.0.1:8765/callback")
-ESCOPOS = "tweet.read users.read bookmark.read like.read offline.access tweet.write dm.read"
+ESCOPOS = ("tweet.read users.read bookmark.read like.read offline.access tweet.write dm.read "
+           "follows.write like.write")
 TOKEN_NOME = "X_OAUTH_TOKEN"  # o token (JSON) fica no cofre do wiki, não em arquivo
 TIPOS = {"salvos": "bookmarks", "curtidas": "liked_tweets"}
 PRECO_POR_POST = 0.001
@@ -200,6 +201,7 @@ def listar(root: Path, tipo: str, maximo: int = 300, marcar: bool = True) -> dic
             autor = nomes.get(t.get("author_id"), "i")
             texto = ((t.get("note_tweet") or {}).get("text") or t.get("text") or "")
             novos.append({"id": t["id"], "url": f"https://x.com/{autor}/status/{t['id']}", "autor": autor,
+                          "autor_id": t.get("author_id", ""),
                           "data": t.get("created_at", ""), "texto": texto})
             if len(novos) >= maximo:
                 break
