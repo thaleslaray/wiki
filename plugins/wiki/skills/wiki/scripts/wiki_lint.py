@@ -22,7 +22,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wikilib as W
 import wiki_revisao as R  # noqa: E402
-import wiki_regras as RG  # noqa: E402
 
 REQUIRED = ("title", "created", "updated", "type", "tags", "sources")
 TYPES = {"entity", "concept", "comparison", "query", "summary"}
@@ -36,43 +35,7 @@ LABEL = {
     "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura", "citation-lines": "citação sem linha",
     "shallow": "lida por cima", "listed-not-cited": "fonte só listada", "fila": "fila de decisão", "sintese": "síntese",
     "raw-ficha": "fonte sem ficha", "raw-incompleta": "fonte incompleta",
-    "citation-wide": "citação larga", "por-cima": "lida por cima",
-    "confianca-fontes": "confiança × fontes", "escrito-por": "quem escreveu", "research": "buscado fora da fonte",
-    "regra": "regra do dono", "versao-regra": "versão da regra", "duas-donas": "assunto com duas páginas",
 }
-ESCRITO_POR = ("ia", "dono", "ia-revisado")
-RESEARCH_RE = re.compile(r"^>\s*\[!research\][^\n]*(?:\n>[^\n]*)*", re.M | re.I)
-_DE_ONDE = re.compile(r"https?://|\^\[raw/|\[\^[^\]\s]+\]|\[\[")
-
-LABEL["superada"] = "afirmação superada"
-SUPERADA_RE = re.compile(r"^>\s*\[!superada\][ \t]*(.*)$", re.I)
-_CITA = re.compile(r"\[\^[^\]\s]+\]|\^\[raw/[^\]]+\]")
-
-
-def superadas(body: str) -> list[tuple[int, str]]:
-    """Each '> [!superada] AAAA-MM-DD' block needs '> Antes:' and '> Agora:' with its source."""
-    lines = W.strip_code(body).splitlines()
-    out = []
-    for n, line in enumerate(lines, 1):
-        m = SUPERADA_RE.match(line)
-        if not m:
-            continue
-        campos = {}
-        for nxt in lines[n:]:
-            if not nxt.startswith(">"):
-                break
-            if f := re.match(r"^>\s*(Antes|Agora):\s*(.*)$", nxt, re.I):
-                campos[f.group(1).lower()] = f.group(2).strip()
-        if not re.search(r"\d{4}-\d{2}-\d{2}", m.group(1)):
-            out.append((n, "afirmação superada sem a data (> [!superada] AAAA-MM-DD)"))
-        if not campos.get("antes"):
-            out.append((n, "afirmação superada sem a afirmação antiga (> Antes: ...)"))
-        if not campos.get("agora"):
-            out.append((n, "afirmação superada sem a substituta (> Agora: ...)"))
-        elif not _CITA.search(campos["agora"]):
-            out.append((n, "a substituta da afirmação superada não diz a fonte (nota [^n] no fim de > Agora:)"))
-    return out
-
 
 SEVERITY = [
     ("error", "Corrigir primeiro"),
@@ -80,16 +43,6 @@ SEVERITY = [
     ("review", "Pede uma decisão sua"),
     ("info", "Para saber"),
 ]
-
-
-STOP = {"de", "do", "da", "dos", "das", "e", "o", "a", "os", "as", "the", "of", "and", "em", "no", "na", "para"}
-OWNER_DIRS = ("entities/", "concepts/", "comparisons/")  # study pages and queries are not subject owners
-
-
-def subject_key(name: str) -> str:
-    """'Agentes de IA' and 'agente-ia' give the same key: no accents, no stopwords, no plural s."""
-    words = [w for w in W.slugify(name).split("-") if w and w not in STOP]
-    return " ".join(w[:-1] if len(w) > 3 and w.endswith("s") else w for w in words)
 
 
 def date_of(v):
@@ -109,7 +62,6 @@ def main() -> int:
     ap.add_argument("--stale-days", type=int, default=90)
     ap.add_argument("--max-lines", type=int, default=200)
     ap.add_argument("--min-links", type=int, default=2)
-    ap.add_argument("--max-cite-lines", type=int, default=15)
     a = ap.parse_args()
 
     root = W.wiki_root(a.wiki)
@@ -241,10 +193,6 @@ def main() -> int:
                     n = W.read(cp).count("\n") + 1
                     if start < 1 or end < start or end > n:
                         add("error", "citation", rp, f"intervalo fora do arquivo: {entry} (o arquivo tem {n} linhas)")
-                    elif end - start + 1 > a.max_cite_lines:
-                        add("warn", "citation-wide", rp, f"citação larga na linha {cit['line']}: {entry.strip()} cobre "
-                            f"{end - start + 1} linhas (teto ~{a.max_cite_lines}); faixa larga não prova a frase",
-                            "cite a menor faixa que sustenta a frase, ou divida a frase e dê uma nota a cada parte")
 
         # provenance markers on pages synthesizing 3+ sources
         if len(srcs) >= 3 and not cits:
@@ -263,14 +211,6 @@ def main() -> int:
             add("review", "confidence", rp, "confiança baixa (confidence: low): confira antes de usar")
         elif conf is None and len(srcs) == 1:
             add("info", "confidence", rp, "só uma fonte e sem nível de confiança marcado")
-
-        # quem escreveu (escrito_por) e o que veio de fora da fonte (> [!research])
-        if data.get("escrito_por") is not None and data["escrito_por"] not in ESCRITO_POR:
-            add("error", "escrito-por", rp, f"escrito_por: '{data['escrito_por']}' não vale (use {', '.join(ESCRITO_POR)})")
-        for bloco in RESEARCH_RE.findall(W.strip_code(body)):
-            if not _DE_ONDE.search(bloco):
-                add("info", "research", rp, "bloco [!research] sem dizer de onde veio (link, fonte em raw/ ou página)",
-                    "acrescente o link ou a citação; o que é só memória vai para ## A conferir")
 
         # fila de decisão (páginas de estudo em sources/)
         if rp.startswith("sources/"):
@@ -294,24 +234,20 @@ def main() -> int:
         if rp.startswith("concepts/") and len(srcs) >= R.SINTESE_MIN:
             falta = R.secoes_faltando(body)
             sintese_completa = not falta
-            if sintese_completa and str(data.get("sintese", "")).strip() != "completa":
-                add("info", "sintese", rp, "síntese completa sem a marca sintese: completa no cabeçalho (é ela que dá a cor no grafo)",
-                    "acrescente sintese: completa no cabeçalho da página")
             if len(falta) < len(R.SECOES_SINTESE) - 1 and falta:  # começou a síntese e ficou pela metade
                 add("warn", "sintese", rp, "síntese incompleta; faltam as seções: " + ", ".join(falta))
             elif falta:
                 add("info", "sintese", rp, f"{len(srcs)} fontes e ainda sem a síntese completa; a revisão da manhã propõe")
+            if sintese_completa and str(data.get("sintese", "")).strip() != "completa":
+                add("info", "sintese", rp, "síntese completa sem a marca sintese: completa no cabeçalho (é ela que dá a cor no grafo)",
+                    "acrescente sintese: completa no cabeçalho da página")
             if len(srcs) >= R.DIVISAO_MIN:
                 add("review", "sintese", rp, f"{len(srcs)} fontes: vale propor a divisão em subtemas")
 
         # size (a página de estudo de uma fonte acompanha o tamanho da fonte: não se divide;
         # o conceito com síntese completa divide por número de fontes, não por linhas)
         if n_lines > a.max_lines and not rp.startswith("sources/") and not sintese_completa:
-            add("warn", "size", rp, f"{n_lines} linhas (limite {a.max_lines}); divida em páginas menores ligadas entre si, nunca encurte nem resuma para caber")
-
-        # afirmação superada: fica na página, com a data, a substituta e a fonte
-        for n, msg in superadas(body):
-            add("error", "superada", rp, f"linha {n}: {msg}", "veja a Update Policy no SCHEMA.md")
+            add("warn", "size", rp, f"{n_lines} linhas (limite {a.max_lines}); vale dividir em páginas menores")
 
     # ---------------- links
     for rp, inf in info.items():
@@ -387,38 +323,6 @@ def main() -> int:
             add("review", "raw-incompleta", rp, f"fonte guardada incompleta: {motivo}",
                 "busque o texto inteiro (outro leitor, o PDF, colar o texto) e guarde a nova versão; ou aceite como está")
 
-    # confiança da página × confiabilidade das fontes (régua do SCHEMA, "Concept Pages"); aviso leve
-    ficha_raw = {}
-    for p in raws:
-        d, _, _ = W.parse_frontmatter(W.read(p)) if p.suffix.lower() in (".md", ".markdown", ".txt") else (None, "", None)
-        if d:
-            host = re.sub(r"^www\.", "", re.sub(r"^\w+://([^/]+).*$", r"\1", str(d.get("source_url") or "")))
-            ficha_raw[W.rel(root, p)] = (str(d.get("confiabilidade") or ""), str(d.get("autor") or host).lower())
-    for rp, inf in info.items():
-        conf = inf["data"].get("confidence")
-        fichas = [ficha_raw.get(str(s).strip()) for s in W.as_list(inf["data"].get("sources"))]
-        if rp.startswith("sources/") or conf not in ("high", "medium") or len(fichas) < 2 or None in fichas:
-            continue
-        niveis = [n for n, _ in fichas]
-        if "" in niveis:
-            continue  # fonte antiga sem confiabilidade: a régua não tem com o que comparar
-        motivos = []
-        if set(niveis) == {"baixa"}:
-            motivos.append("só fontes de confiabilidade baixa (post, rede social): a régua pede low")
-        if conf == "high" and "alta" not in niveis:
-            motivos.append("high sem nenhuma de confiabilidade alta (documentação, artigo, repositório)")
-        if conf == "high" and len({o for _, o in fichas}) < 2:
-            motivos.append("high com fontes da mesma origem, que contam como uma")
-        if motivos:
-            add("info", "confianca-fontes", rp, f"confiança {conf}, mas " + "; ".join(motivos),
-                "ajuste confidence: pela régua do SCHEMA, ou diga na página por que fica assim")
-
-    # regras do dono (SCHEMA, "Preferências / Não fazer"): páginas que quebram uma regra com termo de busca
-    for texto, termos in RG.rules_of(schema_text):
-        for rp in RG.breaking_pages(root, termos):
-            add("review", "regra", rp, f"quebra a regra do dono: {texto}",
-                "mostre ao dono e corrija com o OK dele (wiki_regras.py check lista todas)")
-
     # stale: page updated far older than the newest raw source mentioning it
     for rp, inf in info.items():
         d = inf["data"]
@@ -448,8 +352,8 @@ def main() -> int:
     # ---------------- depth: sources read only on the surface, sources listed but never cited
     cov = W.citation_coverage(root)
     shallow = W.shallow_sources(cov)
-    hint = ("estude a fonte e acrescente o que importa, com citação; o bloco que não interessa vai, com as linhas, "
-            "em fontes_por_cima: no cabeçalho da página que a usa (raw/...:120-180)")
+    hint = ("estude a fonte e acrescente o que importa, com citação; se o resto não interessa, ponha a fonte em "
+            "fontes_por_cima: no cabeçalho da página que a usa")
     if len(shallow) > 8:
         add("review", "shallow", f"{len(shallow)} fontes",
             f"{len(shallow)} fontes longas lidas por cima ({W.SHALLOW_MIN_LINES}+ linhas e no máximo "
@@ -458,30 +362,6 @@ def main() -> int:
         for s in shallow:
             v = cov["sources"][s]
             add("review", "shallow", s, f"fonte lida por cima: {v['lines']} linhas e {v['cites']} citação(ões) nas páginas", hint)
-    antigas = [(prp, entry) for prp, pv in cov["pages"].items()
-               for entry, why in pv.get("light_bad", []) if why == "inteira-antiga"]
-    forma = ("na forma nova, só os blocos sem conteúdo reutilizável, com as linhas (raw/pasta/fonte.md:INÍCIO-FIM), "
-             "e estude o resto; até lá a fonte continua isenta")
-    if len(antigas) > 8:
-        add("info", "por-cima", f"{len(antigas)} páginas",
-            f"{len(antigas)} páginas antigas marcam a fonte inteira em fontes_por_cima (a regra 1.1 pedia isso): "
-            "a regra atual marca só blocos, com as linhas", forma)
-    else:
-        for prp, entry in antigas:
-            src = W.parse_citation_entry(entry)
-            src = src[0] if src else entry
-            add("info", "por-cima", prp, f"página antiga marca a fonte inteira em fontes_por_cima ({entry}); a regra "
-                f"atual marca só os blocos, assim: {src}:120-180", forma)
-    for prp, pv in cov["pages"].items():
-        for entry, why in pv.get("light_bad", []):
-            if why == "inteira-antiga":
-                continue
-            if why == "fora":
-                add("error", "por-cima", prp, f"fontes_por_cima: bloco fora do arquivo: {entry}")
-            else:
-                add("error", "por-cima", prp, f"fontes_por_cima marca a fonte inteira ({entry}); marque só os blocos sem "
-                    "conteúdo reutilizável, um a um, com as linhas", "use raw/pasta/fonte.md:INÍCIO-FIM para cada bloco "
-                    "(instalação, licença, código) e estude o resto")
     for prp, pv in cov["pages"].items():
         listed = [s for s in pv["listed"] if s.startswith("raw/") and not s.startswith("raw/assets/")]
         if len(listed) < 3:
@@ -548,49 +428,6 @@ def main() -> int:
                     "fonte em wikitexto ou HTML gravada como .md: o Obsidian vai criar links fantasmas com os [[...]] dela",
                     "renomeie para .txt (e ajuste sources:/citações) ou recapture em markdown")
 
-    # ---------------- rule version: which pages were written by an older rule (to redo only those)
-    por_regra: dict[str, list[str]] = defaultdict(list)
-    for rp, inf in info.items():
-        v = inf["data"].get("regra")
-        por_regra[str(v).strip() if v not in (None, "") else "sem regra"].append(rp)
-    antigas = {v: ps for v, ps in por_regra.items() if v != W.REGRA}
-    if antigas:
-        n = sum(len(ps) for ps in antigas.values())
-        add("info", "versao-regra", f"{n} páginas", f"{n} de {len(info)} páginas não são da regra atual ({W.REGRA}): "
-            + ", ".join(f"{v} ({len(ps)})" for v, ps in sorted(antigas.items())) + "; normal em página antiga",
-            "a lista por versão sai em --json (por_regra); refaça só as antigas, quando quiser")
-
-    # ---------------- one subject, two owner pages (similar titles or aliases)
-    names = {}
-    for rp, inf in info.items():
-        if rp.startswith(OWNER_DIRS):
-            d = inf["data"]
-            ks = {subject_key(str(x)) for x in [d.get("title") or "", Path(rp).stem, *W.as_list(d.get("aliases"))]}
-            names[rp] = {k for k in ks if k}
-    by_subject: dict[str, list[str]] = defaultdict(list)
-    for rp in sorted(names):
-        for k in names[rp]:
-            by_subject[k].append(rp)
-    seen = set()
-    pares = []
-    for k in sorted(by_subject):
-        ps = by_subject[k]
-        for i, p1 in enumerate(ps):
-            for p2 in ps[i + 1:]:
-                if (p1, p2) not in seen:
-                    seen.add((p1, p2))
-                    pares.append((p1, p2, k))
-    velhos = [pp for pp in pares if all(str(info[x]["data"].get("regra") or "") != W.REGRA for x in pp[:2])]
-    for p1, p2, k in pares:
-        if (p1, p2, k) not in velhos:
-            add("review", "duas-donas", f"{p1}, {p2}", f"o assunto '{k}' tem duas páginas donas: junte numa só e faça a outra ligar para ela "
-                "(só junte com sua aprovação)")
-    if velhos:
-        add("info", "duas-donas", f"{len(velhos)} pares", f"{len(velhos)} pares de páginas antigas com título ou apelido parecido "
-            "(talvez o mesmo assunto): " + "; ".join(f"{Path(a_).stem} × {Path(b_).stem}" for a_, b_, _ in velhos[:6])
-            + (" …" if len(velhos) > 6 else ""), "a lista inteira sai em --json; junte só com aprovação")
-        findings[-1]["pares"] = [[a_, b_] for a_, b_, _ in velhos]
-
     # collapse noisy informational findings
     for check in ("confidence", "summary", "uncited-source", "raw-ficha"):
         group = [f for f in findings if f["check"] == check and f["severity"] == "info"]
@@ -617,7 +454,6 @@ def main() -> int:
         "tags_in_use": dict(sorted(tag_use.items(), key=lambda x: -x[1])),
         "counts": {s: sum(1 for f in findings if f["severity"] == s) for s, _ in SEVERITY},
         "findings": findings,
-        "por_regra": {v: sorted(ps) for v, ps in sorted(por_regra.items())},
     }
     if a.json:
         print(json.dumps(summary, ensure_ascii=False, indent=2))

@@ -1,8 +1,4 @@
 {
   "attachmentFolderPath": "raw/assets",
-  "alwaysUpdateLinks": true,
-  "strictLineBreaks": true,
-  "defaultViewMode": "preview",
-  "propertiesInDocument": "hidden",
-  "readableLineLength": true
+  "alwaysUpdateLinks": true
 }
