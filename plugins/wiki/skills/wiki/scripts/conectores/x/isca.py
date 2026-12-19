@@ -2,13 +2,15 @@
 
 Reescrito a partir das peças do X Curator do dono, só com o que alimenta o wiki:
   1. classificar   reconhece o pedido no texto do post (comment X, comenta X, responde X...)
-  2. responder     responde no X com a palavra pedida              (opção x:isca.responder)
+  2. o comentário  quem comenta é o dono, à mão. A API paga por uso do X recusa resposta em post de quem não
+                   mencionou a conta (403 desde 2026), e também não segue nem curte. O conector anota em
+                   `pede_ao_dono` o que falta: comentar a palavra, seguir o autor, curtir.
   3. ler a DM      procura nas DMs o link que o autor mandou       (opção x:isca.ler_dm)
   4. material      abre o link (t.co incluso) e guarda no raw/ como fonte ligada ao post
   5. cadastro      se a página pede e-mail: preenche com o e-mail do dono, lê o Gmail, confirma a
                    inscrição e guarda o material                   (opção x:isca.cadastrar_email)
-As três opções agem em nome do dono e começam desligadas em ~/.config/wiki/conectores.json:
-  {"x": {"isca": {"responder": true, "ler_dm": true, "cadastrar_email": true}}}
+As duas opções agem em nome do dono e começam desligadas em ~/.config/wiki/conectores.json:
+  {"x": {"isca": {"ler_dm": true, "cadastrar_email": true}}}
 O andamento de cada post fica em <wiki>/.wiki/x-isca.json; cada ação é registrada lá.
 O Gmail é lido pela API, só leitura: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET e GMAIL_ADDRESS no ambiente e o token no
 cofre do wiki (GMAIL_OAUTH_TOKEN) (quem já autorizou em outro projeto usa `isca.py --importar-gmail ARQUIVO`).
@@ -94,22 +96,16 @@ def _agora() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S")
 
 
-# ---------------------------------------------------------------- 2. responder e 3. DM
-def responder(post_id: str, palavra: str) -> str:
-    """Responde no X com a palavra. Devolve o id da resposta. Custo da API: US$ 0,015."""
-    d = E.api("/tweets", corpo={"text": palavra, "reply": {"in_reply_to_tweet_id": post_id}})
-    return d["data"]["id"]
-
-
-def _pedir_ao_dono(item: dict, p: dict) -> None:
-    """Quando o post exige seguir o autor ou curtir, anota o que só o dono pode fazer.
-    A API do X não faz isso: seguir e curtir saíram da API paga por uso em 20/04/2026 (changelog do X)."""
-    falta = ([f"seguir @{p.get('autor', '')}"] if item.get("exige_seguir") else []) + \
+# ---------------------------------------------------------------- 2. o que só o dono faz, e 3. DM
+def _pedir_ao_dono(item: dict) -> None:
+    """Anota o que só o dono pode fazer no X: comentar a palavra e, se o post exige, seguir o autor e curtir.
+    A API paga por uso não deixa: resposta só em post que menciona a conta ("You can only reply to or quote
+    posts where you are mentioned or are the author"), e seguir e curtir saíram dela em 20/04/2026."""
+    falta = [f'comentar "{item["palavra"]}"'] + ([f"seguir @{item['autor']}"] if item.get("exige_seguir") else []) + \
             (["curtir o post"] if item.get("exige_curtir") else [])
-    if falta and item.get("pede_ao_dono") != falta:
+    if item.get("pede_ao_dono") != falta:
         item["pede_ao_dono"] = falta
-        item["acoes"].append({"quando": _agora(), "acao": "pediu ao dono", "o_que": falta,
-                              "motivo": "a API do X não segue nem curte"})
+        item["acoes"].append({"quando": _agora(), "acao": "pediu ao dono", "o_que": falta})
 
 
 def dms_com_links(desde: str | None = None) -> list[dict]:
@@ -308,44 +304,46 @@ def guardar_material(root: Path, url: str, post_url: str) -> dict:
 
 
 def rodada(root: Path, posts: list[dict], espera_email: int = 180) -> dict:
-    """Uma rodada do post isca para os posts salvos (de entrada.listar). Devolve o que aconteceu."""
+    """Uma rodada do post isca para os posts salvos (de entrada.listar). Devolve o que aconteceu.
+    O conector não comenta: reconhece o post, anota o que o dono precisa fazer e espera a DM do autor."""
     arq, estado = _estado(root)
     feito = []
-    cfg = N.config("x").get("isca") or {}
-    idade_max = cfg.get("idade_maxima_dias", 7)       # promessa velha não é mais cumprida
-    por_rodada = cfg.get("respostas_por_rodada", 3)   # várias respostas iguais de uma vez parecem spam
-    respondidas = 0
+    idade_max = (N.config("x").get("isca") or {}).get("idade_maxima_dias", 7)  # promessa velha não é mais cumprida
     for p in posts:
         pedido = classificar(p.get("texto", ""))
         if not pedido:
             continue
+        novo = p["id"] not in estado
         item = estado.setdefault(p["id"], {"url": p["url"], "autor": p.get("autor", ""), "palavra": pedido["palavra"],
-                                           "trecho": pedido["trecho"], "acoes": [], "estado": "promessa"})
+                                           "trecho": pedido["trecho"], "acoes": [], "estado": "esperando_dm"})
+        item.setdefault("data", p.get("data", ""))
         item["exige_seguir"], item["exige_curtir"] = pedido["exige_seguir"], pedido["exige_curtir"]
-        idade = _idade_em_dias(p.get("data", ""))
-        if "respondido_em" not in item and item["estado"] == "promessa":
-            if idade is not None and idade > idade_max:
-                item["estado"] = "antigo"
-                item["acoes"].append({"quando": _agora(), "acao": "pulou",
-                                      "motivo": f"post de {int(idade)} dias; o limite é {idade_max}"})
-            elif N.ligado("x", "isca.responder") and respondidas >= por_rodada:
-                pass  # fica como promessa; a próxima rodada responde
-            elif N.ligado("x", "isca.responder"):
-                respondidas += 1
-                _pedir_ao_dono(item, p)
-                item["resposta_id"] = responder(p["id"], pedido["palavra"])
-                item["respondido_em"] = _agora()
-                item["acoes"].append({"quando": _agora(), "acao": "respondeu", "palavra": pedido["palavra"]})
-                item["estado"] = "esperando_dm"
-            elif not item["acoes"] or item["acoes"][-1].get("acao") != "pulou":
-                item["acoes"].append({"quando": _agora(), "acao": "pulou", "motivo": "opção x:isca.responder desligada"})
+        idade = _idade_em_dias(item["data"])
+        if novo and idade is not None and idade > idade_max:
+            item["estado"] = "antigo"
+            item["acoes"].append({"quando": _agora(), "acao": "pulou",
+                                  "motivo": f"post de {int(idade)} dias; o limite é {idade_max}"})
+        elif item["estado"] == "esperando_dm":
+            _pedir_ao_dono(item)
         feito.append(p["id"])
+    for it in estado.values():  # quem esperou demais para de gastar leitura de DM
+        idade = _idade_em_dias(it.get("data", ""))
+        if it.get("estado") == "esperando_dm" and idade is not None and idade > idade_max:
+            it["estado"] = "sem_dm"
+            it["acoes"].append({"quando": _agora(), "acao": "desistiu", "motivo": f"sem DM do autor em {idade_max} dias"})
     pendentes = {i: it for i, it in estado.items() if it.get("estado") == "esperando_dm"}
     if pendentes and N.ligado("x", "isca.ler_dm"):
-        desde = min(it["respondido_em"] for it in pendentes.values())
-        for dm in dms_com_links(desde):
+        desde = min(it.get("data") or "" for it in pendentes.values()) or None
+        try:
+            dms = dms_com_links(desde)
+        except Exception as e:  # a rodada continua e o estado é gravado mesmo se o X recusar
+            dms = []
+            for it in pendentes.values():
+                it["acoes"].append({"quando": _agora(), "acao": "não leu a DM", "motivo": f"{type(e).__name__}: {e}"[:160]})
+        for dm in dms:
             for i, it in pendentes.items():
-                if dm["de"] and dm["de"] == it.get("autor", "").lower() and it["estado"] == "esperando_dm":
+                if dm["de"] and dm["de"] == it.get("autor", "").lower() and it["estado"] == "esperando_dm" \
+                        and dm["quando"] >= (it.get("data") or ""):
                     it["dm"] = dm
                     it["acoes"].append({"quando": _agora(), "acao": "leu a DM", "links": dm["links"]})
                     it["estado"] = "com_link"

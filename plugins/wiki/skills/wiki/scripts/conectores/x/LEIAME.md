@@ -30,24 +30,26 @@ onde parou em `<wiki>/.wiki/x-entrada.json`.
 
 ## Post isca (`isca.py`)
 
-Reconhece o pedido ("comment X", "comenta X"...), responde com a palavra, lê a DM, abre o link e guarda o
+Reconhece o pedido ("comment X", "comenta X"...), espera a DM do autor, abre o link e guarda o
 material no `raw/` ligado ao post. Se a página pede e-mail, preenche com o do dono, lê o Gmail pela API, só
 leitura (`GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_ADDRESS` no cofre; autorização com
 `isca.py --autorizar-gmail`; token no cofre como `GMAIL_OAUTH_TOKEN`), confirma a inscrição e guarda o material.
-Responder, ler DMs e cadastrar o e-mail agem em nome do dono: ligar em `~/.config/wiki/conectores.json`:
+Ler DMs e cadastrar o e-mail agem em nome do dono: ligar em `~/.config/wiki/conectores.json`:
 
 ```json
-{"x": {"isca": {"responder": true, "ler_dm": true, "cadastrar_email": true}}}
+{"x": {"isca": {"ler_dm": true, "cadastrar_email": true}}}
 ```
 
-Travas, porque a resposta é pública e sai na conta do dono: a palavra só vale com sinal forte (entre aspas, em
-MAIÚSCULAS, ou com promessa de envio no post); post com mais de `isca.idade_maxima_dias` (padrão 7) não recebe
-resposta; no máximo `isca.respostas_por_rodada` (padrão 3) por rodada, e o resto fica para a seguinte.
-Seguir o autor e curtir o post **não são feitos pela API**: o X tirou essas duas ações da API paga por uso em
-20/04/2026 (changelog do X; sobraram só nos planos fechados). Quando o post exige uma delas, o conector responde
-mesmo assim e anota em `pede_ao_dono` o que só o dono pode fazer ("seguir @autor", "curtir o post").
+**O conector não comenta, não segue e não curte: isso é do dono, à mão.** A API paga por uso do X recusa
+(testado em 19/12/2026 e confirmado na documentação): resposta só vale em post cujo autor mencionou ou citou a
+conta ("You can only reply to or quote posts where you are mentioned or are the author", regra contra spam de
+IA); seguir, curtir e citar saíram em 20/04/2026. Só o plano Enterprise escapa. Por isso o caminho é: o dono
+comenta a palavra e salva o post; o conector reconhece o post, anota em `pede_ao_dono` o que falta ("comentar
+\"GUIDE\"", "seguir @autor", "curtir o post") e passa a esperar a DM daquele autor.
+Travas: a palavra só vale com sinal forte (entre aspas, em MAIÚSCULAS, ou com promessa de envio); post com mais de
+`isca.idade_maxima_dias` (padrão 7) é ignorado, e a espera pela DM acaba nesse mesmo prazo.
 
-Custo da API: US$ 0,015 por resposta e US$ 0,010 por DM lida. Cada ação fica em `<wiki>/.wiki/x-isca.json`.
+Custo da API: US$ 0,010 por DM lida. Cada ação fica em `<wiki>/.wiki/x-isca.json`.
 
 ## Caixa de e-mail do agente
 

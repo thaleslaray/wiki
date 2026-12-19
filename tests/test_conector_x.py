@@ -84,11 +84,11 @@ class TestMolde(unittest.TestCase):
             antes = N.CONFIG
             N.CONFIG = Path(td) / "conectores.json"
             try:
-                self.assertFalse(N.ligado("x", "isca.responder"))
-                self.assertIn("desligada", N.requisitos({"exige_opcao": ["x:isca.responder"]}))
-                N.CONFIG.write_text(json.dumps({"x": {"isca": {"responder": True}}}))
-                self.assertTrue(N.ligado("x", "isca.responder"))
-                self.assertIsNone(N.requisitos({"exige_opcao": ["x:isca.responder"]}))
+                self.assertFalse(N.ligado("x", "isca.ler_dm"))
+                self.assertIn("desligada", N.requisitos({"exige_opcao": ["x:isca.ler_dm"]}))
+                N.CONFIG.write_text(json.dumps({"x": {"isca": {"ler_dm": True}}}))
+                self.assertTrue(N.ligado("x", "isca.ler_dm"))
+                self.assertIsNone(N.requisitos({"exige_opcao": ["x:isca.ler_dm"]}))
             finally:
                 N.CONFIG = antes
 
@@ -381,70 +381,71 @@ class TestIscaX(unittest.TestCase):
         r = IS.classificar("Like + reply \"PROMPT\" for the library.")
         self.assertEqual((r["palavra"], r["exige_curtir"], r["exige_seguir"]), ("PROMPT", True, False))
 
-    def test_45_post_antigo_nao_recebe_resposta_e_ha_limite_por_rodada(self):
+    def _post(self, i, dias, texto="Comment GUIDE for the link", autor="ana"):
         import datetime as dt
-        agora = dt.datetime.now(dt.timezone.utc)
-        def post(i, dias):
-            return {"id": str(i), "url": f"https://x.com/ana/status/{i}", "autor": "ana",
-                    "data": (agora - dt.timedelta(days=dias)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
-                    "texto": "Comment GUIDE for the link"}
-        respondidos = []
-        antes = (IS.responder, IS.dms_com_links, N.ligado, IS.CX.pronta)
-        IS.responder = lambda pid, palavra: respondidos.append(pid) or "r" + pid
-        IS.dms_com_links = lambda desde=None: []
-        N.ligado = lambda c, k: True
-        IS.CX.pronta = lambda: "desligada no teste"
-        try:
-            r = IS.rodada(self.root, [post(1, 300), post(2, 1), post(3, 1), post(4, 1), post(5, 1)])
-            self.assertEqual(respondidos, ["2", "3", "4"])  # o antigo fica de fora; no máximo 3 por rodada
-            self.assertEqual(r["estados"]["1"], "antigo")
-            self.assertEqual(r["estados"]["5"], "promessa")
-            IS.rodada(self.root, [post(1, 300), post(5, 1)])
-            self.assertEqual(respondidos, ["2", "3", "4", "5"])  # a rodada seguinte responde o que ficou
-        finally:
-            IS.responder, IS.dms_com_links, N.ligado, IS.CX.pronta = antes
+        quando = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=dias)
+        return {"id": str(i), "url": f"https://x.com/{autor}/status/{i}", "autor": autor,
+                "data": quando.strftime("%Y-%m-%dT%H:%M:%S.000Z"), "texto": texto}
 
-    def test_46_post_que_exige_seguir_ou_curtir_avisa_o_dono_e_nao_chama_a_api(self):
+    def test_41_nunca_posta_no_x_e_diz_ao_dono_o_que_fazer(self):
         pede = "Like + comment \"NEWS\" and I'll DM it (must be following)"
-        posts = [{"id": "1", "url": "https://x.com/ana/status/1", "autor": "ana", "autor_id": "55", "texto": pede}]
-        self.ligar(responder=True)
-        with ApiFalsa({"/tweets": {"data": {"id": "77"}}}) as api:
-            IS.rodada(self.root, posts)
-        self.assertEqual([c for c, _, _ in api.chamadas], ["/tweets"])  # o X não deixa seguir nem curtir pela API
-        estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text())
-        self.assertEqual(estado["1"]["pede_ao_dono"], ["seguir @ana", "curtir o post"])
-        self.assertEqual([a["acao"] for a in estado["1"]["acoes"]], ["pediu ao dono", "respondeu"])
-        self.assertNotIn("follows.write", EN.ESCOPOS)
-        self.assertNotIn("like.write", EN.ESCOPOS)
-
-    def test_41_desligado_nao_responde_e_registra_uma_vez(self):
-        posts = [{"id": "1", "url": "https://x.com/ana/status/1", "autor": "ana", "texto": "Comment GUIDE for the link"}]
-        with ApiFalsa({}) as api:
-            IS.rodada(self.root, posts)
-            IS.rodada(self.root, posts)
+        with ApiFalsa({}) as api:  # qualquer chamada à API aqui seria erro: nenhuma opção está ligada
+            IS.rodada(self.root, [self._post(1, 1, pede)])
+            IS.rodada(self.root, [self._post(1, 1, pede)])
         self.assertEqual(api.chamadas, [])
         estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text())
-        self.assertEqual(estado["1"]["estado"], "promessa")
-        self.assertEqual([a["acao"] for a in estado["1"]["acoes"]], ["pulou"])
+        self.assertEqual(estado["1"]["estado"], "esperando_dm")
+        self.assertEqual(estado["1"]["pede_ao_dono"], ['comentar "NEWS"', "seguir @ana", "curtir o post"])
+        self.assertEqual([a["acao"] for a in estado["1"]["acoes"]], ["pediu ao dono"])  # uma vez só
+        self.assertFalse(hasattr(IS, "responder"))
+        for escopo in ("tweet.write", "follows.write", "like.write"):
+            self.assertNotIn(escopo, EN.ESCOPOS)
 
-    def test_42_ligado_responde_le_a_dm_e_guarda_o_material(self):
-        self.ligar(responder=True, ler_dm=True)
-        posts = [{"id": "1", "url": "https://x.com/ana/status/1", "autor": "ana", "texto": "Comment GUIDE for the link"}]
-        respostas = {"/tweets": {"data": {"id": "77"}},
-                     "/dm_events": {"data": [{"sender_id": "5", "created_at": "2099-01-01T00:00:00Z",
-                                              "text": "aqui está https://exemplo.com/guia"}],
+    def test_42_le_a_dm_do_autor_e_guarda_o_material(self):
+        self.ligar(ler_dm=True)
+        respostas = {"/dm_events": {"data": [{"sender_id": "5", "created_at": "2099-01-01T00:00:00Z",
+                                              "text": "aqui está https://exemplo.com/guia"},
+                                             {"sender_id": "5", "created_at": "2001-01-01T00:00:00Z",
+                                              "text": "DM velha https://exemplo.com/outra"}],
                                     "includes": {"users": [{"id": "5", "username": "Ana"}]}}}
         antes = IS.guardar_material
-        IS.guardar_material = lambda root, url, post: {"ok": True, "path": "raw/articles/guia.md", "method": "x"}
+        IS.guardar_material = lambda root, url, post: {"ok": True, "path": "raw/articles/guia.md", "method": "x", "url": url}
         try:
             with ApiFalsa(respostas) as api:
-                r = IS.rodada(self.root, posts)
+                r = IS.rodada(self.root, [self._post(1, 1)])
         finally:
             IS.guardar_material = antes
-        self.assertEqual(api.chamadas[0][2], {"text": "GUIDE", "reply": {"in_reply_to_tweet_id": "1"}})
+        self.assertEqual([c for c, _, _ in api.chamadas], ["/dm_events"])
         self.assertEqual(r["estados"]["1"], "material_guardado")
         estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text())
-        self.assertEqual([a["acao"] for a in estado["1"]["acoes"]], ["respondeu", "leu a DM", "baixou"])
+        self.assertEqual([a["acao"] for a in estado["1"]["acoes"]], ["pediu ao dono", "leu a DM", "baixou"])
+        self.assertEqual(estado["1"]["dm"]["links"], ["https://exemplo.com/guia"])  # a DM anterior ao post não conta
+
+    def test_45_post_antigo_e_ignorado_e_a_espera_pela_dm_tem_prazo(self):
+        self.ligar(ler_dm=True)
+        with ApiFalsa({"/dm_events": {"data": []}}) as api:
+            r = IS.rodada(self.root, [self._post(1, 300), self._post(2, 1)])
+            self.assertEqual((r["estados"]["1"], r["estados"]["2"]), ("antigo", "esperando_dm"))
+            arq = self.root / ".wiki" / "x-isca.json"
+            estado = json.loads(arq.read_text())
+            estado["2"]["data"] = self._post(2, 9)["data"]  # passaram 9 dias sem DM
+            arq.write_text(json.dumps(estado))
+            lidas = len(api.chamadas)
+            r = IS.rodada(self.root, [])
+        self.assertEqual(r["estados"]["2"], "sem_dm")
+        self.assertEqual(len(api.chamadas), lidas)  # não gasta mais leitura de DM com quem desistiu
+
+    def test_46_recusa_do_x_ao_ler_a_dm_nao_perde_o_estado(self):
+        self.ligar(ler_dm=True)
+        antes = IS.dms_com_links
+        IS.dms_com_links = lambda desde=None: (_ for _ in ()).throw(urllib.error.HTTPError("x", 403, "Forbidden", {}, None))
+        try:
+            r = IS.rodada(self.root, [self._post(1, 1)])
+        finally:
+            IS.dms_com_links = antes
+        self.assertEqual(r["estados"]["1"], "esperando_dm")
+        estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text())
+        self.assertEqual(estado["1"]["acoes"][-1]["acao"], "não leu a DM")
 
     def test_43_formulario_de_email_e_links_do_email(self):
         html = ('<form action="/inscrever" method="post"><input type="hidden" name="lista" value="9">'

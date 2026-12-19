@@ -33,8 +33,9 @@ API = "https://api.x.com/2"
 AUTORIZAR = "https://x.com/i/oauth2/authorize"
 TOKEN_URL = f"{API}/oauth2/token"
 VOLTA = (os.environ.get("X_REDIRECT_URI") or N.config("x").get("redirect_uri") or "http://127.0.0.1:8765/callback")
-# Seguir e curtir não estão aqui de propósito: desde 20/04/2026 o X tirou essas duas ações da API paga por uso.
-ESCOPOS = "tweet.read users.read bookmark.read like.read offline.access tweet.write dm.read"
+# Só leitura. Seguir e curtir saíram da API paga por uso em 20/04/2026.
+# Sem tweet.write: a API paga por uso recusa resposta em post que não menciona a conta, então o conector não posta.
+ESCOPOS = "tweet.read users.read bookmark.read like.read offline.access dm.read"
 TOKEN_NOME = "X_OAUTH_TOKEN"  # o token (JSON) fica no cofre do wiki, não em arquivo
 TIPOS = {"salvos": "bookmarks", "curtidas": "liked_tweets"}
 PRECO_POR_POST = 0.001

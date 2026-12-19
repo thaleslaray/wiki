@@ -36,7 +36,6 @@
     "curtidas": {"caminho": "api-do-x", "custo": "US$ 0,001 por post", "exige_chaves": ["X_CLIENT_ID"]}
   },
   "acoes_em_nome_do_dono": {
-    "isca.responder": "responder no X com a palavra que o post pede",
     "isca.ler_dm": "ler as DMs atrás do link prometido",
     "isca.cadastrar_email": "preencher o formulário com o e-mail do dono e ler o e-mail que chega"
   },
