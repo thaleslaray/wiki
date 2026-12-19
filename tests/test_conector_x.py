@@ -114,6 +114,49 @@ class TestMolde(unittest.TestCase):
         self.assertFalse(inteiro)
         self.assertEqual(motivo, "comentarios: parcial (57 de 67 respostas)")
 
+    def test_07_manifestos_seguem_o_padrao(self):
+        for nome in N.conectores() + ["_modelo"]:
+            self.assertEqual(N.validar_manifesto(nome), [], nome)
+
+    def test_08_validacao_aponta_cada_erro(self):
+        with tempfile.TemporaryDirectory() as td:
+            antes = N.AQUI
+            N.AQUI = Path(td)
+            try:
+                (Path(td) / "ruim").mkdir()
+                (Path(td) / "ruim" / "manifesto.json").write_text(json.dumps({
+                    "nome": "outro", "aceita": ["^https://a\\.com/(", "^https://b\\.com/\\d+"],
+                    "exemplo": "https://c.com/1", "etapas": {"texto": [], "video": [{"caminho": "v", "preco": 1}]},
+                    "entrada": {"salvos": {"custo": "grátis"}}, "acoes_em_nome_do_dono": {"a.b": 1},
+                    "testes": "testes/casos.json", "inventado": 1}))
+                erros = "\n".join(N.validar_manifesto("ruim"))
+            finally:
+                N.AQUI = antes
+        for trecho in ("nome: é 'outro'", "falta o campo descricao", "aceita[0]: expressão inválida",
+                       "exemplo: nenhum padrão de aceita", "etapas.texto: sem caminho",
+                       "etapas.video[0]: falta custo", "etapas.video[0]: campo desconhecido preco",
+                       "entrada.salvos: falta caminho", "acoes_em_nome_do_dono.a.b: a descrição",
+                       "testes: não existe", "campo desconhecido inventado"):
+            self.assertIn(trecho, erros)
+
+    def test_09_pasta_modelo_fica_de_fora_e_funciona_copiada(self):
+        self.assertNotIn("_modelo", N.conectores())
+        self.assertIsNone(N.escolher(N.carregar_manifesto("_modelo")["exemplo"]))
+        import importlib
+        M = importlib.import_module("conectores._modelo.ler")
+        pasta = S / "conectores" / "_modelo" / "testes"
+        for c in json.loads((pasta / "casos.json").read_text(encoding="utf-8"))["casos"]:
+            gravado = {url: (pasta / arq).read_bytes() for url, arq in c["gravado"].items()}
+            with self.subTest(c["nome"]), Rede(extra=gravado):
+                res = M.ler(c["url"])
+                self.assertTrue(res["ok"], res)
+                md = M.para_markdown(res)
+                for trecho in c["contem"]:
+                    self.assertIn(trecho, md)
+                for etapa, estado in c["etapas"].items():
+                    self.assertEqual(res["etapas"][etapa]["estado"], estado)
+                self.assertRegex(M.nome_do_arquivo(res), r"^[a-z0-9_-]+$")
+
 
 class TestLerX(unittest.TestCase):
     def test_10_casos_gravados_passam(self):

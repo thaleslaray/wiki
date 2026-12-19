@@ -30,6 +30,9 @@ def situacao(nome: str, root: Path | None) -> dict:
     acoes = {a: ("ligada" if N.ligado(nome, a) else "desligada") for a in man.get("acoes_em_nome_do_dono", {})}
     saida = {"conector": nome, "quebrado": man.get("quebrado"), "etapas": etapas, "entrada": entrada,
              "acoes_em_nome_do_dono": acoes}
+    fora_do_padrao = N.validar_manifesto(nome)
+    if fora_do_padrao:
+        saida["manifesto_fora_do_padrao"] = fora_do_padrao
     if root:
         saida["acertos"] = {k: v for k, v in N.acertos(root).items() if k.startswith(nome + "/")}
     return saida

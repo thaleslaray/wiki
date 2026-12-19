@@ -1,0 +1,19 @@
+{
+  "nome": "_modelo",
+  "descricao": "TROQUE: o que este conector lê, em uma frase (ex.: posts do Instagram: legenda, comentários, imagens e vídeo).",
+  "aceita": [
+    "^https?://(www\\.)?example\\.com/item/\\d+"
+  ],
+  "exemplo": "https://example.com/item/123",
+  "quebrado": null,
+  "regras": {
+    "texto_minimo_caracteres": 1
+  },
+  "etapas": {
+    "texto": [
+      {"caminho": "api-publica", "custo": "grátis", "nota": "TROQUE: o caminho grátis vem primeiro"},
+      {"caminho": "servico-pago", "custo": "1 crédito", "exige_chaves": ["CHAVE_DO_SERVICO_PAGO"]}
+    ]
+  },
+  "testes": "testes/casos.json"
+}

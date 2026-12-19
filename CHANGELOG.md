@@ -2,6 +2,14 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.6.1 (19/12/2026)
+O padrão dos conectores, escrito e conferido por código. Nada muda na captura nem nas páginas.
+
+- **Padrão escrito** (`scripts/conectores/CLAUDE.md`): as regras que valem para todo conector, a estrutura da pasta, o manifesto campo a campo, o contrato do `ler.py`, as partes opcionais (entrada, rodada da noite, ações em nome do dono, caixa de e-mail), os testes e o passo a passo de um conector novo.
+- **Pasta-modelo** (`scripts/conectores/_modelo/`): manifesto, `ler.py`, caso gravado, `LEIAME.md` e o arquivo de testes para copiar. Copiada e renomeada, passa nos testes como está. Pasta que começa com `_` não é conector.
+- **Manifesto conferido** (`nucleo.validar_manifesto`): campo que falta, campo desconhecido, expressão inválida, exemplo que nenhum padrão reconhece, etapa sem caminho. O `doctor.py` mostra o que fugir do padrão.
+- **Limite conhecido:** o `fetch_source.py` e o `wiki_revisao.py` ainda citam o X pelo nome; o segundo conector precisa trocar esses dois pontos por uma chamada geral.
+
 ## 1.6.0 (19/12/2026)
 O conector do X. Não foi medido contra a 1.5.1 pelo método dos duelos: é captura nova, não mudança na página de estudo. Cada parte foi testada com a conta real do dono.
 

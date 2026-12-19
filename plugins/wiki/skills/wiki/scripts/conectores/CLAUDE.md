@@ -1,0 +1,170 @@
+# Conectores: o padrão
+
+Um conector lê **uma fonte** (X, Instagram, YouTube, uma página) e entrega ao wiki o texto pronto para o `raw/`.
+Leia este arquivo antes de criar ou mudar um conector. O conector do X (`x/`) é o exemplo completo; a pasta
+`_modelo/` é o ponto de partida de um novo.
+
+## Regras que valem para todo conector
+
+Vêm de decisões do dono. Não mude sem ele pedir.
+
+1. **Grátis primeiro.** Em cada etapa, o caminho sem custo vem antes; o pago é reserva. O custo de cada caminho
+   fica escrito no manifesto.
+2. **API e documentação atual.** Use a API oficial ou um serviço com contrato. Antes de escrever, leia a
+   documentação de hoje (Context7 para biblioteca, `/firecrawl` para página); não escreva de memória.
+3. **O conector nunca age em público pelo dono.** Não comenta, não segue, não curte, não posta. Quando a fonte
+   exige isso, o conector pede ao dono e espera.
+4. **Ação em nome do dono nasce desligada.** Ler DM, cadastrar e-mail e parecidas só rodam depois de ligadas em
+   `~/.config/wiki/conectores.json` (`N.ligado`). Mandar mensagem em nome do dono só com o sim dele.
+5. **Chave nunca passa pela conversa.** O dono copia; o Claude guarda com
+   `wiki_segredos.py guardar NOME --da-area-de-transferencia`. O código lê com `N.segredo("NOME")` e nunca
+   imprime o valor, nem em erro.
+6. **Nunca inventar texto.** Parte que não veio é `parcial` ou `falhou`, com o motivo. "Respondeu" não é
+   "deu certo": cada etapa tem uma regra que diz quando valeu (o id bate, veio 90% dos comentários).
+7. **Só a biblioteca padrão do Python.** Programa de fora (yt-dlp, whisper) entra como `exige_programas` e o
+   conector segue sem ele.
+8. **Mac e Windows.** Os alunos usam Windows; ninguém usa Linux. O que só foi testado no Mac vai escrito no
+   `LEIAME.md` como "sem prova no Windows".
+9. **Testado de verdade.** Os testes gravados provam o código; a conta real do dono prova o conector. O
+   `LEIAME.md` separa o que foi provado do que não foi.
+
+## A pasta
+
+```
+conectores/
+  nucleo.py        o código comum (manifesto, etapas, requisitos, resultado, rede, registro)
+  doctor.py        o que cada conector tem pronto, o que falta e quanto cada caminho acertou
+  CLAUDE.md        este arquivo
+  _modelo/         ponto de partida; pasta que começa com "_" não é conector
+  <nome>/
+    manifesto.json   obrigatório
+    ler.py           obrigatório
+    __init__.py      obrigatório (uma linha de descrição)
+    testes/          obrigatório: casos.json e as respostas gravadas
+    LEIAME.md        obrigatório: caminhos, custos, chaves, riscos, o que foi provado
+    entrada.py       opcional: listar o que é do dono (salvos, curtidas)
+    rotina.py        opcional: a rodada da noite e os avisos para a revisão da manhã
+    <outros>.py      opcional: o que for só desta fonte (no X: isca.py, chat.py, caixa.py)
+```
+
+O nome da pasta é o nome do conector: minúsculas, sem acento, sem hífen (vira módulo do Python).
+
+## O manifesto, campo a campo
+
+`N.validar_manifesto(nome)` confere tudo isto; o `doctor` mostra o que fugir do padrão.
+
+| Campo | Obrigatório | O que é |
+|---|---|---|
+| `nome` | sim | igual ao nome da pasta |
+| `descricao` | sim | uma frase: o que o conector lê |
+| `aceita` | sim | lista de expressões regulares dos links que ele lê. Entre dois conectores, vence o padrão mais longo |
+| `exemplo` | sim | um link real que algum padrão de `aceita` reconhece |
+| `etapas` | sim | por etapa (`texto`, `comentarios`, `imagens`, `video`...), a lista de caminhos **na ordem em que são tentados** |
+| `testes` | sim | caminho do `casos.json`, a partir da pasta do conector |
+| `quebrado` | não | `null`, ou uma frase dizendo o que quebrou e desde quando |
+| `regras` | não | os números que dizem quando uma etapa valeu (mínimos, limites). Ficam aqui, não no código |
+| `entrada` | não | por tipo (`salvos`, `curtidas`), um caminho só |
+| `acoes_em_nome_do_dono` | não | `"grupo.acao": "o que faz, em uma frase"`. A chave é a mesma de `N.ligado(nome, "grupo.acao")` |
+
+Cada **caminho** (em `etapas` e em `entrada`):
+
+| Campo | Obrigatório | O que é |
+|---|---|---|
+| `caminho` | sim | o nome do caminho (`fxtwitter`, `api-do-x`); é o que aparece no placar |
+| `custo` | sim | `"grátis"`, `"1 crédito"`, `"US$ 0,001 por post"` |
+| `nota` | não | limite ou motivo, em uma frase |
+| `exige_chaves` | não | nomes no cofre; sem a chave, o caminho é pulado |
+| `exige_programas` | não | programas no PATH |
+| `exige_opcao` | não | `"<conector>:<grupo.acao>"`, opção que o dono precisa ligar |
+
+Campo fora destas tabelas é erro. Precisa de um novo? Acrescente em `nucleo.py` (`CAMPOS`, `OPCIONAIS` ou
+`CAMPOS_DO_CAMINHO`), nesta tabela e num teste.
+
+## `ler.py`: o contrato
+
+Três funções, que o `fetch_source.py` e o `doctor.py` chamam:
+
+- `ler(url) -> dict`: o resultado de `N.novo_resultado(NOME, url)` preenchido.
+- `para_markdown(res) -> str`: o texto que vai para `raw/`, terminando na tabela `## Captura` (etapa, estado,
+  caminho, observação).
+- `nome_do_arquivo(res) -> str`: nome em `raw/`, sem extensão: `<conector>-<autor>-<id>`.
+
+O resultado:
+
+| Chave | O que é |
+|---|---|
+| `ok` | `True` quando o texto principal veio |
+| `texto`, `de_onde` | o texto principal e o caminho que o trouxe |
+| `titulo`, `autor`, `data`, `numeros` | o que a fonte informar |
+| `etapas` | por etapa: `estado` (`ok`, `parcial`, `falhou`, `pulou`), `caminho`, `motivo`, `numeros`. Grave com `N.etapa` |
+| `tentativas` | toda tentativa de todo caminho, na ordem. Grave com `N.tentativa`; alimenta o placar do `doctor` |
+| `<nome>` | o que é só desta fonte (no X: artigo, comentários, vídeos) |
+
+Dentro de `ler()`:
+
+- Para cada etapa, percorra `N.caminhos(man, etapa)` na ordem; pule o caminho quando `N.requisitos(c)` disser o
+  que falta; pare no primeiro que cumpre a regra da etapa.
+- Toda a rede passa por `N.abrir` ou `N.json_de`. É o que os testes trocam por respostas gravadas.
+- Etapa secundária que falha não derruba o resultado: registre e siga. `N.completo(res)` diz depois se veio tudo.
+- `ler.py URL [--markdown]` mostra o resultado sem gravar nada.
+
+## As partes opcionais
+
+Só crie quando a fonte tiver. O X é a referência de cada uma.
+
+| Parte | Para quê | Contrato | Guarda o estado em |
+|---|---|---|---|
+| `entrada.py` | listar os links do que é do dono | `listar(root, tipo, maximo, marcar)`; lembra onde parou; `autorizar` quando a API pede login | `<wiki>/.wiki/<nome>-entrada.json` |
+| `rotina.py` | rodada da noite: lista o novo, guarda em `raw/`, tenta de novo o que falhou | `rodar(root)`, `avisos(root)` → `{"fazer", "saber", "esperando", "ultima"}`, `texto_dos_avisos(a)`, `agendar` | `<wiki>/.wiki/<nome>-rotina.json` |
+| ações em nome do dono | o que precisa de permissão (ler DM, cadastrar e-mail) | declarada no manifesto, desligada por padrão, conferida com `N.ligado` | `~/.config/wiki/conectores.json` |
+| caixa de e-mail do agente | receber material sem usar o e-mail do dono | reutilize `x/caixa.py`; a técnica está em `docs/tecnicas/caixa-de-email-do-agente.md`, na raiz do repositório | Cloudflare |
+
+Onde fica cada coisa: estado do conector em `<wiki>/.wiki/<nome>-*.json`; opções do dono em
+`~/.config/wiki/conectores.json`, na chave do conector; chaves e tokens no cofre (`wiki_segredos.py`); histórico
+de capturas em `<wiki>/.wiki/capturas.jsonl` (`N.registrar`).
+
+## Testes
+
+- `testes/casos.json`: cada caso tem `nome`, `url`, `gravado` (começo da URL pedida → arquivo com a resposta),
+  `contem` (textos que precisam aparecer no markdown), `etapas` (estado esperado) e, se não roda ao vivo,
+  `pular` com o motivo. O X usa chaves com nome em `gravado` (`status`, `conversa`, `legenda`), anteriores a
+  este padrão.
+- As respostas gravadas são respostas **reais** da fonte, salvas na pasta `testes/`. Tire o que for dado pessoal.
+- Os testes nunca vão à rede nem tocam o cofre ou a configuração do dono: `WIKI_SEGREDOS_COFRE=arquivo`,
+  `WIKI_SEGREDOS_DIR` e `WIKI_CONECTORES_CONFIG` apontam para pastas temporárias.
+- Rodar tudo, da raiz do repositório: `TMPDIR=$(mktemp -d) bash tests/run_tests.sh`.
+
+## Passo a passo de um conector novo
+
+1. **Pesquise antes** como a fonte entrega o conteúdo: API oficial, preço, limites, o que os outros projetos
+   usam. Teste cada caminho à mão com um link real e anote o que veio e o que faltou.
+2. **Copie o modelo:** `cp -R _modelo <nome>`. Mova `<nome>/teste_conector.py` para
+   `tests/test_conector_<nome>.py` e troque `NOME` nele. Troque `"nome"` no `manifesto.json`.
+3. **Rode os testes do conector.** Passam com o exemplo do modelo. A partir daqui, um teste por vez.
+4. **Manifesto:** `descricao`, `aceita`, `exemplo` e as etapas com os caminhos na ordem (grátis primeiro).
+5. **Grave respostas reais** em `testes/` e escreva os casos no `casos.json`.
+6. **Escreva o `ler.py`** até os casos passarem: um leitor por caminho, a regra de cada etapa em `regras`.
+7. **Ligue na captura** (ver "Ligações manuais").
+8. **`entrada.py` e `rotina.py`**, se a fonte tiver o que listar. Ligue os avisos na revisão.
+9. **Prove de verdade:** `doctor.py --conector <nome> --ao-vivo` e uma captura inteira num wiki de teste, com a
+   conta do dono quando houver login.
+10. **Documente:** `LEIAME.md` do conector, `SKILL.md` (o que o dono pode pedir), `CHANGELOG.md` e a versão.
+
+## Ligações manuais
+
+O núcleo escolhe o conector pelo link (`N.escolher`), mas dois pontos ainda citam o X pelo nome. Um conector novo
+precisa entrar neles:
+
+- `scripts/fetch_source.py`: `via_conector_x` e a escolha em `fetch_one` (`C.escolher(url) == "x"`, método
+  `conector-x`).
+- `scripts/wiki_revisao.py`: `avisos_dos_conectores` e a seção `## Do X`.
+
+Ao criar o segundo conector, troque os dois por uma chamada geral (`importlib` com o nome que `N.escolher`
+devolveu) em vez de copiar o trecho.
+
+## Pronto quer dizer
+
+- `N.validar_manifesto(<nome>)` devolve `[]` e a suíte inteira passa.
+- `doctor.py --conector <nome> --ao-vivo` passa nos casos que não têm `pular`.
+- Um link real foi capturado de ponta a ponta num wiki e a tabela "Captura" bate com o que veio.
+- O `LEIAME.md` diz custos, chaves, riscos, o que foi provado e o que não foi.

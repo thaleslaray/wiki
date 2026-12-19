@@ -7,6 +7,9 @@ Todo conector mora numa pasta `conectores/<nome>/` com:
   testes/         respostas gravadas e casos.json (link, texto esperado, motivo para pular)
   LEIAME.md       caminhos, custos e riscos
 
+O padrão inteiro (campos do manifesto, contrato de cada arquivo, passo a passo) está em `CLAUDE.md`, nesta
+pasta; a pasta `_modelo/` é o ponto de partida de um conector novo. Pasta que começa com `_` não é conector.
+
 Só a biblioteca padrão do Python. O resultado é um dict simples, para virar JSON sem conversão.
 """
 from __future__ import annotations
@@ -35,7 +38,7 @@ def carregar_manifesto(nome: str) -> dict:
 
 def conectores() -> list[str]:
     """Os conectores instalados (pastas com manifesto.json), em ordem alfabética."""
-    return sorted(p.parent.name for p in AQUI.glob("*/manifesto.json"))
+    return sorted(p.parent.name for p in AQUI.glob("*/manifesto.json") if not p.parent.name.startswith("_"))
 
 
 def escolher(url: str) -> str | None:
@@ -46,6 +49,69 @@ def escolher(url: str) -> str | None:
             if re.search(padrao, url) and len(padrao) > tamanho:
                 melhor, tamanho = nome, len(padrao)
     return melhor
+
+
+# ---------------------------------------------------------------- o padrão do manifesto
+CAMPOS = {"nome": str, "descricao": str, "aceita": list, "exemplo": str, "etapas": dict, "testes": str}
+OPCIONAIS = {"quebrado": (str, type(None)), "regras": dict, "entrada": dict, "acoes_em_nome_do_dono": dict}
+CAMPOS_DO_CAMINHO = {"caminho": str, "custo": str, "nota": str, "exige_chaves": list, "exige_programas": list,
+                     "exige_opcao": list}
+
+
+def _erros_do_caminho(onde: str, c) -> list[str]:
+    if not isinstance(c, dict):
+        return [f"{onde}: precisa ser um objeto com caminho e custo"]
+    erros = [f"{onde}: falta {k}" for k in ("caminho", "custo") if not c.get(k)]
+    for k, v in c.items():
+        if k not in CAMPOS_DO_CAMINHO:
+            erros.append(f"{onde}: campo desconhecido {k}")
+        elif not isinstance(v, CAMPOS_DO_CAMINHO[k]):
+            erros.append(f"{onde}.{k}: tipo errado")
+    return erros
+
+
+def validar_manifesto(nome: str) -> list[str]:
+    """O que no manifesto foge do padrão (ver CLAUDE.md); [] quando está certo."""
+    try:
+        m = carregar_manifesto(nome)
+    except (OSError, ValueError) as e:
+        return [f"manifesto.json: não abre ({type(e).__name__}: {e})"]
+    if not isinstance(m, dict):
+        return ["manifesto.json: precisa ser um objeto"]
+    erros = []
+    for k, tipo in CAMPOS.items():
+        if k not in m:
+            erros.append(f"falta o campo {k}")
+        elif not isinstance(m[k], tipo) or not m[k]:
+            erros.append(f"{k}: vazio ou de tipo errado")
+    for k, tipo in OPCIONAIS.items():
+        if k in m and not isinstance(m[k], tipo):
+            erros.append(f"{k}: tipo errado")
+    erros += [f"campo desconhecido {k}" for k in m if k not in CAMPOS and k not in OPCIONAIS]
+    if isinstance(m.get("nome"), str) and m["nome"] != nome:
+        erros.append(f"nome: é '{m['nome']}', mas a pasta é '{nome}'")
+    padroes = []
+    for i, p in enumerate(m.get("aceita") if isinstance(m.get("aceita"), list) else []):
+        try:
+            padroes.append(re.compile(p))
+        except (re.error, TypeError) as e:
+            erros.append(f"aceita[{i}]: expressão inválida ({e})")
+    if isinstance(m.get("exemplo"), str) and not any(p.search(m["exemplo"]) for p in padroes):
+        erros.append("exemplo: nenhum padrão de aceita reconhece o link de exemplo")
+    for etapa_nome, lista in (m.get("etapas") if isinstance(m.get("etapas"), dict) else {}).items():
+        if not isinstance(lista, list) or not lista:
+            erros.append(f"etapas.{etapa_nome}: sem caminho (cada etapa precisa de pelo menos um)")
+            continue
+        for i, c in enumerate(lista):
+            erros += _erros_do_caminho(f"etapas.{etapa_nome}[{i}]", c)
+    for tipo, c in (m.get("entrada") if isinstance(m.get("entrada"), dict) else {}).items():
+        erros += _erros_do_caminho(f"entrada.{tipo}", c)
+    for acao, texto in (m.get("acoes_em_nome_do_dono") if isinstance(m.get("acoes_em_nome_do_dono"), dict) else {}).items():
+        if not isinstance(texto, str) or not texto.strip():
+            erros.append(f"acoes_em_nome_do_dono.{acao}: a descrição precisa ser um texto")
+    if isinstance(m.get("testes"), str) and m["testes"] and not (AQUI / nome / m["testes"]).is_file():
+        erros.append(f"testes: não existe {m['testes']} na pasta do conector")
+    return erros
 
 
 # ---------------------------------------------------------------- configuração do dono

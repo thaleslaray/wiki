@@ -1,8 +1,7 @@
 # Conector do X
 
-Lê posts do X para o wiki e lista os salvos e as curtidas do dono. É o molde dos próximos conectores:
-`manifesto.json` (o que aceita, caminhos de cada etapa, o que cada um exige), `ler.py`, `entrada.py`,
-`isca.py`, `testes/` (respostas gravadas e `casos.json`).
+Lê posts do X para o wiki e lista os salvos e as curtidas do dono. É o exemplo completo do padrão dos
+conectores, que está escrito em `../CLAUDE.md`; um conector novo parte da pasta `../_modelo/`.
 
 ## Ler um post (`ler.py`, chamado pelo `fetch_source.py` para todo link `x.com/.../status/...`)
 

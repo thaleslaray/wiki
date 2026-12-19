@@ -1,0 +1,13 @@
+{
+  "sobre": "Casos do conector. Sem internet, os testes usam as respostas gravadas: em 'gravado', cada chave é o começo de uma URL que o conector pede e o valor é o arquivo, nesta pasta, com a resposta. Com --ao-vivo, o doctor lê o link de verdade e confere se os textos de 'contem' aparecem e se cada etapa terminou no estado esperado. 'pular' diz por que um caso não roda ao vivo.",
+  "casos": [
+    {
+      "nome": "item simples",
+      "url": "https://example.com/item/123",
+      "gravado": {"https://example.com/api/item/123": "api-item-123.json"},
+      "contem": ["Texto de exemplo do item 123"],
+      "etapas": {"texto": "ok"},
+      "pular": "é o exemplo da pasta-modelo; example.com não tem esta API"
+    }
+  ]
+}
