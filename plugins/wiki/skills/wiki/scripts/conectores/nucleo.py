@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -65,42 +66,22 @@ def ligado(conector: str, chave: str) -> bool:
     return no is True
 
 
-# ---------------------------------------------------------------- chaves num arquivo .env do dono
-APELIDOS = {"X_OAUTH2_CLIENT_ID": "X_CLIENT_ID"}
-# só estas saem do arquivo: o resto dele (chaves de outros projetos) fica onde está
-CHAVES_USADAS = {"X_CLIENT_ID", "X_OAUTH2_CLIENT_ID", "X_CLIENT_SECRET", "X_REDIRECT_URI", "GMAIL_CLIENT_ID",
-                 "GMAIL_CLIENT_SECRET", "GMAIL_ADDRESS", "SCRAPECREATORS_API_KEY"}
+# ---------------------------------------------------------------- chaves: o cofre do wiki
+sys.path.insert(0, str(AQUI.parent))
+import wiki_segredos as SEG  # noqa: E402
 
 
-def carregar_chaves() -> list[str]:
-    """Lê o arquivo .env apontado em "arquivo_de_chaves" na configuração do dono e põe no ambiente as
-    chaves que ainda não estão lá (nunca sobrescreve). Devolve os nomes carregados, nunca os valores."""
-    caminho = config().get("arquivo_de_chaves")
-    if not caminho:
-        return []
-    try:
-        linhas = Path(os.path.expanduser(caminho)).read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return []
-    carregadas = []
-    for linha in linhas:
-        m = re.match(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)", linha)
-        if not m or linha.lstrip().startswith("#") or m.group(1) not in CHAVES_USADAS:
-            continue
-        nome, valor = m.group(1), m.group(2).strip().strip('"').strip("'")
-        for n in (nome, APELIDOS.get(nome)):
-            if n and valor and not os.environ.get(n):
-                os.environ[n] = valor
-                carregadas.append(n)
-    return carregadas
+def segredo(nome: str) -> str | None:
+    """A chave pelo cofre do wiki: ambiente → cofre do sistema → arquivo protegido. Nunca imprimir."""
+    return SEG.segredo(nome)
 
 
 # ---------------------------------------------------------------- requisitos de um caminho
 def requisitos(caminho: dict) -> str | None:
     """Por que o caminho não pode rodar aqui (falta chave, programa ou opção do dono), ou None."""
     for var in caminho.get("exige_chaves", []):
-        if not os.environ.get(var):
-            return f"falta a chave {var}"
+        if not segredo(var):
+            return f"falta a chave {var} (guarde com: wiki_segredos.py guardar {var})"
     for prog in caminho.get("exige_programas", []):
         if not shutil.which(prog):
             return f"falta o programa {prog}"
@@ -203,5 +184,3 @@ def acertos(root: Path, ultimas: int = 50) -> dict:
             p["ok"] += t["resultado"] == "ok"
     return placar
 
-
-carregar_chaves()

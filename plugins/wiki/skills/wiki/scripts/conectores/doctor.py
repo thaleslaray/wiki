@@ -74,7 +74,9 @@ def main() -> int:
     except Exception:
         pass
     nomes = [a.conector] if a.conector else N.conectores()
-    rel = {"config_do_dono": str(N.CONFIG), "conectores": [situacao(n, root) for n in nomes]}
+    cofre = N.SEG.cofre_do_sistema()
+    rel = {"config_do_dono": str(N.CONFIG), "cofre": cofre.nome if cofre else "arquivo protegido (sem cofre do sistema)",
+           "conectores": [situacao(n, root) for n in nomes]}
     if a.ao_vivo:
         rel["ao_vivo"] = {n: ao_vivo(n) for n in nomes}
     print(json.dumps(rel, ensure_ascii=False, indent=2))

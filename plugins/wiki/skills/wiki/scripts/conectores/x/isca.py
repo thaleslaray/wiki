@@ -10,8 +10,8 @@ Reescrito a partir das peças do X Curator do dono, só com o que alimenta o wik
 As três opções agem em nome do dono e começam desligadas em ~/.config/wiki/conectores.json:
   {"x": {"isca": {"responder": true, "ler_dm": true, "cadastrar_email": true}}}
 O andamento de cada post fica em <wiki>/.wiki/x-isca.json; cada ação é registrada lá.
-O Gmail é lido pela API, só leitura: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET e GMAIL_ADDRESS no ambiente e o token em
-~/.config/wiki/gmail-token.json (quem já autorizou em outro projeto usa `isca.py --importar-gmail ARQUIVO`).
+O Gmail é lido pela API, só leitura: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET e GMAIL_ADDRESS no ambiente e o token no
+cofre do wiki (GMAIL_OAUTH_TOKEN) (quem já autorizou em outro projeto usa `isca.py --importar-gmail ARQUIVO`).
 """
 from __future__ import annotations
 
@@ -143,7 +143,7 @@ def enviar_formulario(form: dict, endereco: str) -> bool:
 
 
 # ---------------------------------------------------------------- Gmail (API, só leitura)
-GMAIL_TOKEN = Path(os.environ.get("WIKI_GMAIL_TOKEN", Path.home() / ".config" / "wiki" / "gmail-token.json"))
+GMAIL_TOKEN_NOME = "GMAIL_OAUTH_TOKEN"  # no cofre do wiki
 GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me"
 
 
@@ -151,9 +151,7 @@ def importar_token_gmail(arquivo: str) -> int:
     """Reaproveita um token do Gmail já autorizado (escopo gmail.readonly). Devolve quantas mensagens
     a caixa tem, só para provar que o acesso funciona. O arquivo de origem não é alterado."""
     origem = json.loads(Path(os.path.expanduser(arquivo)).read_text(encoding="utf-8"))
-    GMAIL_TOKEN.parent.mkdir(parents=True, exist_ok=True)
-    GMAIL_TOKEN.write_text(json.dumps({"refresh_token": origem["refresh_token"], "vence_em": 0}), encoding="utf-8")
-    os.chmod(GMAIL_TOKEN, 0o600)
+    N.SEG.guardar(GMAIL_TOKEN_NOME, json.dumps({"refresh_token": origem["refresh_token"], "vence_em": 0}))
     return int(_gmail("/profile").get("messagesTotal", 0))
 
 
@@ -166,7 +164,7 @@ def autorizar_gmail() -> int:
     volta = os.environ.get("GMAIL_REDIRECT_URI", "http://localhost:8089/callback")
     estado = secrets.token_urlsafe(16)
     url = "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode({
-        "client_id": os.environ["GMAIL_CLIENT_ID"], "redirect_uri": volta, "response_type": "code",
+        "client_id": N.segredo("GMAIL_CLIENT_ID"), "redirect_uri": volta, "response_type": "code",
         "scope": "https://www.googleapis.com/auth/gmail.readonly", "access_type": "offline", "prompt": "consent",
         "state": estado})
     recebido: dict = {}
@@ -191,28 +189,29 @@ def autorizar_gmail() -> int:
     if recebido.get("state") != estado or not recebido.get("code"):
         raise SystemExit(f"autorização não concluída: {recebido.get('error', 'sem código')}")
     corpo = urllib.parse.urlencode({"grant_type": "authorization_code", "code": recebido["code"], "redirect_uri": volta,
-                                    "client_id": os.environ["GMAIL_CLIENT_ID"],
-                                    "client_secret": os.environ.get("GMAIL_CLIENT_SECRET", "")}).encode()
+                                    "client_id": N.segredo("GMAIL_CLIENT_ID"),
+                                    "client_secret": N.segredo("GMAIL_CLIENT_SECRET") or ""}).encode()
     novo = json.loads(N.abrir("https://oauth2.googleapis.com/token",
                               {"Content-Type": "application/x-www-form-urlencoded"}, dados=corpo, metodo="POST"))
-    GMAIL_TOKEN.parent.mkdir(parents=True, exist_ok=True)
-    GMAIL_TOKEN.write_text(json.dumps({"refresh_token": novo["refresh_token"], "access_token": novo["access_token"],
-                                       "vence_em": time.time() + int(novo.get("expires_in", 3600)) - 60}),
-                           encoding="utf-8")
-    os.chmod(GMAIL_TOKEN, 0o600)
+    N.SEG.guardar(GMAIL_TOKEN_NOME, json.dumps({"refresh_token": novo["refresh_token"],
+                                               "access_token": novo["access_token"],
+                                               "vence_em": time.time() + int(novo.get("expires_in", 3600)) - 60}))
     return int(_gmail("/profile").get("messagesTotal", 0))
 
 
 def _gmail_token() -> str:
-    dados = json.loads(GMAIL_TOKEN.read_text(encoding="utf-8"))
+    try:
+        dados = json.loads(N.segredo(GMAIL_TOKEN_NOME) or "")
+    except ValueError:
+        raise SystemExit("o Gmail ainda não foi autorizado: rode `isca.py --autorizar-gmail` no terminal.")
     if time.time() >= dados.get("vence_em", 0):
         corpo = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": dados["refresh_token"],
-                                        "client_id": os.environ.get("GMAIL_CLIENT_ID", ""),
-                                        "client_secret": os.environ.get("GMAIL_CLIENT_SECRET", "")}).encode()
+                                        "client_id": N.segredo("GMAIL_CLIENT_ID") or "",
+                                        "client_secret": N.segredo("GMAIL_CLIENT_SECRET") or ""}).encode()
         novo = json.loads(N.abrir("https://oauth2.googleapis.com/token",
                                   {"Content-Type": "application/x-www-form-urlencoded"}, dados=corpo, metodo="POST"))
         dados.update(access_token=novo["access_token"], vence_em=time.time() + int(novo.get("expires_in", 3600)) - 60)
-        GMAIL_TOKEN.write_text(json.dumps(dados), encoding="utf-8")
+        N.SEG.guardar(GMAIL_TOKEN_NOME, json.dumps(dados))
     return dados["access_token"]
 
 
@@ -310,7 +309,7 @@ def rodada(root: Path, posts: list[dict], espera_email: int = 180) -> dict:
                 it["material"] = r["path"]
                 it["estado"] = "material_guardado"
                 break
-            if N.ligado("x", "isca.cadastrar_email") and os.environ.get("GMAIL_ADDRESS"):
+            if N.ligado("x", "isca.cadastrar_email") and N.segredo("GMAIL_ADDRESS"):
                 cadastro = cadastrar_e_buscar(root, link, it["url"], espera_email)
                 it["acoes"].append({"quando": _agora(), "acao": "cadastro", **cadastro})
                 if cadastro.get("material"):
@@ -332,7 +331,7 @@ def cadastrar_e_buscar(root: Path, link: str, post_url: str, espera: int = 180) 
     if not form:
         return {"ok": False, "motivo": "a página não tem formulário de e-mail"}
     inicio = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)
-    if not enviar_formulario(form, os.environ["GMAIL_ADDRESS"]):
+    if not enviar_formulario(form, N.segredo("GMAIL_ADDRESS")):
         return {"ok": False, "motivo": "o formulário recusou o envio"}
     dominio = urllib.parse.urlsplit(link).hostname or ""
     dominio = ".".join(dominio.split(".")[-2:])

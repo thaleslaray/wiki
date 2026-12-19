@@ -67,6 +67,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wikilib as W  # noqa: E402
+import wiki_segredos as SEG  # noqa: E402
 from conectores import nucleo as C  # noqa: E402
 from conectores.x import ler as CX  # noqa: E402
 
@@ -101,6 +102,7 @@ def _held_secrets() -> list[str]:
     for k, v in os.environ.items():
         if v and len(v) >= 12 and re.search(r"KEY|TOKEN|SECRET|PASSWORD|PAT\b|CREDENTIAL", k, re.I):
             out.append(v)
+    out += [v for v in SEG._CACHE.values() if v and len(v) >= 12]  # as chaves já lidas do cofre
     return out
 
 
@@ -291,7 +293,7 @@ def social_kind(url: str) -> str | None:
 
 
 def sc_get(path: str, **params: str) -> dict | None:
-    key = os.environ.get("SCRAPECREATORS_API_KEY")
+    key = SEG.segredo("SCRAPECREATORS_API_KEY")
     if not key:
         return None
     req = urllib.request.Request(f"{SC_BASE}{path}?{urllib.parse.urlencode(params)}",
@@ -593,7 +595,7 @@ def via_conector_x(url: str):
 def via_scrapecreators(url: str):
     """(markdown, name, raw subfolder) for a social post, or None without the key or on failure."""
     kind = social_kind(url)
-    if not kind or not os.environ.get("SCRAPECREATORS_API_KEY"):
+    if not kind or not SEG.segredo("SCRAPECREATORS_API_KEY"):
         return None
     try:
         return {"x": _sc_x, "instagram": _sc_instagram, "tiktok": _sc_tiktok, "youtube": _sc_youtube}[kind](url)
@@ -1230,11 +1232,12 @@ def conferir_tamanho(text: str, html_bytes: bytes) -> dict:
 
 
 def via_context_dev(url: str) -> str | None:
-    if not (os.environ.get("CONTEXT_DEV_API_KEY") and shutil.which("context-dev")):
+    chave = SEG.segredo("CONTEXT_DEV_API_KEY")
+    if not (chave and shutil.which("context-dev")):
         return None
     r = subprocess.run(["context-dev", "web", "web-crawl-md", "--url", url, "--max-depth", "0", "--max-pages", "1",
                         "--use-main-content-only", "--transform", "results.0.markdown", "-r"],
-                       capture_output=True, text=True, timeout=180)
+                       capture_output=True, text=True, timeout=180, env=dict(os.environ, CONTEXT_DEV_API_KEY=chave))
     return r.stdout if r.returncode == 0 and len(r.stdout.strip()) > 200 else None
 
 

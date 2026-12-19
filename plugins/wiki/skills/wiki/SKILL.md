@@ -86,6 +86,21 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_lint.py [--json]` | todas as checagens de forma do lint; não altera nada |
 | `wiki_graph.py edges\|paths A B\|neighbors A\|aliases` | modo grafo: tabela de arestas e caminhos de até 2 saltos |
 | `wiki_commit.py "mensagem" [--so ARQ ...]` | salva um ponto no histórico do git local (cria o repositório se faltar); com `--so`, só os arquivos dados; nunca envia nada para fora |
+| `wiki_segredos.py listar \| cofre` | o cofre do wiki: diz quais chaves existem e onde (Chaves do macOS, Gerenciador de Credenciais do Windows, secret-tool no Linux, ou arquivo protegido), nunca o valor |
+| `conectores/doctor.py [--conector x] [--ao-vivo]` | o que cada conector tem pronto, o que falta e quanto cada caminho acertou |
+
+### Chaves e senhas: nunca pelo chat
+
+As chaves (ScrapeCreators, context.dev, app do X, Gmail) ficam no **cofre do wiki**, que usa o cofre do próprio
+sistema. Os scripts leem sozinhos: variável de ambiente → cofre do sistema → arquivo protegido.
+- **Nunca peça uma chave, senha ou token no chat** e nunca leia o cofre, o arquivo `segredos.env` ou um `.env`.
+  Se faltar uma chave, diga o nome e o comando para o dono rodar **no terminal dele**:
+  `python3 "$S/wiki_segredos.py" guardar NOME` (o valor é pedido sem aparecer na tela).
+- Para trazer as chaves de um `.env` que o dono já tem: `python3 "$S/wiki_segredos.py" importar CAMINHO.env`
+  (traz só as chaves que o plugin usa e não mostra valores).
+- Autorizações no navegador (X, Gmail) também são comandos do dono no terminal:
+  `python3 "$S/conectores/x/entrada.py" autorizar` e `python3 "$S/conectores/x/isca.py" --autorizar-gmail`.
+- Para saber o que existe: `wiki_segredos.py listar` (só nomes) e `conectores/doctor.py`.
 
 Nunca calcule hash, contagem de linhas ou lista de links "de cabeça": rode o script.
 
@@ -239,7 +254,7 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
    - **Aprofunde também numa fonte só:** siga o material que o post aponta, abra os itens de uma lista
      e trate as imagens, como está no passo 4 da **Ingestão em lote**. Vale também para a fonte que já
      estava em `raw/`.
-   - **Post de rede social** (X, Instagram, TikTok, YouTube): com `SCRAPECREATORS_API_KEY` no ambiente, o
+   - **Post de rede social** (X, Instagram, TikTok, YouTube): com a chave `SCRAPECREATORS_API_KEY` no cofre do wiki, o
      script busca pela API do ScrapeCreators o autor, a data, os números e o texto inteiro, e a transcrição
      dos vídeos (vai para `raw/transcripts/`). Custa de 1 a 2 créditos da pessoa por post. Sem a chave,
      redes sociais costumam cair na tela de login: o script recusa e diz isso. Aí peça à pessoa para colar

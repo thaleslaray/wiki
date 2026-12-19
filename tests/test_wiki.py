@@ -19,6 +19,8 @@ SKILL = HERE.parent / "plugins" / "wiki" / "skills" / "wiki"
 S = SKILL / "scripts"
 sys.path.insert(0, str(S))
 os.environ["WIKI_CONECTORES_CONFIG"] = str(HERE / "nao-existe.json")  # os testes não leem a config do dono
+os.environ["WIKI_SEGREDOS_COFRE"] = "arquivo"  # os testes nunca tocam no cofre do sistema
+os.environ["WIKI_SEGREDOS_DIR"] = tempfile.mkdtemp()
 import wikilib as W  # noqa: E402
 import fetch_source as F  # noqa: E402
 import wiki_revisao as R  # noqa: E402

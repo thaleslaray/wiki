@@ -20,16 +20,19 @@ Cada etapa sai com um estado (ok, parcial, falhou, pulou), escrito na seção "C
 
 ## Salvos e curtidas (`entrada.py`)
 
-API oficial do X, app do próprio dono: US$ 0,001 por post. Uma vez: `entrada.py autorizar` (precisa de
-`X_CLIENT_ID` e do endereço `http://127.0.0.1:8765/callback` cadastrado no app). Depois, a cada rodada:
+API oficial do X, app do próprio dono: US$ 0,001 por post. Uma vez, no terminal do dono:
+`wiki_segredos.py guardar X_CLIENT_ID` (ou `importar` de um `.env`) e `entrada.py autorizar`. O endereço de volta do
+app vai em `~/.config/wiki/conectores.json` (`"x": {"redirect_uri": ...}`); sem ele, `http://127.0.0.1:8765/callback`.
+O token fica no cofre do wiki (`X_OAUTH_TOKEN`). Depois, a cada rodada:
 `entrada.py salvos --lista /tmp/salvos.txt` e `fetch_source.py --lista /tmp/salvos.txt`. Cada lista lembra
 onde parou em `<wiki>/.wiki/x-entrada.json`.
 
 ## Post isca (`isca.py`)
 
 Reconhece o pedido ("comment X", "comenta X"...), responde com a palavra, lê a DM, abre o link e guarda o
-material no `raw/` ligado ao post. Se a página pede e-mail, preenche com o do dono, lê o Gmail (IMAP, senha
-de app: `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`), confirma a inscrição e guarda o material.
+material no `raw/` ligado ao post. Se a página pede e-mail, preenche com o do dono, lê o Gmail pela API, só
+leitura (`GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_ADDRESS` no cofre; autorização com
+`isca.py --autorizar-gmail`; token no cofre como `GMAIL_OAUTH_TOKEN`), confirma a inscrição e guarda o material.
 Responder, ler DMs e cadastrar o e-mail agem em nome do dono: ligar em `~/.config/wiki/conectores.json`:
 
 ```json
@@ -37,6 +40,11 @@ Responder, ler DMs e cadastrar o e-mail agem em nome do dono: ligar em `~/.confi
 ```
 
 Custo da API: US$ 0,015 por resposta e US$ 0,010 por DM lida. Cada ação fica em `<wiki>/.wiki/x-isca.json`.
+
+## Chaves
+
+Todas no cofre do wiki (`wiki_segredos.py`): Chaves do macOS, Gerenciador de Credenciais do Windows,
+`secret-tool` no Linux ou arquivo protegido. Nunca pelo chat.
 
 ## Riscos
 

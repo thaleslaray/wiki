@@ -7,7 +7,7 @@ Uso:
   entrada.py curtidas [--lista ARQ]    curtidas novas desde a última rodada
 Precisa de X_CLIENT_ID (ou X_OAUTH2_CLIENT_ID; e X_CLIENT_SECRET, se o app for "confidential") e do endereço de
 volta cadastrado no app (X_REDIRECT_URI; padrão http://127.0.0.1:8765/callback). Quem já tem um token autorizado
-(ex.: do X Curator) usa `entrada.py importar-token ARQUIVO`. O token fica em ~/.config/wiki/x-token.json (só o
+(ex.: do X Curator) usa `entrada.py importar-token ARQUIVO`. O token fica no cofre do wiki (só o
 dono lê). Onde cada lista parou fica em <wiki>/.wiki/x-entrada.json.
 """
 from __future__ import annotations
@@ -32,14 +32,14 @@ AUTORIZAR = "https://x.com/i/oauth2/authorize"
 TOKEN_URL = f"{API}/oauth2/token"
 VOLTA = (os.environ.get("X_REDIRECT_URI") or N.config("x").get("redirect_uri") or "http://127.0.0.1:8765/callback")
 ESCOPOS = "tweet.read users.read bookmark.read like.read offline.access tweet.write dm.read"
-TOKEN = Path(os.environ.get("WIKI_X_TOKEN", Path.home() / ".config" / "wiki" / "x-token.json"))
+TOKEN_NOME = "X_OAUTH_TOKEN"  # o token (JSON) fica no cofre do wiki, não em arquivo
 TIPOS = {"salvos": "bookmarks", "curtidas": "liked_tweets"}
 PRECO_POR_POST = 0.001
 
 
 # ---------------------------------------------------------------- token
 def _auth_basica() -> dict:
-    cid, segredo = os.environ.get("X_CLIENT_ID", ""), os.environ.get("X_CLIENT_SECRET")
+    cid, segredo = N.segredo("X_CLIENT_ID") or "", N.segredo("X_CLIENT_SECRET")
     if not segredo:
         return {}
     par = base64.b64encode(f"{cid}:{segredo}".encode()).decode()
@@ -47,7 +47,7 @@ def _auth_basica() -> dict:
 
 
 def _pedir_token(campos: dict) -> dict:
-    corpo = urllib.parse.urlencode({**campos, "client_id": os.environ.get("X_CLIENT_ID", "")}).encode()
+    corpo = urllib.parse.urlencode({**campos, "client_id": N.segredo("X_CLIENT_ID") or ""}).encode()
     dados = json.loads(N.abrir(TOKEN_URL, {"Content-Type": "application/x-www-form-urlencoded", **_auth_basica()},
                                dados=corpo, metodo="POST"))
     dados["vence_em"] = time.time() + int(dados.get("expires_in", 7200)) - 60
@@ -55,20 +55,20 @@ def _pedir_token(campos: dict) -> dict:
 
 
 def _guardar_token(dados: dict) -> None:
-    TOKEN.parent.mkdir(parents=True, exist_ok=True)
-    TOKEN.write_text(json.dumps(dados), encoding="utf-8")
-    os.chmod(TOKEN, 0o600)
+    so_o_necessario = {k: dados[k] for k in ("access_token", "refresh_token", "vence_em", "scope") if k in dados}
+    N.SEG.guardar(TOKEN_NOME, json.dumps(so_o_necessario))
 
 
 def autorizar() -> str:
     """Abre o navegador, espera a volta em 127.0.0.1:8765 e guarda o token. Devolve o @ autorizado."""
-    if not os.environ.get("X_CLIENT_ID"):
-        raise SystemExit("falta X_CLIENT_ID: crie o app em console.x.com e ponha o Client ID no ambiente.")
+    if not N.segredo("X_CLIENT_ID"):
+        raise SystemExit("falta X_CLIENT_ID: crie o app em console.x.com e guarde o Client ID com "
+                         "`wiki_segredos.py guardar X_CLIENT_ID`.")
     verificador = secrets.token_urlsafe(64)[:96]
     desafio = base64.urlsafe_b64encode(hashlib.sha256(verificador.encode()).digest()).decode().rstrip("=")
     estado = secrets.token_urlsafe(16)
     url = AUTORIZAR + "?" + urllib.parse.urlencode({
-        "response_type": "code", "client_id": os.environ["X_CLIENT_ID"], "redirect_uri": VOLTA,
+        "response_type": "code", "client_id": N.segredo("X_CLIENT_ID"), "redirect_uri": VOLTA,
         "scope": ESCOPOS, "state": estado, "code_challenge": desafio, "code_challenge_method": "S256"})
     recebido: dict = {}
 
@@ -113,9 +113,9 @@ def importar_token(arquivo: str) -> str:
 def token() -> str:
     """O token de acesso, renovado quando venceu."""
     try:
-        dados = json.loads(TOKEN.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        raise SystemExit("o X ainda não foi autorizado: rode `entrada.py autorizar`.")
+        dados = json.loads(N.segredo(TOKEN_NOME) or "")
+    except ValueError:
+        raise SystemExit("o X ainda não foi autorizado: rode `entrada.py autorizar` no terminal.")
     if time.time() >= dados.get("vence_em", 0):
         novo = _pedir_token({"grant_type": "refresh_token", "refresh_token": dados["refresh_token"]})
         novo.setdefault("refresh_token", dados["refresh_token"])
