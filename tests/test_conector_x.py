@@ -404,49 +404,18 @@ class TestIscaX(unittest.TestCase):
         finally:
             IS.responder, IS.dms_com_links, N.ligado, IS.CX.pronta = antes
 
-    def test_46_segue_e_curte_so_quando_o_post_exige_e_o_dono_ligou(self):
+    def test_46_post_que_exige_seguir_ou_curtir_avisa_o_dono_e_nao_chama_a_api(self):
         pede = "Like + comment \"NEWS\" and I'll DM it (must be following)"
-        posts = [{"id": "1", "url": "https://x.com/ana/status/1", "autor": "ana", "autor_id": "55", "texto": pede},
-                 {"id": "2", "url": "https://x.com/bia/status/2", "autor": "bia", "autor_id": "66",
-                  "texto": "Comment GUIDE for the link"}]
-        respostas = {"/tweets": {"data": {"id": "77"}}, "/users/me": {"data": {"id": "9"}},
-                     "/users/9/following": {"data": {"following": True}}, "/users/9/likes": {"data": {"liked": True}},
-                     "/dm_events": {"data": []}}
-        self.ligar(responder=True, ler_dm=True, seguir=True, curtir=True)
-        with ApiFalsa(respostas) as api:
-            IS.rodada(self.root, posts)
-        feitas = [(c, corpo) for c, _, corpo in api.chamadas if corpo]
-        self.assertEqual(feitas[:3], [("/users/9/following", {"target_user_id": "55"}),
-                                      ("/users/9/likes", {"tweet_id": "1"}),
-                                      ("/tweets", {"text": "NEWS", "reply": {"in_reply_to_tweet_id": "1"}})])
-        self.assertEqual([c for c, _ in feitas[3:]], ["/tweets"])  # o post 2 não pede: só a resposta
-        estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text())
-        self.assertEqual([a["acao"] for a in estado["1"]["acoes"]], ["seguiu", "curtiu", "respondeu"])
-
-    def test_47_seguir_desligado_ou_recusado_nao_impede_a_resposta(self):
-        pede = "Comment \"NEWS\" and I'll DM it (must be following)"
         posts = [{"id": "1", "url": "https://x.com/ana/status/1", "autor": "ana", "autor_id": "55", "texto": pede}]
         self.ligar(responder=True)
         with ApiFalsa({"/tweets": {"data": {"id": "77"}}}) as api:
             IS.rodada(self.root, posts)
-        self.assertEqual([c for c, _, _ in api.chamadas], ["/tweets"])
+        self.assertEqual([c for c, _, _ in api.chamadas], ["/tweets"])  # o X não deixa seguir nem curtir pela API
         estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text())
-        self.assertIn("isca.seguir está desligada", estado["1"]["acoes"][0]["motivo"])
-
-        self.tearDown(); self.setUp()
-        self.ligar(responder=True, seguir=True)
-        recusa = urllib.error.HTTPError("x", 403, "Forbidden", {}, None)
-        class Api(ApiFalsa):
-            def __call__(s, caminho, params=None, corpo=None):
-                if caminho.endswith("/following"):
-                    s.chamadas.append((caminho, params, corpo))
-                    raise recusa
-                return super().__call__(caminho, params, corpo)
-        with Api({"/tweets": {"data": {"id": "77"}}, "/users/me": {"data": {"id": "9"}}}):
-            IS.rodada(self.root, posts)
-        estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text())
-        self.assertEqual([a["acao"] for a in estado["1"]["acoes"]], ["não seguiu", "respondeu"])
-        self.assertIn("autorizar o X de novo", estado["1"]["acoes"][0]["motivo"])
+        self.assertEqual(estado["1"]["pede_ao_dono"], ["seguir @ana", "curtir o post"])
+        self.assertEqual([a["acao"] for a in estado["1"]["acoes"]], ["pediu ao dono", "respondeu"])
+        self.assertNotIn("follows.write", EN.ESCOPOS)
+        self.assertNotIn("like.write", EN.ESCOPOS)
 
     def test_41_desligado_nao_responde_e_registra_uma_vez(self):
         posts = [{"id": "1", "url": "https://x.com/ana/status/1", "autor": "ana", "texto": "Comment GUIDE for the link"}]

@@ -37,8 +37,6 @@
   },
   "acoes_em_nome_do_dono": {
     "isca.responder": "responder no X com a palavra que o post pede",
-    "isca.seguir": "seguir o autor quando o post exige (só junto com a resposta)",
-    "isca.curtir": "curtir o post quando o post exige (só junto com a resposta)",
     "isca.ler_dm": "ler as DMs atrás do link prometido",
     "isca.cadastrar_email": "preencher o formulário com o e-mail do dono e ler o e-mail que chega"
   },

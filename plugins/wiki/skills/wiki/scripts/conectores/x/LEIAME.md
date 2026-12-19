@@ -43,9 +43,9 @@ Responder, ler DMs e cadastrar o e-mail agem em nome do dono: ligar em `~/.confi
 Travas, porque a resposta é pública e sai na conta do dono: a palavra só vale com sinal forte (entre aspas, em
 MAIÚSCULAS, ou com promessa de envio no post); post com mais de `isca.idade_maxima_dias` (padrão 7) não recebe
 resposta; no máximo `isca.respostas_por_rodada` (padrão 3) por rodada, e o resto fica para a seguinte.
-Quando o post exige seguir o autor ou curtir, e o dono ligou `isca.seguir` / `isca.curtir`, o conector faz isso
-logo antes de responder (permissões `follows.write` e `like.write`; quem autorizou antes delas roda
-`entrada.py autorizar` de novo). Uma falha em seguir ou curtir fica registrada e não impede a resposta.
+Seguir o autor e curtir o post **não são feitos pela API**: o X tirou essas duas ações da API paga por uso em
+20/04/2026 (changelog do X; sobraram só nos planos fechados). Quando o post exige uma delas, o conector responde
+mesmo assim e anota em `pede_ao_dono` o que só o dono pode fazer ("seguir @autor", "curtir o post").
 
 Custo da API: US$ 0,015 por resposta e US$ 0,010 por DM lida. Cada ação fica em `<wiki>/.wiki/x-isca.json`.
 
