@@ -1,0 +1,44 @@
+{
+  "nome": "x",
+  "descricao": "Posts do X (Twitter): texto, artigo longo, comentários, imagens e vídeo; e os salvos e curtidas do dono.",
+  "aceita": [
+    "^https?://(www\\.|mobile\\.)?(x|twitter)\\.com/[^/]+/status/\\d+"
+  ],
+  "exemplo": "https://x.com/javilopen/status/2133707253085536534",
+  "quebrado": null,
+  "regras": {
+    "comentarios_minimo": 0.9,
+    "video_palavras_por_segundo_minimo": 0.5,
+    "video_duracao_maxima_segundos": 1200
+  },
+  "etapas": {
+    "texto": [
+      {"caminho": "fxtwitter", "custo": "grátis"},
+      {"caminho": "scrapecreators", "custo": "1 crédito", "exige_chaves": ["SCRAPECREATORS_API_KEY"]}
+    ],
+    "artigo": [
+      {"caminho": "fxtwitter", "custo": "grátis", "nota": "o Grok Bot falhou aqui (2 de 122 linhas)"}
+    ],
+    "comentarios": [
+      {"caminho": "fxtwitter", "custo": "grátis", "nota": "traz até ~57 respostas diretas; o resto fica para o Grok Bot"}
+    ],
+    "imagens": [
+      {"caminho": "listar", "custo": "grátis", "nota": "a ingestão baixa e lê; o Grok Bot transcreve à noite"}
+    ],
+    "video": [
+      {"caminho": "legenda-do-x", "custo": "grátis", "nota": "legenda automática do próprio X, pelo fxtwitter"},
+      {"caminho": "yt-dlp+whisper", "custo": "grátis", "exige_programas": ["yt-dlp", "whisper"]},
+      {"caminho": "scrapecreators", "custo": "1 crédito", "exige_chaves": ["SCRAPECREATORS_API_KEY"]}
+    ]
+  },
+  "entrada": {
+    "salvos": {"caminho": "api-do-x", "custo": "US$ 0,001 por post", "exige_chaves": ["X_CLIENT_ID"]},
+    "curtidas": {"caminho": "api-do-x", "custo": "US$ 0,001 por post", "exige_chaves": ["X_CLIENT_ID"]}
+  },
+  "acoes_em_nome_do_dono": {
+    "isca.responder": "responder no X com a palavra que o post pede",
+    "isca.ler_dm": "ler as DMs atrás do link prometido",
+    "isca.cadastrar_email": "preencher o formulário com o e-mail do dono e ler o e-mail que chega"
+  },
+  "testes": "testes/casos.json"
+}

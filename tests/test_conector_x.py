@@ -1,0 +1,353 @@
+"""Conector do X e o molde dos conectores. Sem internet: respostas gravadas em conectores/x/testes/."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+import urllib.error
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+S = HERE.parent / "plugins" / "wiki" / "skills" / "wiki" / "scripts"
+sys.path.insert(0, str(S))
+import fetch_source as F  # noqa: E402
+from conectores import nucleo as N  # noqa: E402
+from conectores.x import ler as X  # noqa: E402
+
+GRAVADOS = S / "conectores" / "x" / "testes"
+CASOS = json.loads((GRAVADOS / "casos.json").read_text(encoding="utf-8"))["casos"]
+
+
+class Rede:
+    """Troca N.abrir por respostas gravadas; anota cada URL pedida; URL não gravada é erro (nunca vai à rede)."""
+
+    def __init__(self, caso: dict | None = None, extra: dict | None = None):
+        self.mapa, self.pedidos = {}, []
+        if caso:
+            g, pid = caso["gravado"], X.post_id(caso["url"])
+            self.mapa[f"{X.FX}/status/{pid}"] = (GRAVADOS / g["status"]).read_bytes()
+            if "conversa" in g:
+                self.mapa[f"{X.FX}/conversation/{pid}"] = (GRAVADOS / g["conversa"]).read_bytes()
+            if "legenda" in g:
+                self.mapa["subtitles/"] = (GRAVADOS / g["legenda"]).read_bytes()
+        self.mapa.update(extra or {})
+
+    def abrir(self, url, headers=None, timeout=40, dados=None, metodo=None):
+        self.pedidos.append(url)
+        for chave, corpo in self.mapa.items():
+            if url.startswith(chave) or (chave == "subtitles/" and "/subtitles/" in url):
+                if isinstance(corpo, Exception):
+                    raise corpo
+                return corpo
+        raise urllib.error.HTTPError(url, 404, f"não gravado: {url}", {}, None)
+
+    def __enter__(self):
+        self.antes = N.abrir
+        N.abrir = self.abrir
+        return self
+
+    def __exit__(self, *a):
+        N.abrir = self.antes
+
+
+def caso(nome):
+    return next(c for c in CASOS if c["nome"] == nome)
+
+
+class TestMolde(unittest.TestCase):
+    def test_01_escolhe_o_conector_pelo_link(self):
+        for url, nome in {"https://x.com/ana/status/1": "x", "https://twitter.com/ana/status/22?s=20": "x",
+                          "https://mobile.x.com/ana/status/3": "x", "https://x.com/ana": None,
+                          "https://x.com/i/article/123": None, "https://example.com/status/1": None}.items():
+            self.assertEqual(N.escolher(url), nome, url)
+
+    def test_02_manifesto_tem_o_minimo(self):
+        m = N.carregar_manifesto("x")
+        for chave in ("nome", "aceita", "exemplo", "etapas", "regras", "testes"):
+            self.assertIn(chave, m)
+        self.assertEqual(N.escolher(m["exemplo"]), "x")
+        for etapa, caminhos in m["etapas"].items():
+            self.assertTrue(caminhos, etapa)
+
+    def test_03_requisitos_dizem_o_que_falta(self):
+        self.assertIn("falta a chave", N.requisitos({"exige_chaves": ["CHAVE_QUE_NAO_EXISTE_123"]}))
+        self.assertIn("falta o programa", N.requisitos({"exige_programas": ["programa-que-nao-existe-123"]}))
+        self.assertIsNone(N.requisitos({}))
+
+    def test_04_acao_em_nome_do_dono_comeca_desligada(self):
+        with tempfile.TemporaryDirectory() as td:
+            antes = N.CONFIG
+            N.CONFIG = Path(td) / "conectores.json"
+            try:
+                self.assertFalse(N.ligado("x", "isca.responder"))
+                self.assertIn("desligada", N.requisitos({"exige_opcao": ["x:isca.responder"]}))
+                N.CONFIG.write_text(json.dumps({"x": {"isca": {"responder": True}}}))
+                self.assertTrue(N.ligado("x", "isca.responder"))
+                self.assertIsNone(N.requisitos({"exige_opcao": ["x:isca.responder"]}))
+            finally:
+                N.CONFIG = antes
+
+    def test_05_registro_e_placar_por_caminho(self):
+        with tempfile.TemporaryDirectory() as td:
+            res = N.novo_resultado("x", "https://x.com/a/status/1")
+            N.tentativa(res, "texto", "fxtwitter", "ok")
+            N.tentativa(res, "video", "legenda-do-x", "falhou", "sem fala")
+            N.registrar(Path(td), res)
+            N.registrar(Path(td), res)
+            placar = N.acertos(Path(td))
+            self.assertEqual(placar["x/texto/fxtwitter"], {"ok": 2, "total": 2})
+            self.assertEqual(placar["x/video/legenda-do-x"], {"ok": 0, "total": 2})
+            linha = json.loads((Path(td) / ".wiki" / "capturas.jsonl").read_text().splitlines()[0])
+            self.assertNotIn("texto", linha)  # o registro não guarda o conteúdo
+
+    def test_06_completo_aponta_as_etapas_que_faltaram(self):
+        res = N.novo_resultado("x", "u")
+        N.etapa(res, "texto", "ok")
+        N.etapa(res, "comentarios", "parcial", motivo="57 de 67 respostas")
+        N.etapa(res, "imagens", "pulou")
+        inteiro, motivo = N.completo(res)
+        self.assertFalse(inteiro)
+        self.assertEqual(motivo, "comentarios: parcial (57 de 67 respostas)")
+
+
+class TestLerX(unittest.TestCase):
+    def test_10_casos_gravados_passam(self):
+        for c in CASOS:
+            with self.subTest(c["nome"]), Rede(c):
+                res = X.ler(c["url"])
+                self.assertTrue(res["ok"], res)
+                md = X.para_markdown(res)
+                for trecho in c["contem"]:
+                    self.assertIn(trecho, md)
+                for etapa, estado in c["etapas"].items():
+                    self.assertEqual(res["etapas"][etapa]["estado"], estado, (etapa, res["etapas"][etapa]))
+
+    def test_11_comentarios_abaixo_de_90_por_cento_sao_parciais(self):
+        c = caso("post com vídeo e legenda do X")
+        with Rede(c):
+            res = X.ler(c["url"])
+        e = res["etapas"]["comentarios"]
+        total = json.loads((GRAVADOS / c["gravado"]["status"]).read_text())["status"]["replies"]
+        self.assertEqual(e["numeros"]["total"], total)
+        self.assertLess(e["numeros"]["lidas"], 0.9 * total)
+        self.assertEqual(e["estado"], "parcial")
+        self.assertIn(f"de {total} respostas", e["motivo"])
+        md = X.para_markdown(res)
+        self.assertIn("## Comentários", md)
+        self.assertIn("| comentarios | parcial | fxtwitter |", md)
+
+    def test_12_artigo_vem_inteiro_e_so_o_resumo_e_parcial(self):
+        c = caso("artigo longo do X")
+        with Rede(c):
+            res = X.ler(c["url"])
+        self.assertGreater(res["etapas"]["artigo"]["numeros"]["palavras"], 2000)
+        status = json.loads((GRAVADOS / c["gravado"]["status"]).read_text())
+        status["status"]["article"]["content"]["blocks"] = status["status"]["article"]["content"]["blocks"][:1]
+        with Rede(c, {f"{X.FX}/status/{X.post_id(c['url'])}": json.dumps(status).encode()}):
+            res = X.ler(c["url"])
+        self.assertEqual(res["etapas"]["artigo"]["estado"], "parcial")
+
+    def test_13_sem_fxtwitter_devolve_falha_sem_inventar(self):
+        with Rede(extra={X.FX: urllib.error.HTTPError(X.FX, 404, "x", {}, None)}):
+            res = X.ler("https://x.com/ana/status/42")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["etapas"]["texto"]["estado"], "falhou")
+        self.assertEqual(res["texto"], "")
+
+    def test_14_video_sem_legenda_cai_para_a_reserva(self):
+        c = caso("post com vídeo de demonstração")
+        status = json.loads((GRAVADOS / c["gravado"]["status"]).read_text())
+        for v in status["status"]["media"]["videos"]:
+            v["captions"] = []
+        antes = (X.fala_por_whisper, N.requisitos)
+        X.fala_por_whisper = lambda url, i=1: "[0:00] " + " ".join(["palavra"] * 40)
+        N.requisitos = lambda cam: None
+        try:
+            with Rede(c, {f"{X.FX}/status/{X.post_id(c['url'])}": json.dumps(status).encode()}):
+                res = X.ler(c["url"])
+        finally:
+            X.fala_por_whisper, N.requisitos = antes
+        self.assertEqual(res["etapas"]["video"]["estado"], "ok")
+        self.assertEqual(res["x"]["videos"][0]["de_onde"], "yt-dlp+whisper")
+        caminhos = [t["caminho"] for t in res["tentativas"] if t["etapa"] == "video"]
+        self.assertEqual(caminhos[:2], ["legenda-do-x", "yt-dlp+whisper"])
+
+    def test_15_legenda_vira_falas_com_tempo(self):
+        texto = X.vtt_para_texto((GRAVADOS / "legenda-javilopen.vtt").read_text())
+        self.assertTrue(texto.startswith("[0:01] What do you remember most about D-Day?"))
+        self.assertNotIn("<X-word-ms", texto)
+
+
+class TestFetchSourceComConector(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "raw" / "articles").mkdir(parents=True)
+        os.environ["LLM_WIKI_NO_KEYLESS"] = "1"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_20_post_do_x_vai_pelo_conector_e_fica_registrado(self):
+        c = caso("artigo longo do X")
+        with Rede(c):
+            code, out = F.fetch_one(c["url"], self.root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["method"], "conector-x")
+        self.assertRegex(Path(out["path"]).name, r"^x-alex.*2133562302611734973\.md$")
+        texto = Path(out["path"]).read_text()
+        self.assertIn("## Artigo: How to make", texto)
+        self.assertIn("tipo: post", texto)
+        self.assertIn("completa: nao", texto)  # os comentários vieram parciais
+        registro = (self.root / ".wiki" / "capturas.jsonl").read_text().splitlines()
+        self.assertEqual(json.loads(registro[-1])["conector"], "x")
+
+    def test_21_sem_fxtwitter_cai_no_scrapecreators(self):
+        antes = F.via_scrapecreators
+        F.via_scrapecreators = lambda url: ("# Post\n\n" + "texto do scrapecreators " * 10, "x-ana-42", "articles")
+        try:
+            with Rede(extra={X.FX: urllib.error.HTTPError(X.FX, 404, "x", {}, None)}):
+                code, out = F.fetch_one("https://x.com/ana/status/42", self.root, dry_run=True)
+        finally:
+            F.via_scrapecreators = antes
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["method"], "scrapecreators")
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+from conectores.x import entrada as EN  # noqa: E402
+from conectores.x import isca as IS  # noqa: E402
+
+
+class ApiFalsa:
+    """Troca entrada.api por respostas montadas; anota cada chamada."""
+
+    def __init__(self, respostas):
+        self.respostas, self.chamadas = respostas, []
+
+    def __call__(self, caminho, params=None, corpo=None):
+        self.chamadas.append((caminho, params, corpo))
+        r = self.respostas[caminho]
+        return r.pop(0) if isinstance(r, list) else r
+
+    def __enter__(self):
+        self.antes = EN.api
+        EN.api = self
+        return self
+
+    def __exit__(self, *a):
+        EN.api = self.antes
+
+
+def _tweet(i, autor="1", texto="oi"):
+    return {"id": str(i), "author_id": autor, "text": texto, "created_at": "2026-12-18T10:00:00.000Z"}
+
+
+class TestEntradaX(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_30_primeira_rodada_pagina_e_lembra_o_mais_novo(self):
+        pag1 = {"data": [_tweet(9), _tweet(8)], "includes": {"users": [{"id": "1", "username": "ana"}]},
+                "meta": {"next_token": "p2"}}
+        pag2 = {"data": [_tweet(7)], "includes": {"users": [{"id": "1", "username": "ana"}]}, "meta": {}}
+        with ApiFalsa({"/users/me": {"data": {"id": "42", "username": "dono"}},
+                       "/users/42/bookmarks": [pag1, pag2]}) as api:
+            r = EN.listar(self.root, "salvos")
+        self.assertEqual([p["id"] for p in r["novos"]], ["9", "8", "7"])
+        self.assertEqual(r["novos"][0]["url"], "https://x.com/ana/status/9")
+        self.assertEqual(api.chamadas[2][1]["pagination_token"], "p2")
+        self.assertEqual(r["custo_estimado_usd"], 0.003)
+        estado = json.loads((self.root / ".wiki" / "x-entrada.json").read_text())
+        self.assertEqual(estado["salvos"]["ultimo_id"], "9")
+
+    def test_31_rodada_seguinte_para_no_ultimo_visto(self):
+        (self.root / ".wiki").mkdir()
+        (self.root / ".wiki" / "x-entrada.json").write_text(json.dumps({"curtidas": {"ultimo_id": "8"}}))
+        pag = {"data": [_tweet(10), _tweet(9), _tweet(8), _tweet(7)], "meta": {"next_token": "p2"}}
+        with ApiFalsa({"/users/me": {"data": {"id": "42"}}, "/users/42/liked_tweets": [pag]}) as api:
+            r = EN.listar(self.root, "curtidas")
+        self.assertEqual([p["id"] for p in r["novos"]], ["10", "9"])
+        self.assertEqual(len(api.chamadas), 2)  # não pediu a segunda página
+
+    def test_32_nao_marcar_nao_mexe_no_estado(self):
+        with ApiFalsa({"/users/me": {"data": {"id": "42"}}, "/users/42/bookmarks": [{"data": [_tweet(5)], "meta": {}}]}):
+            EN.listar(self.root, "salvos", marcar=False)
+        self.assertFalse((self.root / ".wiki" / "x-entrada.json").exists())
+
+
+class TestIscaX(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.config_antes = N.CONFIG
+        N.CONFIG = self.root / "conectores.json"
+
+    def tearDown(self):
+        N.CONFIG = self.config_antes
+        self.tmp.cleanup()
+
+    def ligar(self, **opcoes):
+        N.CONFIG.write_text(json.dumps({"x": {"isca": opcoes}}))
+
+    def test_40_reconhece_o_pedido(self):
+        casos = {"Comment AGENT and I'll DM you the guide": "AGENT",
+                 "Reply with \"PROMPTS\" to get the full list": "PROMPTS",
+                 "Comenta EU-QUERO que eu te mando o material": "EU-QUERO",
+                 "comente 'skills' aqui embaixo": "skills",
+                 "Drop a 🔥 below": None, "Great thread, thanks for sharing": None,
+                 "Comment below what you think": None}
+        for texto, palavra in casos.items():
+            r = IS.classificar(texto)
+            self.assertEqual(r["palavra"] if r else None, palavra, texto)
+
+    def test_41_desligado_nao_responde_e_registra_uma_vez(self):
+        posts = [{"id": "1", "url": "https://x.com/ana/status/1", "autor": "ana", "texto": "Comment GUIDE for the link"}]
+        with ApiFalsa({}) as api:
+            IS.rodada(self.root, posts)
+            IS.rodada(self.root, posts)
+        self.assertEqual(api.chamadas, [])
+        estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text())
+        self.assertEqual(estado["1"]["estado"], "promessa")
+        self.assertEqual([a["acao"] for a in estado["1"]["acoes"]], ["pulou"])
+
+    def test_42_ligado_responde_le_a_dm_e_guarda_o_material(self):
+        self.ligar(responder=True, ler_dm=True)
+        posts = [{"id": "1", "url": "https://x.com/ana/status/1", "autor": "ana", "texto": "Comment GUIDE for the link"}]
+        respostas = {"/tweets": {"data": {"id": "77"}},
+                     "/dm_events": {"data": [{"sender_id": "5", "created_at": "2099-01-01T00:00:00Z",
+                                              "text": "aqui está https://exemplo.com/guia"}],
+                                    "includes": {"users": [{"id": "5", "username": "Ana"}]}}}
+        antes = IS.guardar_material
+        IS.guardar_material = lambda root, url, post: {"ok": True, "path": "raw/articles/guia.md", "method": "x"}
+        try:
+            with ApiFalsa(respostas) as api:
+                r = IS.rodada(self.root, posts)
+        finally:
+            IS.guardar_material = antes
+        self.assertEqual(api.chamadas[0][2], {"text": "GUIDE", "reply": {"in_reply_to_tweet_id": "1"}})
+        self.assertEqual(r["estados"]["1"], "material_guardado")
+        estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text())
+        self.assertEqual([a["acao"] for a in estado["1"]["acoes"]], ["respondeu", "leu a DM", "baixou"])
+
+    def test_43_formulario_de_email_e_links_do_email(self):
+        html = ('<form action="/inscrever" method="post"><input type="hidden" name="lista" value="9">'
+                '<input type="email" name="email_address"><input type="checkbox" name="lgpd" checked>'
+                '<button>Quero</button></form>')
+        f = IS.formulario_de_email(html, "https://exemplo.com/guia")
+        self.assertEqual(f, {"url": "https://exemplo.com/inscrever", "method": "post",
+                             "campos": {"lista": "9", "lgpd": "on"}, "email": "email_address"})
+        confirmar, material = IS.links_do_material([{"links": [
+            "https://exemplo.com/confirm?t=1", "https://exemplo.com/download/guia.pdf",
+            "https://exemplo.com/unsubscribe", "https://x.com/ana", "https://exemplo.com/logo.png"]}])
+        self.assertEqual(confirmar, ["https://exemplo.com/confirm?t=1"])
+        self.assertEqual(material, ["https://exemplo.com/download/guia.pdf"])

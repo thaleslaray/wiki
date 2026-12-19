@@ -1,0 +1,50 @@
+# Conector do X
+
+Lê posts do X para o wiki e lista os salvos e as curtidas do dono. É o molde dos próximos conectores:
+`manifesto.json` (o que aceita, caminhos de cada etapa, o que cada um exige), `ler.py`, `entrada.py`,
+`isca.py`, `testes/` (respostas gravadas e `casos.json`).
+
+## Ler um post (`ler.py`, chamado pelo `fetch_source.py` para todo link `x.com/.../status/...`)
+
+| Etapa | Caminho, em ordem | Deu certo quando | Custo |
+|---|---|---|---|
+| Texto | fxtwitter → (o `fetch_source` tenta o ScrapeCreators) | não vazio e o id bate | grátis / 1 crédito |
+| Artigo longo | fxtwitter | mais de um bloco e mais texto que o resumo | grátis |
+| Comentários | fxtwitter (até ~57 respostas) | lidas ≥ 90% do contador do post; senão "parcial: N de M" | grátis |
+| Imagens | listar (a ingestão baixa e lê) | — | grátis |
+| Vídeo | legenda automática do X → yt-dlp + whisper → ScrapeCreators | palavras ≥ 0,5 por segundo de vídeo | grátis / 1 crédito |
+
+Cada etapa sai com um estado (ok, parcial, falhou, pulou), escrito na seção "Captura" da fonte e em
+`<wiki>/.wiki/capturas.jsonl`, que alimenta o placar de acerto de cada caminho no `doctor`.
+`LLM_WIKI_X_SEM_VIDEO=1` pula o vídeo numa rodada.
+
+## Salvos e curtidas (`entrada.py`)
+
+API oficial do X, app do próprio dono: US$ 0,001 por post. Uma vez: `entrada.py autorizar` (precisa de
+`X_CLIENT_ID` e do endereço `http://127.0.0.1:8765/callback` cadastrado no app). Depois, a cada rodada:
+`entrada.py salvos --lista /tmp/salvos.txt` e `fetch_source.py --lista /tmp/salvos.txt`. Cada lista lembra
+onde parou em `<wiki>/.wiki/x-entrada.json`.
+
+## Post isca (`isca.py`)
+
+Reconhece o pedido ("comment X", "comenta X"...), responde com a palavra, lê a DM, abre o link e guarda o
+material no `raw/` ligado ao post. Se a página pede e-mail, preenche com o do dono, lê o Gmail (IMAP, senha
+de app: `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`), confirma a inscrição e guarda o material.
+Responder, ler DMs e cadastrar o e-mail agem em nome do dono: ligar em `~/.config/wiki/conectores.json`:
+
+```json
+{"x": {"isca": {"responder": true, "ler_dm": true, "cadastrar_email": true}}}
+```
+
+Custo da API: US$ 0,015 por resposta e US$ 0,010 por DM lida. Cada ação fica em `<wiki>/.wiki/x-isca.json`.
+
+## Riscos
+
+- O fxtwitter não tem garantia (caiu por horas em jul/2025). Se falhar, o texto vai pelo ScrapeCreators.
+- O yt-dlp muda quase todo mês: fixar a versão.
+- Nunca usar a sessão da conta principal em raspador (twikit, instaloader): suspensão.
+
+## Conferir
+
+`doctor.py --conector x` mostra o que está pronto, o que falta e o placar de cada caminho;
+`doctor.py --conector x --ao-vivo` lê os links de `testes/casos.json` de verdade.

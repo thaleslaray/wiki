@@ -1,0 +1,27 @@
+{
+  "sobre": "Casos do conector do X. Sem internet, os testes usam as respostas gravadas (arquivo 'gravado'). Com --ao-vivo, o doctor lê o link de verdade e confere se o texto esperado aparece. 'pular' diz por que um caso não roda ao vivo.",
+  "casos": [
+    {
+      "nome": "post com vídeo e legenda do X",
+      "url": "https://x.com/javilopen/status/2133707253085536534",
+      "gravado": {"status": "fx-status-video-javilopen.json", "conversa": "fx-conversa-javilopen.json",
+                  "legenda": "legenda-javilopen.vtt"},
+      "contem": ["THIS IS NOT A REAL VIDEO", "What do you remember most about D-Day?"],
+      "etapas": {"texto": "ok", "video": "ok"}
+    },
+    {
+      "nome": "post com vídeo de demonstração",
+      "url": "https://x.com/openhack/status/2133924673519800465",
+      "gravado": {"status": "fx-status-video-openhack.json", "legenda": "legenda-openhack.vtt"},
+      "contem": ["OpenHack is now fully open source"],
+      "etapas": {"texto": "ok", "video": "ok"}
+    },
+    {
+      "nome": "artigo longo do X",
+      "url": "https://x.com/Alex_TCTR/status/2133562302611734973",
+      "gravado": {"status": "fx-status-artigo-alex.json"},
+      "contem": ["How to make a realistic AI music video in Muse Video 2", "One tip: upscale the version without titles"],
+      "etapas": {"texto": "ok", "artigo": "ok"}
+    }
+  ]
+}
