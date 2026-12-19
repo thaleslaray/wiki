@@ -415,7 +415,7 @@ class TestCaixaX(unittest.TestCase):
         chamadas = []
         CXA.pronta = lambda: None
         CXA.criar = lambda pid: chamadas.append(("criar", pid)) or {"endereco": f"isca-{pid}@d.com", "regra": "r1"}
-        CXA.mensagens = lambda end: [CXA.ler_bruto(self.BRUTO)]
+        CXA.mensagens = lambda end, **k: [CXA.ler_bruto(self.BRUTO)]
         CXA.limpar = lambda end: chamadas.append(("limpar", end)) or 1
         IS.enviar_formulario = lambda form, end: chamadas.append(("form", end)) or True
         IS.guardar_material = lambda root, u, post: {"ok": True, "path": "raw/papers/guia.md"}
@@ -446,3 +446,71 @@ class TestCaixaX(unittest.TestCase):
             CXA.apagar, CXA.config = antes
         self.assertEqual(apagados, ["r1"])
         self.assertIn("apagado", estado["1"]["caixa"])
+
+
+class TestAnexosX(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "raw" / "articles").mkdir(parents=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _bruto(self, partes):
+        from email.message import EmailMessage
+        m = EmailMessage()
+        m["From"], m["To"], m["Subject"] = "autor@exemplo.com", "isca-9@d.com", "Seu material"
+        m.set_content("Segue o material em anexo.")
+        for nome, tipo, dados in partes:
+            principal, sub = tipo.split("/")
+            m.add_attachment(dados, maintype=principal, subtype=sub, filename=nome)
+        return m.as_bytes()
+
+    def _docx(self, texto):
+        import io
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("word/document.xml", "<w:document><w:body>" + "".join(
+                f"<w:p><w:r><w:t>{linha}</w:t></w:r></w:p>" for linha in texto.split("\n")) + "</w:body></w:document>")
+        return buf.getvalue()
+
+    def test_70_anexos_do_bruto_pula_icone_pequeno(self):
+        bruto = self._bruto([("guia.md", "text/markdown", ("# Guia\n" + "conteúdo útil " * 20).encode()),
+                             ("logo.png", "image/png", b"\x89PNG" + b"0" * 100)])
+        anexos = CXA.anexos_do_bruto(bruto)
+        self.assertEqual([a["nome"] for a in anexos], ["guia.md"])
+
+    def test_71_guarda_markdown_e_word_ligados_ao_post(self):
+        md = ("# Guia\n" + "conteúdo útil " * 20).encode()
+        code, out = F.guardar_arquivo(self.root, "Guia Completo.md", md, "text/markdown", "email:isca-9@d.com/Guia Completo.md",
+                                      veio_de="https://x.com/a/status/9")
+        self.assertEqual(code, 0, out)
+        texto = Path(out["path"]).read_text()
+        self.assertIn("conteúdo útil", texto)
+        self.assertIn("veio_de", texto)
+        code, out = F.guardar_arquivo(self.root, "plano.docx", self._docx("Plano de aula\n" + "passo importante " * 10),
+                                      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                      "email:isca-9@d.com/plano.docx")
+        self.assertEqual(code, 0, out)
+        self.assertIn("passo importante", Path(out["path"]).read_text())
+
+    def test_72_tipo_nao_suportado_e_recusado(self):
+        code, out = F.guardar_arquivo(self.root, "pacote.zip", b"PK\x03\x04" + b"0" * 100, "application/zip", "email:x/p.zip")
+        self.assertEqual(code, 3)
+        self.assertIn("não suportado", out["error"])
+
+    def test_73_post_isca_guarda_o_anexo_e_limpa_a_caixa(self):
+        bruto = self._bruto([("guia.md", "text/markdown", ("# Guia\n" + "conteúdo útil " * 20).encode())])
+        mensagem = {**CXA.ler_bruto(bruto), "anexos_dados": CXA.anexos_do_bruto(bruto)}
+        limpou = []
+        antes = CXA.limpar
+        CXA.limpar = lambda end: limpou.append(end) or 1
+        try:
+            caminhos = IS.guardar_anexos(self.root, [mensagem], "isca-9@d.com", "https://x.com/a/status/9")
+        finally:
+            CXA.limpar = antes
+        self.assertEqual(len(caminhos), 1)
+        self.assertTrue(Path(caminhos[0]).exists())
+

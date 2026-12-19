@@ -1490,6 +1490,59 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
         return _save(root, url, text, name, sub, ext, method, pdf_bytes, dry_run, tamanho, veio_de)
 
 
+def _docx_para_texto(dados: bytes) -> str:
+    """O texto de um .docx (biblioteca padrão: é um zip com word/document.xml)."""
+    import io
+    import zipfile
+    with zipfile.ZipFile(io.BytesIO(dados)) as z:
+        xml = z.read("word/document.xml").decode("utf-8", errors="replace")
+    xml = re.sub(r"</w:p>", "\n", xml)
+    xml = re.sub(r"<w:tab/>", "\t", xml)
+    return html.unescape(re.sub(r"<[^>]+>", "", xml))
+
+
+def guardar_arquivo(root: Path, nome: str, dados: bytes, tipo: str, url: str, veio_de: str | None = None,
+                    dry_run: bool = False) -> tuple[int, dict]:
+    """Guarda no raw/ um arquivo que já está na mão (ex.: anexo de e-mail): PDF vira .pdf + texto, Word e
+    texto viram .md, imagem vai para raw/assets/. Devolve (código, resumo) como o fetch_one."""
+    ext = Path(nome).suffix.lower()
+    nome_base = W.slugify(Path(nome).stem)[:70] or "anexo"
+    if tipo.startswith("image/") or ext in (".png", ".jpg", ".jpeg", ".gif", ".webp"):
+        return _save_image(root, url, dados, tipo if tipo.startswith("image/") else "image/" + ext[1:], nome_base,
+                           dry_run)
+    text, pdf_bytes, metodo = None, None, "anexo"
+    if dados[:5] == b"%PDF-" or ext == ".pdf":
+        pdf_bytes, metodo = dados, "anexo (pdftotext)"
+        if not shutil.which("pdftotext"):
+            return 3, {"ok": False, "error": "anexo em PDF, mas falta o pdftotext para tirar o texto", "url": url}
+        with tempfile.TemporaryDirectory() as td:
+            pf = Path(td) / "a.pdf"
+            pf.write_bytes(dados)
+            subprocess.run(["pdftotext", "-enc", "UTF-8", str(pf), str(pf.with_suffix(".txt"))], check=True)
+            text = pf.with_suffix(".txt").read_text(errors="replace")
+        if len(text.strip()) < 200:
+            return 3, {"ok": False, "error": "anexo em PDF sem camada de texto (escaneado): leia com o Read",
+                       "url": url}
+    elif ext == ".docx" or "wordprocessingml" in tipo:
+        text, metodo = _docx_para_texto(dados), "anexo (docx)"
+    elif ext in (".htm", ".html") or tipo == "text/html":
+        text, _ = html_to_text(dados)
+    elif tipo.startswith("text/") or ext in (".md", ".txt", ".csv", ".json"):
+        text = dados.decode("utf-8", errors="replace")
+    else:
+        return 3, {"ok": False, "error": f"anexo de tipo não suportado ({tipo or ext}): {nome}", "url": url}
+    if not text or len(text.strip()) < 50:
+        return 3, {"ok": False, "error": f"anexo vazio ou curto demais: {nome}", "url": url}
+    text = wrap_long_lines(strip_base64_images(text.replace("\r\n", "\n")))
+    ext_md = ".txt" if W.needs_txt(text) else ".md"
+    with _WRITE_LOCK:
+        dup = same_content_in(root, text)
+        if dup:
+            return 0, {"ok": True, "method": "já estava no wiki", "path": str(dup), "url": url, "ja_existia": True}
+        return _save(root, url, text, nome_base, "papers" if pdf_bytes else "articles", ext_md, metodo, pdf_bytes,
+                     dry_run, None, veio_de)
+
+
 def tipo_da_fonte(method: str, sub: str, pdf_bytes) -> str:
     """The ficha's tipo for a captured source (raw_hash.py stamp --tipo)."""
     if method == "git-clone":

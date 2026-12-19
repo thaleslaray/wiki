@@ -5,7 +5,7 @@ Como funciona (Cloudflare, grátis):
   2. o formulário do material recebe esse endereço
   3. o Worker guarda cada e-mail que chega (bruto, no KV) por 30 dias
   4. mensagens(endereço)   o conector pede ao Worker (com a chave CAIXA_EMAIL_TOKEN do cofre) e lê aqui
-  5. limpar(endereço)      apaga os e-mails depois que o material entrou no wiki
+  5. limpar(endereço)      apaga os e-mails depois que o material (link ou anexo) entrou no wiki
   6. apagar(regra)         apaga o endereço depois de N dias: o que chegar depois volta como inexistente
 
 Configuração em ~/.config/wiki/conectores.json:
@@ -109,10 +109,31 @@ def ler_bruto(bruto: bytes) -> dict:
             "texto": re.sub(r"\s+\n", "\n", texto).strip(), "links": list(dict.fromkeys(links)), "anexos": anexos}
 
 
-def mensagens(end: str) -> list[dict]:
-    """Os e-mails que chegaram ao endereço, já lidos (sem os brutos)."""
+def anexos_do_bruto(bruto: bytes) -> list[dict]:
+    """Os anexos de um e-mail bruto: [{'nome', 'tipo', 'dados'}] (bytes), sem imagens de assinatura minúsculas."""
+    msg = email.message_from_bytes(bruto, policy=email.policy.default)
+    saida = []
+    for parte in msg.iter_attachments():
+        dados = parte.get_payload(decode=True) or b""
+        tipo = parte.get_content_type()
+        if not dados or (tipo.startswith("image/") and len(dados) < 5000):  # logos e ícones de assinatura
+            continue
+        saida.append({"nome": parte.get_filename() or f"anexo.{tipo.split('/')[-1]}", "tipo": tipo, "dados": dados})
+    return saida
+
+
+def mensagens(end: str, com_anexos: bool = False) -> list[dict]:
+    """Os e-mails que chegaram ao endereço, já lidos (sem os brutos). Com com_anexos, cada um traz
+    'anexos_dados' com os bytes dos anexos."""
     d = _pedir(f"/caixa/{_local(end)}")
-    return [ler_bruto(base64.b64decode(m["bruto_base64"])) for m in d.get("mensagens", [])]
+    saida = []
+    for m in d.get("mensagens", []):
+        bruto = base64.b64decode(m["bruto_base64"])
+        lido = ler_bruto(bruto)
+        if com_anexos:
+            lido["anexos_dados"] = anexos_do_bruto(bruto)
+        saida.append(lido)
+    return saida
 
 
 def limpar(end: str) -> int:

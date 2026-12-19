@@ -356,7 +356,13 @@ def cadastrar_e_buscar(root: Path, link: str, post_url: str, espera: int = 180, 
     limite = time.time() + espera
     clicados: set = set()
     while time.time() < limite:
-        recebidos = CX.mensagens(endereco) if usar_caixa else (emails_desde(inicio, dominio) or emails_desde(inicio))
+        recebidos = (CX.mensagens(endereco, com_anexos=True) if usar_caixa
+                     else (emails_desde(inicio, dominio) or emails_desde(inicio)))
+        guardados = guardar_anexos(root, recebidos, endereco, post_url)
+        if guardados:
+            if usar_caixa:
+                CX.limpar(endereco)
+            return {"ok": True, "material": guardados[0], "anexos": guardados, "endereco": endereco}
         confirmar, material = links_do_material(recebidos)
         for u in confirmar:
             if u not in clicados:
@@ -373,6 +379,19 @@ def cadastrar_e_buscar(root: Path, link: str, post_url: str, espera: int = 180, 
                 return {"ok": True, "material": r["path"], "link": u, "endereco": endereco}
         time.sleep(15)
     return {"ok": False, "motivo": f"nenhum e-mail com o material em {espera} s", "endereco": endereco}
+
+
+def guardar_anexos(root: Path, mensagens: list[dict], endereco: str, post_url: str) -> list[str]:
+    """Guarda no raw/ os anexos dos e-mails (PDF, Word, texto, imagem), ligados ao post. Devolve os caminhos."""
+    import fetch_source as F  # tarde: o fetch_source importa os conectores
+    caminhos = []
+    for m in mensagens:
+        for a in m.get("anexos_dados") or []:
+            origem = f"email:{endereco}/{a['nome']}"
+            code, out = F.guardar_arquivo(Path(root), a["nome"], a["dados"], a["tipo"], origem, veio_de=post_url)
+            if code == 0 and out.get("path"):
+                caminhos.append(out["path"])
+    return caminhos
 
 
 def apagar_enderecos_vencidos(estado: dict) -> list[str]:
