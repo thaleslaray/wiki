@@ -275,9 +275,10 @@ class TestFetchSourceComConector(unittest.TestCase):
 
 
     def test_22_video_e_baixado_pelo_endereco_direto_antes_do_yt_dlp(self):
-        antes = (N.abrir, X.subprocess.run)
+        antes = (N.abrir, X.subprocess.run, X.modelo_whisper_cpp)
         chamados = []
         N.abrir = lambda url, *a, **k: b"0" * 20_000
+        X.modelo_whisper_cpp = lambda: None
 
         def roda(cmd, **k):
             chamados.append(cmd[0])
@@ -293,7 +294,46 @@ class TestFetchSourceComConector(unittest.TestCase):
             X.fala_por_whisper("https://x.com/a/status/1", 1, "https://video.twimg.com/v.mp4")
             self.assertEqual(chamados[0], "yt-dlp")  # sem o arquivo direto, cai no caminho antigo
         finally:
-            N.abrir, X.subprocess.run = antes
+            N.abrir, X.subprocess.run, X.modelo_whisper_cpp = antes
+
+    def test_23_com_o_whisper_cpp_a_transcricao_vai_por_ele(self):
+        import types
+        antes = (X.subprocess.run, X.modelo_whisper_cpp, X.shutil.which)
+        chamados, self.sem_som, self.cpp_quebra = [], False, False
+
+        def roda(cmd, **k):
+            chamados.append(cmd[0])
+            if cmd[0] == "ffmpeg":
+                if self.sem_som:
+                    return types.SimpleNamespace(returncode=1, stderr="Output file does not contain any stream")
+                Path(cmd[-1]).write_bytes(b"wav")
+                return types.SimpleNamespace(returncode=0, stderr="")
+            if cmd[0] == "whisper-cli":
+                if self.cpp_quebra:
+                    raise OSError("quebrou")
+                Path(cmd[cmd.index("-of") + 1] + ".vtt").write_text("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nola\n")
+            if cmd[0] == "whisper":
+                (Path(cmd[cmd.index("--output_dir") + 1]) / "v.vtt").write_text("WEBVTT\n\n00:00.000 --> 00:02.000\nreserva\n")
+        X.subprocess.run = roda
+        X.modelo_whisper_cpp = lambda: "/modelos/ggml-small.bin"
+        X.shutil.which = lambda prog: "/bin/" + prog
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                video = Path(td) / "v.mp4"
+                video.write_bytes(b"0")
+                self.assertIn("ola", X._transcrever(video, Path(td)).read_text())
+                self.assertEqual(chamados, ["ffmpeg", "whisper-cli"])
+                self.sem_som = True
+                self.assertIsNone(X._transcrever(video, Path(td)))  # vídeo sem trilha de som: ouvido, sem fala
+                self.sem_som, self.cpp_quebra = False, True
+                chamados.clear()
+            with tempfile.TemporaryDirectory() as td:
+                video = Path(td) / "v.mp4"
+                video.write_bytes(b"0")
+                self.assertIn("reserva", X._transcrever(video, Path(td)).read_text())
+                self.assertEqual(chamados, ["ffmpeg", "whisper-cli", "whisper"])
+        finally:
+            X.subprocess.run, X.modelo_whisper_cpp, X.shutil.which = antes
 
 
 if __name__ == "__main__":

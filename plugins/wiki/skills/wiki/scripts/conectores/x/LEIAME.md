@@ -123,3 +123,18 @@ abre o wiki. Nunca levanta erro: o que falhou fica anotado em `<wiki>/.wiki/x-ro
   - quantos posts guardados ainda esperam virar página.
 
 Testado em 19/12/2026 num wiki de teste, com a conta real: 6 posts novos, 4 guardados (2 já estavam), 24 s.
+
+## Vídeo: por que demorava e o que mudou
+
+Na primeira rodada agendada (19/12/2026), 55 posts levaram 15 minutos e meio, quase tudo em vídeo. Duas causas:
+
+- **O `whisper` comum só usa o processador.** Um vídeo de 14 s com música levou 50 s; quatro ao mesmo tempo,
+  99 s. Com o whisper.cpp (`whisper-cli`) e um modelo dele em `~/.cache/whisper-cpp/` (ou em
+  `x.whisper_cpp_modelo`), o conector usa esse: o mesmo vídeo em 2 s e um de 8 minutos em 29 s, num M4 Pro. Sem
+  o whisper.cpp, continua no `whisper` comum.
+- **Várias transcrições juntas disputavam o processador.** Agora vai uma por vez; baixar continua 4 por vez.
+
+E o X recusava o yt-dlp com 403: o vídeo agora é baixado pelo endereço direto do arquivo, e o yt-dlp virou reserva.
+Vídeo sem trilha de som conta como ouvido e sem fala. Em vídeo só com música o modelo às vezes inventa uma frase;
+a regra de palavras por segundo já classifica isso como "quase sem fala".
+

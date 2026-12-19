@@ -13,6 +13,8 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+import threading
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -149,6 +151,46 @@ def fala_por_legenda(video: dict) -> str | None:
     return None
 
 
+_UMA_TRANSCRICAO = threading.Lock()
+
+
+def modelo_whisper_cpp() -> str | None:
+    """O modelo do whisper.cpp neste computador: o de `x.whisper_cpp_modelo`, ou o melhor de ~/.cache/whisper-cpp."""
+    dito = N.config("x").get("whisper_cpp_modelo")
+    if dito:
+        return dito if Path(dito).expanduser().exists() else None
+    achados = [m for m in (Path.home() / ".cache" / "whisper-cpp").glob("ggml-*.bin") if "silero" not in m.name]
+    for preferido in ("large-v3-turbo", "medium", "small", "base"):
+        for m in sorted(achados):
+            if preferido in m.name:
+                return str(m)
+    return str(sorted(achados)[0]) if achados else None
+
+
+def _transcrever(arq: Path, td: Path) -> Path | None:
+    """Transcreve o arquivo e devolve o .vtt (None: o vídeo não tem som). Com o whisper.cpp (`whisper-cli`) e um
+    modelo dele, usa esse: no Mac roda na placa de vídeo. Medido em 19/12/2026 num M4 Pro: vídeo de 14 s em 8 s e
+    de 8 min em 27 s, contra 50 s para o de 14 s no `whisper` comum, que só usa o processador."""
+    modelo = modelo_whisper_cpp() if shutil.which("whisper-cli") and shutil.which("ffmpeg") else None
+    if modelo:
+        try:
+            wav = td / "a.wav"
+            r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(arq), "-ar", "16000", "-ac", "1", str(wav)],
+                               timeout=300, capture_output=True, text=True)
+            if r.returncode != 0 or not wav.exists():
+                if "does not contain any stream" in (r.stderr or ""):
+                    return None  # vídeo sem trilha de som
+                raise RuntimeError("ffmpeg")
+            subprocess.run(["whisper-cli", "-m", str(Path(modelo).expanduser()), "-l", "auto", "-ovtt", "-np",
+                            "-of", str(td / "fala"), str(wav)], check=True, timeout=1800, capture_output=True)
+            return next(td.glob("fala*.vtt"), None)
+        except Exception:
+            pass  # cai no whisper comum
+    subprocess.run(["whisper", str(arq), "--model", "small", "--output_format", "vtt",
+                    "--output_dir", str(td), "--fp16", "False"], check=True, timeout=1800, capture_output=True)
+    return next(td.glob("*.vtt"), None)
+
+
 def fala_por_whisper(url_post: str, indice: int = 1, arquivo: str | None = None) -> str | None:
     """Baixa o vídeo e transcreve com o whisper neste computador. Primeiro pelo endereço direto do arquivo
     (`arquivo`, que a leitura do post já traz); se não der, pelo yt-dlp, que o X às vezes recusa com 403.
@@ -169,9 +211,8 @@ def fala_por_whisper(url_post: str, indice: int = 1, arquivo: str | None = None)
                                 "-f", "best[ext=mp4]/best", "-o", f"{td}/v.%(ext)s", url_post],
                                check=True, timeout=300, capture_output=True)
                 arq = next(Path(td).glob("v.*"))
-            subprocess.run(["whisper", str(arq), "--model", "small", "--output_format", "vtt",
-                            "--output_dir", td, "--fp16", "False"], check=True, timeout=1800, capture_output=True)
-            vtt = next(Path(td).glob("*.vtt"), None)
+            with _UMA_TRANSCRICAO:  # uma por vez: várias juntas disputam o processador e todas demoram mais
+                vtt = _transcrever(arq, Path(td))
             return vtt_para_texto(vtt.read_text(encoding="utf-8", errors="replace")) if vtt else ""
         except Exception:
             return None
