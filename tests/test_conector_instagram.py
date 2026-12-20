@@ -22,6 +22,7 @@ import fetch_source as F  # noqa: E402
 from conectores import nucleo as N  # noqa: E402
 from conectores.instagram import entrada as E  # noqa: E402
 from conectores.instagram import exportacao as X  # noqa: E402
+from conectores.instagram import leitores as LI  # noqa: E402
 from conectores.instagram import ler as L  # noqa: E402
 from conectores.instagram import rotina as R  # noqa: E402
 
@@ -74,6 +75,8 @@ class Chrome:
 
 
 class TestPost(unittest.TestCase):
+    ORIGINAL_INCORPORACAO = LI.imagens_por_incorporacao
+
     def test_01_manifesto_segue_o_padrao(self):
         self.assertEqual(N.validar_manifesto("instagram"), [])
 
@@ -89,21 +92,21 @@ class TestPost(unittest.TestCase):
                       "uploader": "Bia", "channel": "bia", "timestamp": 1796594405}
 
     def trocar(self, info=None, fala=None, sc=None, chave=None, imagens=None, textos=None, ocr=True):
-        antes = (L._ytdlp_info, L.fala_por_whisper, F.sc_get, N.segredo, N.shutil.which,
-                 L.imagens_por_incorporacao, L.baixar_imagem, L.ler_texto_da_imagem)
-        L._ytdlp_info = lambda url: info
-        L.fala_por_whisper = lambda url: fala
-        L.imagens_por_incorporacao = lambda url: imagens
-        L.baixar_imagem = lambda u: u.encode()
-        L.ler_texto_da_imagem = lambda dados, idiomas: (textos or {}).get(dados.decode())
-        self.addCleanup(lambda: setattr(L, "imagens_por_incorporacao", antes[5]) or setattr(L, "baixar_imagem", antes[6])
-                        or setattr(L, "ler_texto_da_imagem", antes[7]))
-        F.sc_get = lambda caminho, **p: sc if caminho == "/v1/instagram/post" else None
+        antes = (LI._ytdlp_info, LI.fala_por_whisper, LI.sc, N.segredo, N.shutil.which,
+                 LI.imagens_por_incorporacao, LI.baixar_imagem, LI.ler_texto_da_imagem)
+        LI._ytdlp_info = lambda url: info
+        LI.fala_por_whisper = lambda url: fala
+        LI.imagens_por_incorporacao = lambda url: imagens
+        LI.baixar_imagem = lambda u: u.encode()
+        LI.ler_texto_da_imagem = lambda dados, idiomas: (textos or {}).get(dados.decode())
+        self.addCleanup(lambda: setattr(LI, "imagens_por_incorporacao", antes[5]) or setattr(LI, "baixar_imagem", antes[6])
+                        or setattr(LI, "ler_texto_da_imagem", antes[7]))
+        LI.sc = lambda caminho, **p: sc if caminho == "/v1/instagram/post" else None
         N.segredo = lambda nome: chave
-        N.shutil.which = L.shutil.which = (lambda prog: "/falso/" + prog) if ocr else \
+        N.shutil.which = (lambda prog: "/falso/" + prog) if ocr else \
             (lambda prog: None if prog == "tesseract" else "/falso/" + prog)  # yt-dlp, whisper e tesseract "instalados"
-        self.addCleanup(lambda: setattr(L, "_ytdlp_info", antes[0]) or setattr(L, "fala_por_whisper", antes[1])
-                        or setattr(F, "sc_get", antes[2]) or setattr(N, "segredo", antes[3]) or setattr(N.shutil, "which", antes[4]))
+        self.addCleanup(lambda: setattr(LI, "_ytdlp_info", antes[0]) or setattr(LI, "fala_por_whisper", antes[1])
+                        or setattr(LI, "sc", antes[2]) or setattr(N, "segredo", antes[3]) or setattr(N.shutil, "which", antes[4]))
 
     def test_03_reel_de_graca_pelo_ytdlp_e_whisper(self):
         self.trocar(info=self.INFO_REEL, fala="[0:00] Primeiro, crie uma coleção.")
@@ -149,11 +152,36 @@ class TestPost(unittest.TestCase):
         pedidos = []
         N.abrir = lambda url, *a, **k: (pedidos.append(url), html_.encode())[1]
         try:
-            urls = L.imagens_por_incorporacao("https://www.instagram.com/p/XYZ789/")
+            urls = LI.imagens_por_incorporacao("https://www.instagram.com/p/XYZ789/")
         finally:
             N.abrir = antes
         self.assertEqual(pedidos, ["https://www.instagram.com/p/XYZ789/embed/captioned/"])
         self.assertEqual(urls, ["https://cdn.net/a.jpg?k=A%3D", "https://cdn.net/b.jpg"])
+
+    def test_04d_casos_gravados_de_verdade(self):
+        casos = json.loads((PASTA / "testes" / "casos.json").read_text(encoding="utf-8"))["casos"]
+        for c in casos:
+            with self.subTest(c["nome"]):
+                info = json.loads((PASTA / "testes" / c["ytdlp"]).read_text(encoding="utf-8")) if c.get("ytdlp") else None
+                gravados = {u: (PASTA / "testes" / f).read_bytes() for u, f in c["gravado"].items()}
+                sc = json.loads(gravados.get("https://api.scrapecreators.com/v1/instagram/post", b"null") or b"null")
+                self.trocar(info=info, sc=sc, chave="chave-de-teste" if sc else None)
+                LI.imagens_por_incorporacao = TestPost.ORIGINAL_INCORPORACAO
+                antes = N.abrir
+                N.abrir = lambda url, *a, **k: next((v for p, v in gravados.items() if url.startswith(p)), None) or \
+                    (_ for _ in ()).throw(AssertionError(f"pedido não gravado: {url}"))
+                try:
+                    res = L.ler(c["url"])
+                finally:
+                    N.abrir = antes
+                self.assertTrue(res["ok"], res)
+                md = L.para_markdown(res)
+                for trecho in c["contem"]:
+                    self.assertIn(trecho, md)
+                for etapa, estado in c["etapas"].items():
+                    self.assertEqual(res["etapas"][etapa]["estado"], estado, (etapa, res["etapas"][etapa]))
+                if c.get("ytdlp"):
+                    self.assertEqual(res["etapas"]["imagens"]["numeros"]["imagens"], 6)
 
     def test_05_scrapecreators_so_de_reserva(self):
         corpo = json.loads((PASTA / "testes" / "sc-post.json").read_text(encoding="utf-8"))
@@ -163,7 +191,9 @@ class TestPost(unittest.TestCase):
         self.assertEqual([(t["caminho"], t["resultado"]) for t in res["tentativas"]],
                          [("yt-dlp", "falhou"), ("scrapecreators", "ok")])
         md = L.para_markdown(res)
-        for trecho in json.loads((PASTA / "testes" / "casos.json").read_text(encoding="utf-8"))["casos"][0]["contem"]:
+        caso = next(c for c in json.loads((PASTA / "testes" / "casos.json").read_text(encoding="utf-8"))["casos"]
+                    if "ScrapeCreators" in c["nome"])
+        for trecho in caso["contem"]:
             self.assertIn(trecho, md)
 
     def test_06_fala_que_falha_fica_parcial_sem_inventar(self):

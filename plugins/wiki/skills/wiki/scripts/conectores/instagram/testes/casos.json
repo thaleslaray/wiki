@@ -1,8 +1,26 @@
 {
- "sobre": "Reserva do texto: resposta do ScrapeCreators montada no formato real de /v1/instagram/post, com dados inventados (os salvos do dono são dados pessoais e não vão para os testes). 'pular': ao vivo gasta crédito e depende de post público.",
+ "sobre": "Casos do conector. 'gravado': começo de URL pedida → arquivo com a resposta; 'ytdlp': o que o yt-dlp devolveu (`yt-dlp -J`), também gravado de verdade. Sem internet, os testes usam os gravados e trocam a leitura das imagens (tesseract); com --ao-vivo, o doctor lê o post de verdade, de graça e sem conta. O caso do ScrapeCreators é montado no formato real e não roda ao vivo (gasta crédito).",
  "casos": [
   {
-   "nome": "post com legenda",
+   "nome": "carrossel de 6 slides (página pública e texto das imagens)",
+   "url": "https://www.instagram.com/p/Dgl4VRzE8DE/",
+   "gravado": {
+    "https://www.instagram.com/p/Dgl4VRzE8DE/embed/captioned/": "incorporacao-carrossel.html"
+   },
+   "ytdlp": "ytdlp-carrossel.json",
+   "contem": [
+    "@maestroprompts",
+    "Quer aumentar o alcance mesmo começando do zero?",
+    "## Imagens"
+   ],
+   "etapas": {
+    "texto": "ok",
+    "fala": "pulou",
+    "imagens": "ok"
+   }
+  },
+  {
+   "nome": "reserva: post pelo ScrapeCreators",
    "url": "https://www.instagram.com/p/DSLHwP5DJm8/",
    "gravado": {
     "https://api.scrapecreators.com/v1/instagram/post": "sc-post.json"
@@ -14,7 +32,7 @@
    "etapas": {
     "texto": "ok"
    },
-   "pular": "ao vivo gasta crédito do ScrapeCreators"
+   "pular": "resposta montada no formato real; ao vivo gasta crédito do ScrapeCreators"
   }
  ]
 }

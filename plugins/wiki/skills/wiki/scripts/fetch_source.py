@@ -474,26 +474,9 @@ def _sc_x(url: str):
 
 
 def _sc_instagram(url: str):
-    d = sc_get("/v1/instagram/post", url=url)
-    m = ((d or {}).get("data") or {}).get("xdt_shortcode_media")
-    if not m:
-        return None
-    owner = m.get("owner") or {}
-    edges = (m.get("edge_media_to_caption") or {}).get("edges") or []
-    text = (edges[0].get("node") or {}).get("text", "") if edges else ""
-    transcript = ""
-    if m.get("is_video"):
-        tr = sc_get("/v2/instagram/media/transcript", url=url) or {}
-        transcript = "\n\n".join(x.get("text", "") for x in tr.get("transcripts") or [] if x.get("text"))
-    nums = {"curtidas": _num((m.get("edge_media_preview_like") or {}).get("count")),
-            "comentários": _num(m.get("comment_count")), "visualizações": _num(m.get("video_play_count"))}
-    user = owner.get("username", "")
-    kids = [(e.get("node") or {}) for e in (m.get("edge_sidecar_to_children") or {}).get("edges") or []]
-    images = [k.get("display_url") for k in kids if k.get("display_url") and not k.get("is_video")] or \
-        ([m.get("display_url")] if m.get("display_url") and not m.get("is_video") else [])
-    md = _post_md(f"Post de @{user} no Instagram", url, f"{owner.get('full_name') or user} (@{user})",
-                  _when(m.get("taken_at_timestamp")), nums, text, transcript, images=images)
-    return md, f"instagram-{user}-{m.get('shortcode', '')}", "transcripts" if transcript else "articles"
+    """O post do Instagram pelo ScrapeCreators: o leitor mora no conector (conectores/instagram/leitores.py)."""
+    from conectores.instagram import leitores as LI
+    return LI.via_scrapecreators(url)
 
 
 def _sc_tiktok(url: str):

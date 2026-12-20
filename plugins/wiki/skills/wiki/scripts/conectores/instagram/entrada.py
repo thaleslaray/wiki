@@ -15,7 +15,7 @@ Cuidados, porque isso vai contra os termos do Instagram:
 - na primeira rodada não traz nada: marca o que já está salvo como visto. Os antigos entram pela
   exportação oficial (`exportacao.py`), sem pedido nenhum ao Instagram.
 
-  listar(root, maximo=None, marcar=True) -> {"novos": [...], "quantos", "parou", ...}
+  listar(root, tipo="salvos", maximo=None, marcar=True) -> {"novos": [...], "quantos", "parou", ...}
   entrada.py salvos [--lista ARQ] [--nao-marcar]    lista os novos
   entrada.py colecao URL                            passa a ler só essa coleção (o link dela no navegador)
   entrada.py colecao --todos                        volta a ler todos os salvos
@@ -39,6 +39,7 @@ from conectores import nucleo as N  # noqa: E402
 
 NOME = "instagram"
 OPCAO = "salvos.ler_pelo_chrome"
+TIPOS = ("salvos",)  # o Instagram não lista as curtidas do dono; a exportação tem outra entrada (exportacao.py)
 SESSAO = "wiki-instagram"
 INICIO = "https://www.instagram.com/"
 APP_ID = "936619743392459"  # o mesmo que a página do Instagram manda (reserva quando a página não diz)
@@ -160,13 +161,15 @@ def _bloqueio_da_resposta(p: dict) -> Bloqueio | None:
 
 
 # ---------------------------------------------------------------- listar
-def listar(root: Path, maximo: int | None = None, marcar: bool = True) -> dict:
+def listar(root: Path, tipo: str = "salvos", maximo: int | None = None, marcar: bool = True) -> dict:
     """Os salvos novos desde a última rodada, do mais novo ao mais velho. Nunca levanta erro:
     um aviso do Instagram vira `parou` e a pausa fica gravada."""
+    if tipo not in TIPOS:
+        raise ValueError(f"tipo deve ser {', '.join(TIPOS)}")
     root = Path(root)
     man = N.carregar_manifesto(NOME)
     regras = man.get("regras", {})
-    falta = N.requisitos(man["entrada"]["salvos"])
+    falta = N.requisitos(man["entrada"][tipo])
     if falta:
         return {"novos": [], "quantos": 0, "parou": {"tipo": "desligado", "motivo": falta}}
     e = estado(root)
@@ -275,7 +278,7 @@ def main() -> int:
         _gravar(root, e)
         print(json.dumps({"ok": True, "colecao_id": salvos.get("colecao_id"), "todos": a.todos}, ensure_ascii=False))
         return 0
-    r = listar(root, a.maximo, not a.nao_marcar)
+    r = listar(root, "salvos", a.maximo, not a.nao_marcar)
     if a.lista:
         Path(a.lista).write_text("".join(n["url"] + "\n" for n in r["novos"]), encoding="utf-8")
     print(json.dumps(r, ensure_ascii=False, indent=1))

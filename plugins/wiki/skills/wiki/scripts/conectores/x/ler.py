@@ -24,6 +24,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from conectores import nucleo as N  # noqa: E402
+from conectores.comum import (_UMA_TRANSCRICAO, _transcrever, fala_por_whisper,  # noqa: E402,F401
+                              modelo_whisper_cpp, vtt_para_texto)
 
 NOME = "x"
 FX = "https://api.fxtwitter.com/2"
@@ -119,25 +121,6 @@ def _imagens_em(obj) -> list[str]:
 
 
 # ---------------------------------------------------------------- vídeo
-def vtt_para_texto(vtt: str) -> str:
-    """Uma linha por fala, com o tempo: '[0:05] My big brother, Joe'."""
-    linhas, tempo = [], None
-    for linha in vtt.splitlines():
-        m = re.match(r"(\d+):(\d+):(\d+)[.,]\d+\s+-->", linha) or re.match(r"(\d+):(\d+)[.,]\d+\s+-->", linha)
-        if m:
-            g = [int(x) for x in m.groups()]
-            s = g[0] * 3600 + g[1] * 60 + g[2] if len(g) == 3 else g[0] * 60 + g[1]
-            tempo = f"{s // 60}:{s % 60:02d}"
-            continue
-        texto = re.sub(r"<[^>]+>", "", linha).strip()
-        if texto and tempo is not None and texto != "WEBVTT":
-            linhas.append(f"[{tempo}] {texto}")
-            tempo = None
-        elif texto and linhas and tempo is None and not texto.startswith(("WEBVTT", "NOTE")):
-            linhas[-1] += " " + texto
-    return "\n".join(linhas)
-
-
 def _palavras(texto: str) -> int:
     return len(re.sub(r"\[\d+:\d+\]", "", texto).split())
 
@@ -150,73 +133,6 @@ def fala_por_legenda(video: dict) -> str | None:
             except Exception:
                 continue
     return None
-
-
-_UMA_TRANSCRICAO = threading.Lock()
-
-
-def modelo_whisper_cpp() -> str | None:
-    """O modelo do whisper.cpp neste computador: o de `x.whisper_cpp_modelo`, ou o melhor de ~/.cache/whisper-cpp."""
-    dito = N.config("x").get("whisper_cpp_modelo")
-    if dito:
-        return dito if Path(dito).expanduser().exists() else None
-    achados = [m for m in (Path.home() / ".cache" / "whisper-cpp").glob("ggml-*.bin") if "silero" not in m.name]
-    for preferido in ("large-v3-turbo", "medium", "small", "base"):
-        for m in sorted(achados):
-            if preferido in m.name:
-                return str(m)
-    return str(sorted(achados)[0]) if achados else None
-
-
-def _transcrever(arq: Path, td: Path) -> Path | None:
-    """Transcreve o arquivo e devolve o .vtt (None: o vídeo não tem som). Com o whisper.cpp (`whisper-cli`) e um
-    modelo dele, usa esse: no Mac roda na placa de vídeo. Medido em 19/12/2026 num M4 Pro: vídeo de 14 s em 8 s e
-    de 8 min em 27 s, contra 50 s para o de 14 s no `whisper` comum, que só usa o processador."""
-    modelo = modelo_whisper_cpp() if shutil.which("whisper-cli") and shutil.which("ffmpeg") else None
-    if modelo:
-        try:
-            wav = td / "a.wav"
-            r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(arq), "-ar", "16000", "-ac", "1", str(wav)],
-                               timeout=300, capture_output=True, text=True, encoding="utf-8", errors="replace")
-            if r.returncode != 0 or not wav.exists():
-                if "does not contain any stream" in (r.stderr or ""):
-                    return None  # vídeo sem trilha de som
-                raise RuntimeError("ffmpeg")
-            subprocess.run(["whisper-cli", "-m", str(Path(modelo).expanduser()), "-l", "auto", "-ovtt", "-np",
-                            "-of", str(td / "fala"), str(wav)], check=True, timeout=1800, capture_output=True)
-            return next(td.glob("fala*.vtt"), None)
-        except Exception:
-            pass  # cai no whisper comum
-    subprocess.run(["whisper", str(arq), "--model", "small", "--output_format", "vtt",
-                    "--output_dir", str(td), "--fp16", "False"], check=True, timeout=1800, capture_output=True)
-    return next(td.glob("*.vtt"), None)
-
-
-def fala_por_whisper(url_post: str, indice: int = 1, arquivo: str | None = None) -> str | None:
-    """Baixa o vídeo e transcreve com o whisper neste computador. Primeiro pelo endereço direto do arquivo
-    (`arquivo`, que a leitura do post já traz); se não der, pelo yt-dlp, que o X às vezes recusa com 403.
-    None: não conseguiu rodar. Texto (mesmo vazio): ouviu o vídeo inteiro; vazio ou curto é vídeo sem fala."""
-    with tempfile.TemporaryDirectory() as td:
-        try:
-            arq = None
-            if arquivo and ".m3u8" not in arquivo:
-                try:
-                    dados = N.abrir(arquivo, {"User-Agent": "Mozilla/5.0"}, timeout=300)
-                    if len(dados) > 10_000:
-                        arq = Path(td) / "v.mp4"
-                        arq.write_bytes(dados)
-                except Exception:
-                    arq = None
-            if arq is None:
-                subprocess.run(["yt-dlp", "-q", "--no-warnings", "--playlist-items", str(indice),
-                                "-f", "best[ext=mp4]/best", "-o", f"{td}/v.%(ext)s", url_post],
-                               check=True, timeout=300, capture_output=True)
-                arq = next(Path(td).glob("v.*"))
-            with _UMA_TRANSCRICAO:  # uma por vez: várias juntas disputam o processador e todas demoram mais
-                vtt = _transcrever(arq, Path(td))
-            return vtt_para_texto(vtt.read_text(encoding="utf-8", errors="replace")) if vtt else ""
-        except Exception:
-            return None
 
 
 def fala_por_scrapecreators(url_post: str) -> str | None:

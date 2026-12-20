@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+from conectores import comum as C  # noqa: E402
 from conectores.instagram import entrada as E  # noqa: E402
 
 TENTATIVAS = 3           # noites seguidas tentando um post que falhou
@@ -95,11 +96,6 @@ def rodar(root: Path) -> dict:
 
 
 # ---------------------------------------------------------------- avisos para a revisão da manhã
-def _tem_pagina(root: Path, caminho: str) -> bool:
-    from conectores.x import rotina as RX  # a mesma regra do X: há página de estudo, ou alguma página cita
-    return RX._tem_pagina(root, caminho)
-
-
 def _horas_desde(quando: str, agora: dt.datetime) -> float:
     try:
         return (agora - dt.datetime.fromisoformat(quando)).total_seconds() / 3600
@@ -133,7 +129,7 @@ def avisos(root: Path, agora: dt.datetime | None = None) -> dict:
         if ultima.get("desistiu"):
             saber.append({"tipo": "desistiu", "texto": f"Desisti de {len(ultima['desistiu'])} post(s) depois de "
                           f"{TENTATIVAS} noites sem conseguir baixar: " + ", ".join(ultima["desistiu"][:5])})
-    esperando = [c for c in estado.get("sem_pagina") or [] if Path(c["path"]).exists() and not _tem_pagina(root, c["path"])]
+    esperando = [c for c in estado.get("sem_pagina") or [] if Path(c["path"]).exists() and not C.tem_pagina(root, c["path"])]
     return {"fazer": fazer, "saber": saber,
             "esperando": {"quantos": len(esperando), "caminhos": [c["path"] for c in esperando]},
             "ultima": {k: ultima.get(k) for k in ("quando", "novos", "capturados", "falharam")} if ultima else None}

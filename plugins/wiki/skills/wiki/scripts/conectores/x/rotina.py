@@ -22,6 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+from conectores import comum as C  # noqa: E402
 from conectores import nucleo as N  # noqa: E402
 from conectores.x import entrada as E  # noqa: E402
 from conectores.x import isca as IS  # noqa: E402
@@ -116,23 +117,7 @@ def rodar(root: Path, espera_email: int = 180) -> dict:
 
 
 # ---------------------------------------------------------------- avisos para a revisão da manhã
-def _tem_pagina(root: Path, caminho: str) -> bool:
-    """A fonte capturada já foi estudada: existe a página de estudo dela, ou alguma página a cita."""
-    p = Path(caminho)
-    if (Path(root) / "sources" / f"{p.stem}.md").exists():
-        return True
-    try:
-        rel = p.resolve().relative_to(Path(root).resolve()).as_posix()
-    except ValueError:
-        return False
-    for pasta in ("sources", "concepts", "entities", "comparisons", "queries"):
-        for pagina in (Path(root) / pasta).glob("*.md"):
-            try:
-                if rel in pagina.read_text(encoding="utf-8", errors="replace"):
-                    return True
-            except OSError:
-                pass
-    return False
+_tem_pagina = C.tem_pagina  # a regra mora no comum: vale para todo conector com rodada da noite
 
 
 def _dias_desde(quando: str, agora: dt.datetime) -> float:
