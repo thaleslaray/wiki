@@ -33,6 +33,7 @@ DECISOES = ("guardar", "testar", "aplicar", "ensinar", "descartar", "aprofundar"
 STATUS = ("nova", "revisada")
 AUTO_GUARDAR_DIAS = 7
 TESTE_VELHO_DIAS = 14
+APLICAR_COBRA_DIAS = 7
 ADIADO_LIMITE = 3
 SINTESE_MIN = 3      # 3 fontes: a página de conceito ganha a síntese completa
 DIVISAO_MIN = 40     # 40 fontes: propor a divisão
@@ -179,6 +180,16 @@ def montar(root: Path, hoje: dt.date, n: int, gravar: bool) -> dict:
             add("teste", f, teste=teste, dias=dias,
                 desistiu=dias > TESTE_VELHO_DIAS or bool(prazo and prazo < hoje),
                 prova=fm.get("prova") if isinstance(fm.get("prova"), dict) else None)
+    # 1b. o que ficou de aplicar e ainda não foi dito se aplicou
+    pend = []
+    for f in fs:
+        fm = f["fm"]
+        desde = data(fm.get("decidido_em"))
+        if fm.get("decisao") == "aplicar" and not fm.get("aplicado_em") and desde \
+                and (hoje - desde).days >= APLICAR_COBRA_DIAS:
+            pend.append(((hoje - desde).days, f))
+    for dias, f in sorted(pend, key=lambda x: (-x[0], x[1]["slug"]))[:3]:
+        add("aplicar", f, destino=f["fm"].get("destino"), dias=dias)
     # 2. novas, mais antigas primeiro, agrupadas por tema
     novas = [f for f in fs if f["fm"].get("status") == "nova" and not f["fm"].get("decisao")]
     novas.sort(key=lambda f: (entrou_na_fila(f) or hoje, f["slug"]))
@@ -255,6 +266,14 @@ def texto(rev: dict) -> str:
                 L.append(f"   A prova de conceito falhou: {pv.get('veredito', '?')}.")
             L.append("   Responda: serviu, nao-serviu ou desistiu.")
         L.append("")
+    aplicar = [i for i in rev["itens"] if i["tipo"] == "aplicar"]
+    if aplicar:
+        L += ["## Ficou de aplicar", ""]
+        for i in aplicar:
+            L.append(f"{i['id']}. [[{i['slug']}]]: você ia aplicar em {i.get('destino') or '(sem destino anotado)'}, "
+                     f"há {i['dias']} dia(s).")
+            L.append("   Responda: aplicado, ou nao-vou-aplicar.")
+        L.append("")
     if novas:
         L += ["## Novas", ""]
         tema = None
@@ -329,6 +348,8 @@ def semana(root: Path, hoje: dt.date) -> dict:
                 p["viraram_algo"].append(f"{f['slug']} ({dec})")
             if dec == "descartar":
                 p["descartadas"] += 1
+        if dentro(fm.get("aplicado_em")) and fm.get("aplicado") != "não":
+            p["viraram_algo"].append(f"{f['slug']} (aplicado de verdade)")
         if dentro(fm.get("resultado_em")) and str(fm.get("resultado", "")).startswith("serviu"):
             p["viraram_algo"].append(f"{f['slug']} (teste serviu)")
     return p

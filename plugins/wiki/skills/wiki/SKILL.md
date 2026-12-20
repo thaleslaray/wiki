@@ -503,6 +503,8 @@ Quando o dono pedir a revisão ("o que tenho para decidir", "revisão do wiki") 
 ③ Rode `python3 "$S/wiki_decidir.py" --lote "..."`. Ele grava, registra no `log.md` e mostra o que você
    sugeria ao lado da decisão do dono. Depois, `wiki_commit.py "decide: revisão de AAAA-MM-DD" --so log.md
    sources/...`.
+③b **Seção "Ficou de aplicar":** fonte com decisão `aplicar` há 7 dias ou mais, sem resposta. O dono responde
+   `aplicado` ou `nao-vou-aplicar` (aceitam `nota='...'`); grave com o `wiki_decidir.py`.
 ④ Tema que cresceu: se a revisão propõe sintetizar ou dividir, pergunte uma vez; com o sim, siga a operação 6.
 ④b **Seção "Do X"** (só aparece em wiki com o conector do X em uso; cada conector com rodada da noite ganha a sua): mostre como está. Ela vem da rodada da
    noite (`conectores/x/rotina.py`), que guarda em `raw/` os salvos e as curtidas novos e cuida do post isca.
@@ -522,6 +524,13 @@ Quando o dono pedir a revisão ("o que tenho para decidir", "revisão do wiki") 
      `python3 <script> lancar --fonte <nome> --pedido <arquivo>`. Avise em uma linha. Opinião ou notícia não
      tem prova: diga isso e não lance.
    - O veredito é do agente. Se serviu, quem diz é o dono.
+   - **Quando o dono responder serviu ou nao-serviu num teste com prova:** grave com `wiki_decidir.py`. Se
+     serviu, pergunte uma vez "para quê?": usar num projeto (`aplicar destino='...'`), ensinar (`ensinar`) ou só
+     saber que funciona (não grave nada). Depois rode `python3 <script> fechar --fonte <nome>`: ele põe a faixa
+     no topo da página, junta ou fecha o PR e lista as páginas de tema e de ferramenta ligadas. Nessas páginas,
+     faça o passo ④ da Ingestão com o relatório da prova (`raw/articles/prova-<nome>.md`, do tipo "teste feito
+     por agente") como fonte nova, dizendo a data e a resposta do dono. Prova que serviu conta como origem
+     independente na confiança. Sem a resposta do dono, não mexa nessas páginas.
 ⑤ **Placar da semana:** `wiki_revisao.py --semana` mostra o que entrou, o que foi decidido, os testes, o que
    virou algo (aplicado, ensinado ou teste que serviu) e o que foi descartado. Mostre como está. Se nada saiu
    do "guardar", o placar diz isso: não suavize.

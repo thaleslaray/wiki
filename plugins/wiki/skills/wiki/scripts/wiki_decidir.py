@@ -8,6 +8,7 @@ Cada parte, separada por ";", é: NÚMERO-OU-NOME AÇÃO [chave=valor ...].
   O número é o da última revisão (.wiki/revisao-*.json); o nome é o arquivo em sources/, sem .md.
   Ações de decisão: guardar, testar, aplicar, ensinar, descartar, aprofundar, depois.
   Ações de teste em aberto: serviu, nao-serviu, desistiu (aceitam nota='...').
+  Ações do que ficou de aplicar: aplicado, nao-vou-aplicar (aceitam nota='...').
   Ação de fonte que voltou: visto (ela volta de novo mais tarde, em 7, 30 e 90 dias).
   "ok" sozinho aceita todas as sugestões de guardar da revisão que não foram decididas no lote.
   Chaves: o_que, como_saber, data (do teste), destino, nota, frase (a sua frase), posicao (apoia|contesta|complica).
@@ -28,6 +29,7 @@ from wiki_revisao import DECISOES, data, proxima_volta, log  # noqa: E402
 
 RESULTADOS = {"serviu": "serviu", "nao-serviu": "não serviu", "não-serviu": "não serviu", "desistiu": "desistiu"}
 ACOES_TEMA = ("sintetizar", "dividir", "depois")
+APLICACAO = {"aplicado": "sim", "nao-vou-aplicar": "não", "não-vou-aplicar": "não"}
 CHAVES = {"o_que", "como_saber", "data", "destino", "nota", "frase", "posicao"}
 POSICOES = ("apoia", "contesta", "complica")
 TESTE_PRAZO_DIAS = 14
@@ -105,7 +107,7 @@ def planejar(root: Path, rev: dict | None, lote: str, hoje: dt.date) -> tuple[li
             else:
                 plano.append({"pasta": pasta, "slug": slug, "acao": acao, "extra": {}})
             continue
-        if acao not in DECISOES and acao not in RESULTADOS and acao != "visto":
+        if acao not in DECISOES and acao not in RESULTADOS and acao not in APLICACAO and acao != "visto":
             erros.append(f"'{tokens[0]}': ação '{acao}' não existe")
             continue
         if acao == "testar" and not (extra.get("o_que") and extra.get("como_saber")):
@@ -154,6 +156,10 @@ def mudancas(fm: dict, p: dict, hoje: dt.date) -> dict:
     elif acao in RESULTADOS:
         r = RESULTADOS[acao]
         ch = {"resultado": f"{r}: {ex['nota']}" if ex.get("nota") else r, "resultado_em": h}
+    elif acao in APLICACAO:
+        ch = {"aplicado": APLICACAO[acao], "aplicado_em": h}
+        if ex.get("nota"):
+            ch["aplicado_nota"] = ex["nota"]
     elif acao == "visto":
         n = int(fm.get("revisoes") or 0) + 1
         ch = {"revisoes": n, "proxima_revisao": proxima_volta(n, hoje)}
