@@ -271,11 +271,15 @@ def parse_frontmatter(text: str) -> tuple[dict | None, str, str | None]:
     if fm is None:
         return None, body, None
     try:
+        data = None
         if yaml is not None:
-            data = yaml.safe_load(fm) or {}
-            if not isinstance(data, dict):
+            try:
+                data = yaml.safe_load(fm) or {}
+            except Exception:
+                data = None  # o PyYAML recusa o que o leitor próprio aceita ("title: A: b"): vale o próprio
+            if data is not None and not isinstance(data, dict):
                 return None, body, "frontmatter is not a mapping"
-        else:
+        if data is None:
             data = _mini_yaml(fm)
         # normalise dates to ISO strings
         for k, v in list(data.items()):

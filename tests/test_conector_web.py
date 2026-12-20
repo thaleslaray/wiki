@@ -80,6 +80,8 @@ class Leitores:
 
     def __enter__(self):
         self.antes = {n: getattr(self._dono(n), n) for n in self.NOMES}
+        self.which = N.shutil.which  # o crw aqui é de mentira: o teste não depende de ele estar instalado
+        N.shutil.which = lambda prog, *a, **k: "/falso/crw" if prog == "crw" else self.which(prog, *a, **k)
         LW.via_crw, LW.via_exa_keyless = self._de("crw"), self._de("exa")
         LW.via_crw_leituras = lambda url, **k: (self.chamados.append("crw-duas"), self.duas)[1] if self.duas else None
         LW.via_context_dev, LW.via_firecrawl = self._de("context-dev"), self._de("firecrawl")
@@ -93,6 +95,7 @@ class Leitores:
     def __exit__(self, *a):
         for n, f in self.antes.items():
             setattr(self._dono(n), n, f)
+        N.shutil.which = self.which
 
 
 class TestManifesto(unittest.TestCase):

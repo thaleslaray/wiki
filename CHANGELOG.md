@@ -2,6 +2,14 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.9.2 (19/12/2026)
+Achados da primeira rodada de testes em máquinas do GitHub (Linux, Mac e Windows).
+
+- **Página com dois-pontos no título era ignorada em computador com o PyYAML instalado** (`title: A: b`): o cabeçalho não era lido. Agora, quando o PyYAML recusa, vale o leitor próprio, igual a quem não tem o PyYAML.
+- **Três testes do conector web só passavam com o crw instalado.** Corrigidos; a suíte passa numa máquina sem nada.
+- **Teste sob demanda nos três sistemas** (`.github/workflows/testes.yml`): a suíte e uma captura de verdade num wiki novo.
+- **Provado no Windows:** criar o wiki, guardar uma página da web (Exa grátis) e um post do X, e o aviso dos conectores. **Não provado no Windows:** crw, defuddle e vídeo; e cerca de 40 testes da suíte falham lá, ainda sem análise.
+
 ## 1.9.1 (19/12/2026)
 - **O plugin conta o que os conectores fazem.** Na primeira captura de cada wiki, a pessoa vê o que já está pronto no computador dela (páginas da web pelo Exa grátis, posts do X pelo fxtwitter) e o que dá para ligar, com o ganho de cada coisa: crw, defuddle, yt-dlp e whisper, a chave do ScrapeCreators, os salvos do X. Aparece uma vez; depois, é só perguntar (`conectores/doctor.py --resumo`). `LLM_WIKI_SEM_APRESENTACAO=1` desliga.
 - **Padrão dos conectores:** campos novos de caminho `ganho` e `ganho_com` (a frase do que a pessoa ganha). Só é oferecido o que tem a frase escrita; context.dev e Firecrawl ficaram de fora de propósito.
