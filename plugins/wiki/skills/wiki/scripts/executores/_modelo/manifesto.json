@@ -1,0 +1,19 @@
+{
+  "nome": "_modelo",
+  "descricao": "TROQUE: o que este executor faz com a fonte depois da decisão do dono, em uma frase.",
+  "decisao": "aprofundar",
+  "campo": "modelo",
+  "secao": "## Resultado do modelo",
+  "custo": "TROQUE: o que cada pedido gasta (grátis, N créditos de X, parte do pacote Y) e quanto tempo leva.",
+  "age_fora": ["TROQUE: cada coisa que ele faz fora do wiki, em palavras simples (ex.: abre um pedido no serviço X)"],
+  "comandos": {
+    "lancar": "confere a decisão do dono, faz o pedido lá fora e anota no cabeçalho da página",
+    "acompanhar": "olha os pedidos rodando; o que terminou vira seção na página e fonte em raw/",
+    "estado": "lista os pedidos e em que pé estão"
+  },
+  "preparo": "TROQUE: o que a skill precisa montar antes de lançar (ex.: um arquivo de pedido, passado em --pedido).",
+  "quando_nao": "TROQUE: quando não vale lançar (ex.: fonte que é só opinião).",
+  "exige_chaves": [],
+  "exige_programas": [],
+  "testes": "testes/casos.json"
+}

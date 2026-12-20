@@ -2,6 +2,17 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.11.0 (19/12/2026)
+Executores: o que age depois da decisão do dono ganha um padrão, nos moldes dos conectores. Não foi medido pelo método dos duelos: mede-se pelo uso em 2 semanas.
+
+- **Padrão escrito** (`scripts/executores/CLAUDE.md`): conector lê uma fonte na entrada; executor age depois que o dono decide e devolve o resultado para o wiki (uma seção na página e o resultado em `raw/`). Um por decisão: testar, aprofundar, ensinar, aplicar. Treze regras: só age depois da decisão, nasce desligado, custo escrito, o que faz fora do wiki escrito, nunca grava campo do dono, nunca inventa, `--simular` em tudo.
+- **Núcleo, chamador e diagnóstico** (`executores/nucleo.py`, `rodar.py`, `doctor.py`): manifesto conferido campo a campo, executor desligado ou fora do padrão não roda, dois ligados para a mesma decisão é acusado.
+- **Pasta-modelo** (`executores/_modelo/`): manifesto, `executar.py` que já segue o contrato, LEIAME e testes do contrato para copiar.
+- **Executor de fora do plugin:** quem usa contas pessoais do dono fica numa pasta dele, apontada em `~/.config/wiki/executores.json`. A prova de conceito é o primeiro.
+- **Skill:** o gancho da prova (`.wiki/prova.json`) virou um gancho geral de executores. Sem nenhum ligado, a skill pula. **Quem usava `.wiki/prova.json` precisa ligar o executor em `~/.config/wiki/executores.json`**; o arquivo antigo não é mais lido.
+- **Testes:** 21 novos (núcleo, chamador e a pasta-modelo rodando os próprios testes).
+- **Fica para depois** (`.scratch/executores/`): os executores `pesquisa`, `pauta` e `tarefa`, e a revisão mostrar o resultado de qualquer executor (hoje só conhece o campo `prova`). **Sem prova no Windows.**
+
 ## 1.10.0 (19/12/2026)
 O passo depois da prova de conceito. Não foi medido pelo método dos duelos: é revisão da manhã, mede-se pelo uso em 2 semanas.
 

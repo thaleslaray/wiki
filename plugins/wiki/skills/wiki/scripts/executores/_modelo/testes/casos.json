@@ -1,0 +1,24 @@
+{
+  "_nota": "TROQUE pelas respostas de verdade do serviço, gravadas uma vez. `resposta` é o que consultar() devolve; `contem` é o que precisa aparecer na seção da página.",
+  "casos": [
+    {
+      "nome": "pedido que terminou",
+      "resposta": {"estado": "pronta", "veredito": "funcionou em parte", "url": "https://example.com/pedido/123",
+                   "texto": "O que foi feito: três passos.\n\nO que ficou de fora: o quarto passo."},
+      "contem": ["**Veredito de quem executou:** funcionou em parte", "O que ficou de fora: o quarto passo."],
+      "estado": "pronta"
+    },
+    {
+      "nome": "pedido que morreu",
+      "resposta": {"estado": "falhou", "motivo": "o serviço parou no meio"},
+      "contem": [],
+      "estado": "falhou"
+    },
+    {
+      "nome": "terminou sem entregar nada",
+      "resposta": {"estado": "pronta", "veredito": "ok", "texto": ""},
+      "contem": [],
+      "estado": "falhou"
+    }
+  ]
+}
