@@ -134,6 +134,7 @@ Conector é **o que entra**: lê uma fonte e entrega o texto inteiro para `raw/`
 | [`x`](#conector-x) | post, artigo longo, comentários, imagens, vídeo; seus salvos e curtidas | o post sim; salvos e curtidas pedem autorizar o seu app do X |
 | [`github`](#conector-github) | o que um repositório é e o que tem dentro, sem baixá-lo | sim; com o `gh` conectado, abre também os privados |
 | [`instagram`](#conector-instagram) | post, reel e carrossel, com a fala do reel e o texto dos slides; os seus salvos | o post sim, com o `yt-dlp` e o `whisper`; os salvos pedem ligar a leitura pelo seu Chrome |
+| [`youtube`](#conector-youtube) | vídeo com descrição, capítulos e a fala; os vídeos que você curte | o vídeo sim, com o `yt-dlp`; os curtidos pedem autorizar o YouTube uma vez |
 
 Para ver o que está pronto no seu computador, pergunte `o que meus conectores têm pronto?`. Um conector novo parte da pasta [`conectores/_modelo/`](plugins/wiki/skills/wiki/scripts/conectores/_modelo/).
 
@@ -231,6 +232,27 @@ Manual: [`conectores/github/LEIAME.md`](plugins/wiki/skills/wiki/scripts/conecto
 **Provado.** No Mac: uma página dos salvos lida pelo Chrome de verdade (21 posts); um reel com a fala transcrita (2.700 caracteres, uns 50 s); um carrossel de 6 slides com o texto de todos lido em uns 20 s, de graça. **Sem prova:** a rodada da noite inteira com a conta real, a exportação oficial com um arquivo de verdade e o Windows.
 
 Manual: [`conectores/instagram/LEIAME.md`](plugins/wiki/skills/wiki/scripts/conectores/instagram/LEIAME.md).
+
+### Conector `youtube`
+
+**O que faz.** Lê um vídeo do YouTube (título, canal, data, descrição, capítulos, números e a fala inteira) e traz os vídeos que você **curte**, para virarem fonte do wiki.
+
+**Como funciona.**
+
+1. **O vídeo:** o `yt-dlp` lê os dados sem conta e sem baixar nada.
+2. **A fala:** a legenda do próprio YouTube, a escrita pelo autor ou a automática no idioma falado (nunca uma tradução). Vem no formato `json3`, sem as repetições da legenda comum. Vídeo sem legenda: o `yt-dlp` baixa e o `whisper` transcreve no seu computador, até 2 horas.
+3. **Os curtidos, toda noite:** pela API oficial do YouTube, só leitura, com o mesmo app do Google do Gmail. Só os novos; a primeira rodada marca o que você já tinha curtido.
+4. **O ScrapeCreators** fica só de reserva, para vídeo que o caminho grátis não lê.
+
+**Por que curtidos e não o "Assistir mais tarde".** A API oficial não lê o "Assistir mais tarde" desde 2016. Os curtidos ela lê, com a data de cada curtida.
+
+**O que precisa.** Para o vídeo, o `yt-dlp` (e o `whisper` para vídeo sem legenda). Para os curtidos, autorizar o YouTube uma vez (`autoriza o YouTube`) e a YouTube Data API ativada no projeto do Google do app. Não usa navegador: roda com o Chrome fechado.
+
+**Fora do seu computador.** O YouTube recebe os pedidos do `yt-dlp` (sem conta) e da API (com a sua autorização, só leitura).
+
+**Provado.** No Mac: um vídeo de 14 minutos com 9 capítulos e 2.835 palavras de fala em 4 s, de graça. **Sem prova:** a lista dos curtidos com a sua conta, o agendamento e o Windows.
+
+Manual: [`conectores/youtube/LEIAME.md`](plugins/wiki/skills/wiki/scripts/conectores/youtube/LEIAME.md).
 
 ## Executores
 

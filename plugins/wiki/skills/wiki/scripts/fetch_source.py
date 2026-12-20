@@ -498,19 +498,9 @@ def _sc_tiktok(url: str):
 
 
 def _sc_youtube(url: str):
-    d = sc_get("/v1/youtube/video", url=url)
-    if not d or not d.get("title"):
-        return None
-    tr = sc_get("/v1/youtube/video/transcript", url=url) or {}
-    transcript = "\n".join(f"[{x.get('startTimeText', '')}] {x.get('text', '').strip()}"
-                           for x in tr.get("transcript") or [] if isinstance(x, dict) and x.get("text"))
-    ch = d.get("channel") or {}
-    nums = {"curtidas": _num(d.get("likeCountInt")), "comentários": _num(d.get("commentCountInt")),
-            "visualizações": _num(d.get("viewCountInt")), "duração": d.get("durationFormatted") or ""}
-    md = _post_md(d["title"], url, f"{ch.get('title') or ''} ({ch.get('url') or ''})",
-                  d.get("publishDate") or d.get("publishDateText") or "", nums, d.get("description") or "",
-                  transcript)
-    return md, f"youtube-{W.slugify(d['title'])[:50]}-{d.get('id', '')}", "transcripts" if transcript else "articles"
+    """O vídeo do YouTube pelo ScrapeCreators: o leitor mora no conector (conectores/youtube/leitores.py)."""
+    from conectores.youtube import leitores as LY
+    return LY.via_scrapecreators(url)
 
 
 def via_conector(nome: str, url: str, falha: dict | None = None):

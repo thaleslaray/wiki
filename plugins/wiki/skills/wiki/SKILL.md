@@ -102,6 +102,9 @@ ambiente → cofre → arquivo.
   `http://127.0.0.1:8765/callback`, o script espera o dono autorizar e termina sozinho (rode em segundo plano).
   Se voltar para outro endereço, o navegador para numa página de erro: peça ao dono para copiar o endereço da barra
   e rode `python3 "$S/conectores/x/entrada.py" concluir`.
+- **Autorizar o YouTube** (os vídeos que o dono curte): rode em segundo plano `python3 "$S/conectores/youtube/entrada.py" autorizar`
+  e peça ao dono para permitir no navegador. Se o navegador não voltar sozinho e o dono colar o endereço
+  `localhost:8089/callback?...`, entregue esse endereço ao programa que está esperando.
 - **Autorizar o Gmail:** rode em segundo plano `python3 "$S/conectores/x/isca.py" --autorizar-gmail` e peça ao dono
   para autorizar no navegador que abriu.
 - **Instagram:** o post e a fala do reel vêm de graça pelo `yt-dlp` e pelo `whisper` (ScrapeCreators de reserva).

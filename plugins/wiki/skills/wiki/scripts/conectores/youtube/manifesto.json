@@ -1,0 +1,42 @@
+{
+  "nome": "youtube",
+  "descricao": "Vídeos do YouTube: título, descrição, capítulos e a fala (legenda do próprio YouTube, ou transcrição neste computador), de graça e sem conta; ScrapeCreators de reserva. Como entrada, os vídeos que o dono curte, pela API oficial.",
+  "aceita": [
+    "^https?://(www\\.|m\\.|music\\.)?youtube\\.com/(watch\\?|shorts/|live/)",
+    "^https?://youtu\\.be/[A-Za-z0-9_-]{6,}"
+  ],
+  "exemplo": "https://www.youtube.com/watch?v=0-QDPnEIkvw",
+  "quebrado": null,
+  "regras": {
+    "texto_minimo_caracteres": 1,
+    "fala_palavras_por_minuto_minimo": 20,
+    "whisper_duracao_maxima_segundos": 7200,
+    "curtidos_paginas_por_rodada": 4,
+    "curtidos_por_rodada": 100,
+    "vistos_guardados": 3000
+  },
+  "etapas": {
+    "texto": [
+      {"caminho": "yt-dlp", "custo": "grátis", "exige_programas": ["yt-dlp"],
+       "nota": "título, canal, data, duração, descrição, capítulos e números, sem conta",
+       "ganho": "lê o vídeo do YouTube de graça, sem conta"},
+      {"caminho": "scrapecreators", "custo": "1 crédito", "exige_chaves": ["SCRAPECREATORS_API_KEY"],
+       "nota": "reserva: quando o yt-dlp não lê o vídeo"}
+    ],
+    "fala": [
+      {"caminho": "legenda-do-youtube", "custo": "grátis", "exige_programas": ["yt-dlp"],
+       "nota": "a legenda do próprio YouTube (a escrita pelo autor ou a automática no idioma do vídeo), em segundos e sem baixar o vídeo"},
+      {"caminho": "yt-dlp+whisper", "custo": "grátis", "exige_programas": ["yt-dlp", "whisper"],
+       "nota": "vídeo sem legenda: baixa e transcreve neste computador (até 2 horas)"},
+      {"caminho": "scrapecreators", "custo": "1 crédito", "exige_chaves": ["SCRAPECREATORS_API_KEY"],
+       "nota": "reserva: a transcrição do ScrapeCreators"}
+    ]
+  },
+  "entrada": {
+    "curtidos": {"caminho": "api-do-youtube", "custo": "grátis (1 de 10.000 unidades da cota diária por página de 50)",
+                 "exige_chaves": ["GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "YOUTUBE_OAUTH_TOKEN"],
+                 "nota": "a lista \"Vídeos curtidos\" (LL) pela YouTube Data API, só leitura (youtube.readonly), com o mesmo app do Google do Gmail; o Assistir mais tarde a API não lê desde 2016",
+                 "ganho": "traz sozinho, toda noite, os vídeos que você curte no YouTube"}
+  },
+  "testes": "testes/casos.json"
+}

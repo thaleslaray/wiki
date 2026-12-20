@@ -1,0 +1,77 @@
+{
+ "id": "0-QDPnEIkvw",
+ "title": "Build a Self Improving Claude Knowledge Base",
+ "channel": "Paul J Lipsky",
+ "channel_url": "https://www.youtube.com/channel/UCmeU2DYiVy80wMBGZzEWnbw",
+ "uploader": "Paul J Lipsky",
+ "upload_date": "20260625",
+ "timestamp": 1782392415,
+ "duration": 848,
+ "description": "#ZapierPartner Sponsored by Zapier! Zapier MCP levels you up, connecting you directly to apps to automate your workflow. Start building with Zapier MCP today:  https://bit.ly/3QDA0xF\n\nBuild a knowledge base that organizes itself and gets smarter every night. In this video I show you the exact Karpathy-style \"LLM wiki\" setup I run, built in Claude Cowork with plain markdown files you view in Obsidian. You drop your notes, articles, and transcripts in, the AI builds a connected map of everything you know, and a nightly scheduled task keeps it updated while you sleep. \n\nResources:\nZapier MCP: https://bit.ly/3QDA0xF\nObsidian: https://obsidian.md/\nObsidian Web Clipper: https://obsidian.md/clipper\nFree setup prompts (Google Doc): https://docs.google.com/document/d/1OuGOpp8aJkUtGSH55qy-OHmI94HexeXZAGz_XcY8-P0/edit?usp=sharing\n\n\nThis video is sponsored by Zapier.\n\n0:00 Intro\n0:50 What We're Building\n2:04 My Knowledge Base\n3:46 Build Anything\n4:51 Obsidian\n6:28 Cowork\n7:42 Zapier MCP \n9:27 One Prompt\n12:22 Other Use Cases",
+ "chapters": [
+  {
+   "start_time": 0,
+   "title": "Intro",
+   "end_time": 50
+  },
+  {
+   "start_time": 50,
+   "title": "What We're Building",
+   "end_time": 124
+  },
+  {
+   "start_time": 124,
+   "title": "My Knowledge Base",
+   "end_time": 226
+  },
+  {
+   "start_time": 226,
+   "title": "Build Anything",
+   "end_time": 291
+  },
+  {
+   "start_time": 291,
+   "title": "Obsidian",
+   "end_time": 388
+  },
+  {
+   "start_time": 388,
+   "title": "Cowork",
+   "end_time": 462
+  },
+  {
+   "start_time": 462,
+   "title": "Zapier MCP",
+   "end_time": 567
+  },
+  {
+   "start_time": 567,
+   "title": "One Prompt",
+   "end_time": 742
+  },
+  {
+   "start_time": 742,
+   "title": "Other Use Cases",
+   "end_time": 848
+  }
+ ],
+ "view_count": 163030,
+ "like_count": 4412,
+ "comment_count": 208,
+ "language": "en",
+ "subtitles": {},
+ "automatic_captions": {
+  "en-orig": [
+   {
+    "ext": "json3",
+    "url": "https://www.youtube.com/api/timedtext?v=0-QDPnEIkvw&lang=en-orig&fmt=json3"
+   }
+  ],
+  "pt": [
+   {
+    "ext": "json3",
+    "url": "https://www.youtube.com/api/timedtext?v=0-QDPnEIkvw&lang=pt&fmt=json3"
+   }
+  ]
+ }
+}

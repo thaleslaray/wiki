@@ -1,0 +1,24 @@
+{
+ "sobre": "Respostas reais gravadas em 20/12/2026 de um vídeo público (0-QDPnEIkvw): o `yt-dlp -J` enxuto (sem os formatos) e a legenda automática em json3. Os curtidos do dono são dado pessoal e não vão para os testes. Com --ao-vivo, o doctor lê o vídeo de verdade, de graça e sem conta.",
+ "casos": [
+  {
+   "nome": "vídeo com capítulos e legenda automática",
+   "url": "https://www.youtube.com/watch?v=0-QDPnEIkvw",
+   "ytdlp": "ytdlp-video.json",
+   "gravado": {
+    "https://www.youtube.com/api/timedtext?v=0-QDPnEIkvw&lang=en-orig": "legenda-en-orig.json3"
+   },
+   "contem": [
+    "# Build a Self Improving Claude Knowledge Base",
+    "## Capítulos",
+    "- 0:50 What We're Building",
+    "De onde veio: legenda do próprio YouTube.",
+    "[0:00] When most people use tools like Claude"
+   ],
+   "etapas": {
+    "texto": "ok",
+    "fala": "ok"
+   }
+  }
+ ]
+}

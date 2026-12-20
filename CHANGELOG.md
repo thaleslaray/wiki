@@ -2,6 +2,13 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.14.0 (20/12/2026)
+Conector do YouTube, com os vídeos que o dono curte.
+
+- **Conector `youtube`** (`scripts/conectores/youtube/`): o vídeo de graça e sem conta. O `yt-dlp` traz título, canal, data, descrição, capítulos e números; a fala vem da legenda do próprio YouTube (a do autor ou a automática no idioma falado, nunca tradução), em `json3`, sem as repetições do `.vtt`. Sem legenda, o `whisper` transcreve neste computador. O ScrapeCreators, que era o único caminho, fica de reserva; a captura chama o leitor do conector.
+- **Curtidos pela API oficial** (`entrada.py`, `rotina.py`): a lista "Vídeos curtidos" pela YouTube Data API, só leitura, com o mesmo app do Google do Gmail (`autoriza o YouTube`). Só os novos, com a data de cada curtida; a primeira rodada só marca. Não usa navegador. O "Assistir mais tarde" a API não lê desde 2016.
+- **Testes:** 15 novos, com o `yt-dlp -J` e a legenda reais gravados. A suíte (418) passa. Provado no Mac: um vídeo de 14 min com 9 capítulos e 2.835 palavras de fala em 4 s, e a lista dos curtidos com a conta do dono (a primeira rodada marcou 50; a segunda trouxe só os novos). **Sem prova:** o agendamento rodando de noite e o Windows.
+
 ## 1.13.0 (20/12/2026)
 Conector do Instagram, com os posts que o dono salva. Não existe API oficial para os salvos; o jeito veio da leitura de 40 projetos do GitHub e do código de 3 deles (pesquisa de 20/12).
 
