@@ -2,6 +2,13 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.10.0 (19/12/2026)
+O passo depois da prova de conceito. Não foi medido pelo método dos duelos: é revisão da manhã, mede-se pelo uso em 2 semanas.
+
+- **"Ficou de aplicar" na revisão.** Fonte com decisão `aplicar` há 7 dias ou mais volta com a pergunta "já aplicou?". Respostas novas no `wiki_decidir.py`: `aplicado` e `nao-vou-aplicar` (com `nota`). O que foi aplicado de verdade entra no placar da semana.
+- **Skill:** depois do "serviu" ou "não serviu" de um teste com prova, uma pergunta só ("para quê?"), o `fechar` do script de provas e a atualização das páginas de tema ligadas, com o relatório da prova como fonte nova. Sem a resposta do dono, as páginas de tema não mudam.
+- Só vale em wiki com `.wiki/prova.json`. A skill foi de 674 para 685 linhas.
+
 ## 1.9.3 (19/12/2026)
 O plugin passa a funcionar no Windows com qualquer Python. Provado numa máquina Windows do GitHub.
 

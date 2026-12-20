@@ -1528,6 +1528,31 @@ class TestRevisao(unittest.TestCase):
         self.assertEqual(txt.count("Prova de conceito"), 2)
         self.assertEqual(txt.count("Responda: serviu, nao-serviu ou desistiu."), 3)
 
+    def test_170c_ficou_de_aplicar_e_cobrado_depois_de_7_dias(self):
+        self.fonte("velha", "2026-12-01", "status: revisada\ndecisao: aplicar\ndecidido_em: 2026-12-10\n"
+                   "destino: \"editor de vídeo\"\nresultado: \"serviu\"\n")
+        self.fonte("recente", "2026-12-01", "status: revisada\ndecisao: aplicar\ndecidido_em: 2026-12-16\n"
+                   "destino: \"aula\"\n")
+        r = self.rev()
+        self.assertEqual([(i["tipo"], i["slug"]) for i in r["itens"]], [("aplicar", "velha")])
+        txt = run("wiki_revisao.py", "--wiki", str(self.w.root), "--today", self.HOJE, check=True).stdout
+        self.assertIn("você ia aplicar em editor de vídeo, há 8 dia(s).", txt)
+        self.assertEqual(self.decidir("1 aplicado nota='usei no corte de sexta'").returncode, 0)
+        fm = self.fm("velha")
+        self.assertEqual((fm["aplicado"], str(fm["aplicado_em"]), fm["resultado"]), ("sim", self.HOJE, "serviu"))
+        self.assertEqual(self.rev()["itens"], [])
+        p = json.loads(run("wiki_revisao.py", "--wiki", str(self.w.root), "--today", self.HOJE, "--semana",
+                           "--json", check=True).stdout)
+        self.assertIn("velha (aplicado de verdade)", p["viraram_algo"])
+
+    def test_170d_nao_vou_aplicar_fecha_sem_contar(self):
+        self.fonte("velha", "2026-12-01", "status: revisada\ndecisao: aplicar\ndecidido_em: 2026-12-10\n"
+                   "destino: \"x\"\n")
+        self.rev()
+        self.assertEqual(self.decidir("velha nao-vou-aplicar").returncode, 0)
+        self.assertEqual(self.fm("velha")["aplicado"], "não")
+        self.assertEqual(self.rev()["itens"], [])
+
     def test_171_fixed_size_oldest_first(self):
         for i in range(12):
             self.fonte(f"n{i:02d}", f"2026-12-{12 + i % 6:02d}", "status: nova\n")
