@@ -9,7 +9,7 @@ Repositório do GitHub vira catálogo: o que é, para que serve e o que tem dent
 - **Aprofundar:** `fetch_source.py <repo> --arquivos "a.md,docs/b.md"` (ou `@lista.txt`) traz só os arquivos escolhidos do mapa, no commit de hoje, numa fonte à parte. A skill ganhou o passo ④d (como escolher: instruções, uso e um documento de cada pasta importante; até 60 arquivos).
 - **Saiu a leitura do repositório inteiro** (cópia rasa com até 600 mil caracteres de documentação em ordem). No benchmark ela custou de 1,2 a 1,5 milhão de tokens por página num repositório grande e ganhou pouco do README; quando o conector falha, a captura recusa com o motivo em vez de ler tudo.
 - **Gasto:** a página de estudo de um repositório grande cai de 1,2 a 1,5 para algo perto de 0,3 milhão de tokens.
-- **Testes:** 18 novos (conector, mapa, aprofundar, token que nunca aparece, captura). A suíte (374) passa, também simulando o Windows. **Sem prova no Windows de verdade.**
+- **Testes:** 18 novos (conector, mapa, aprofundar, token que nunca aparece, captura). A suíte (374) e a captura de verdade de um repositório (catálogo e aprofundar) passam em Mac e Windows, numa máquina sem nada instalado. A prova do GitHub Actions passou a capturar também um repositório.
 
 ## 1.11.0 (19/12/2026)
 Executores: o que age depois da decisão do dono ganha um padrão, nos moldes dos conectores. Não foi medido pelo método dos duelos: mede-se pelo uso em 2 semanas.

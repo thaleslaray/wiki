@@ -70,4 +70,6 @@ Nenhuma. O `gh` é opcional e só sobe o limite.
   do mcp-creator; repositório inexistente recusado com o motivo; API recusando (403) e a reserva do git
   trazendo o catálogo.
 - Testes gravados (`tests/test_conector_github.py`) e a suíte simulando o Windows (Python sem UTF-8) passam.
-- Sem prova: Windows de verdade; repositório privado com o `gh` conectado (testado só com resposta montada).
+- 20/12/2026, GitHub Actions (`macos-latest` e `windows-latest`, máquina sem nada instalado): a suíte e a captura de
+  verdade do catálogo e do aprofundar do mcp-creator passaram nas duas.
+- Sem prova: repositório privado com o `gh` conectado (testado só com resposta montada).
