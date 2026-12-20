@@ -1575,6 +1575,18 @@ def urls_in(text: str) -> list[str]:
     return out
 
 
+def _apresentar(root: Path, saida: dict) -> None:
+    """Na primeira captura que deu certo neste wiki, põe em `conectores` o que está pronto e o que dá
+    para ligar (`conectores/doctor.py`). A skill repassa o `dizer_ao_dono` uma vez."""
+    try:
+        from conectores import doctor
+        a = doctor.primeira_vez(root)
+    except Exception:
+        a = None
+    if a:
+        saida["conectores"] = {"dizer_ao_dono": a["dizer_ao_dono"]}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("urls", nargs="*", help="one or more URLs")
@@ -1596,6 +1608,8 @@ def main() -> int:
         return 2
     if len(urls) == 1 and not a.lista:
         code, summary = fetch_one(urls[0], root, a.name, a.dry_run, a.de_novo)
+        if summary.get("ok") and not a.dry_run:
+            _apresentar(root, summary)
         print(json.dumps(summary, ensure_ascii=False, indent=2 if summary.get("ok") else None))
         return code
     if a.name:
@@ -1614,7 +1628,10 @@ def main() -> int:
     with ThreadPoolExecutor(max_workers=max(1, min(a.jobs, 12))) as pool:
         results = list(pool.map(one, urls))
     ok = sum(1 for r in results if r.get("ok"))
-    print(json.dumps({"total": len(results), "ok": ok, "falhas": len(results) - ok,
+    lote = {}
+    if ok and not a.dry_run:
+        _apresentar(root, lote)
+    print(json.dumps({**lote, "total": len(results), "ok": ok, "falhas": len(results) - ok,
                       "por_metodo": {m: sum(1 for r in results if r.get("method") == m)
                                      for m in sorted({r.get("method") for r in results if r.get("ok")})},
                       "resultados": results}, ensure_ascii=False, indent=2))

@@ -14,7 +14,8 @@
   "etapas": {
     "texto": [
       {"caminho": "fxtwitter", "custo": "grátis"},
-      {"caminho": "scrapecreators", "custo": "1 crédito", "exige_chaves": ["SCRAPECREATORS_API_KEY"]}
+      {"caminho": "scrapecreators", "custo": "1 crédito", "exige_chaves": ["SCRAPECREATORS_API_KEY"],
+       "ganho": "reserva paga para o post e o vídeo do X quando o caminho grátis falha"}
     ],
     "artigo": [
       {"caminho": "fxtwitter", "custo": "grátis", "nota": "o Grok Bot falhou aqui (2 de 122 linhas)"}
@@ -27,12 +28,14 @@
     ],
     "video": [
       {"caminho": "legenda-do-x", "custo": "grátis", "nota": "legenda automática do próprio X, pelo fxtwitter"},
-      {"caminho": "yt-dlp+whisper", "custo": "grátis", "exige_programas": ["yt-dlp", "whisper"]},
+      {"caminho": "yt-dlp+whisper", "custo": "grátis", "exige_programas": ["yt-dlp", "whisper"],
+       "ganho": "transcreve o vídeo do X que não tem legenda"},
       {"caminho": "scrapecreators", "custo": "1 crédito", "exige_chaves": ["SCRAPECREATORS_API_KEY"]}
     ]
   },
   "entrada": {
-    "salvos": {"caminho": "api-do-x", "custo": "US$ 0,001 por post", "exige_chaves": ["X_CLIENT_ID"]},
+    "salvos": {"caminho": "api-do-x", "custo": "US$ 0,001 por post", "exige_chaves": ["X_CLIENT_ID"],
+               "ganho": "traz sozinho os posts que você salvou e curtiu no X"},
     "curtidas": {"caminho": "api-do-x", "custo": "US$ 0,001 por post", "exige_chaves": ["X_CLIENT_ID"]}
   },
   "acoes_em_nome_do_dono": {

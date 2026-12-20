@@ -90,7 +90,7 @@ CAMPOS = {"nome": str, "descricao": str, "aceita": list, "exemplo": str, "etapas
 OPCIONAIS = {"quebrado": (str, type(None)), "regras": dict, "entrada": dict, "acoes_em_nome_do_dono": dict,
              "geral": bool}
 CAMPOS_DO_CAMINHO = {"caminho": str, "custo": str, "nota": str, "exige_chaves": list, "exige_programas": list,
-                     "exige_opcao": list, "melhora_com_programas": list}
+                     "exige_opcao": list, "melhora_com_programas": list, "ganho": str, "ganho_com": dict}
 
 
 def _erros_do_caminho(onde: str, c) -> list[str]:

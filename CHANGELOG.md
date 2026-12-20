@@ -2,6 +2,11 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.9.1 (19/12/2026)
+- **O plugin conta o que os conectores fazem.** Na primeira captura de cada wiki, a pessoa vê o que já está pronto no computador dela (páginas da web pelo Exa grátis, posts do X pelo fxtwitter) e o que dá para ligar, com o ganho de cada coisa: crw, defuddle, yt-dlp e whisper, a chave do ScrapeCreators, os salvos do X. Aparece uma vez; depois, é só perguntar (`conectores/doctor.py --resumo`). `LLM_WIKI_SEM_APRESENTACAO=1` desliga.
+- **Padrão dos conectores:** campos novos de caminho `ganho` e `ganho_com` (a frase do que a pessoa ganha). Só é oferecido o que tem a frase escrita; context.dev e Firecrawl ficaram de fora de propósito.
+- Nada é instalado sozinho. Simulado numa máquina sem programas nem chaves; **sem prova numa instalação de verdade nem no Windows.**
+
 ## 1.9.0 (19/12/2026)
 A decisão "testar" pode virar prova de conceito. Não foi medido pelo método dos duelos: é revisão da manhã, mede-se pelo uso em 2 semanas (testes que viraram "serviu" ou "não serviu").
 

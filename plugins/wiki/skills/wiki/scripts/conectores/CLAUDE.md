@@ -83,6 +83,8 @@ Cada **caminho** (em `etapas` e em `entrada`):
 | `exige_chaves` | não | nomes no cofre; sem a chave, o caminho é pulado |
 | `exige_programas` | não | programas no PATH |
 | `melhora_com_programas` | não | programas opcionais: o caminho roda sem eles e melhor com eles (no `web`, o defuddle depois do crw). O `doctor` mostra se estão instalados |
+| `ganho` | não | uma frase para o dono: o que ele ganha ligando este caminho. Caminho em falta que tem `ganho` entra em "dá para ligar" na apresentação (`doctor.py --resumo`, e uma vez na primeira captura de cada wiki); sem `ganho`, não é oferecido |
+| `ganho_com` | não | `{"programa": "frase"}`: o mesmo, para cada programa de `melhora_com_programas` |
 | `exige_opcao` | não | `"<conector>:<grupo.acao>"`, opção que o dono precisa ligar |
 
 Campo fora destas tabelas é erro. Precisa de um novo? Acrescente em `nucleo.py` (`CAMPOS`, `OPCIONAIS` ou

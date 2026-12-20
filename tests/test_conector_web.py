@@ -110,6 +110,54 @@ class TestManifesto(unittest.TestCase):
         self.assertNotIn("fetch_source", (S / "conectores" / "web" / "leitores.py").read_text().split('"""', 2)[2])
         self.assertIs(F.exa_cortado, LW.exa_cortado)  # a captura usa a régua do corte daqui
 
+    def test_06_a_apresentacao_diz_o_que_esta_pronto_e_o_que_da_para_ligar(self):
+        from conectores import doctor as D
+        which, segredo = N.shutil.which, N.SEG.segredo
+        try:
+            N.shutil.which, N.SEG.segredo = (lambda prog: None), (lambda nome: None)  # instalação nova: nada
+            a = D.apresentacao()
+            texto = a["dizer_ao_dono"]
+            self.assertIn("- Páginas comuns da web: texto por exa (grátis)", texto)
+            self.assertIn("video por legenda-do-x", texto)
+            nomes = [" e ".join(i["nomes"]) for i in a["da_para_ligar"]]
+            self.assertEqual(nomes[:3], ["crw", "defuddle", "yt-dlp e whisper"])  # grátis antes de pago
+            self.assertEqual(set(nomes[3:]), {"SCRAPECREATORS_API_KEY", "X_CLIENT_ID"})
+            self.assertNotIn("firecrawl", texto)  # caminho sem `ganho` escrito não entra na lista
+            N.shutil.which = lambda prog: "/falso/" + prog  # tudo instalado: some da lista
+            a = D.apresentacao()
+            self.assertIn("- Páginas comuns da web: texto por crw", a["dizer_ao_dono"])
+            self.assertEqual([i["tipo"] for i in a["da_para_ligar"]], ["chave", "chave"])
+        finally:
+            N.shutil.which, N.SEG.segredo = which, segredo
+
+    def test_07_a_apresentacao_aparece_uma_vez_por_wiki_na_primeira_captura(self):
+        from conectores import doctor as D
+        antes = os.environ.pop("LLM_WIKI_SEM_APRESENTACAO", None)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                saida = {}
+                F._apresentar(Path(td), saida)
+                self.assertTrue(saida["conectores"]["dizer_ao_dono"].startswith("Pronto neste computador"))
+                self.assertTrue((Path(td) / ".wiki" / D.MARCA).is_file())
+                self.assertFalse(N.em_uso(Path(td), "web") or N.em_uso(Path(td), "x"))  # a marca não liga rotina
+                depois = {}
+                F._apresentar(Path(td), depois)
+                self.assertEqual(depois, {})
+            with tempfile.TemporaryDirectory() as td:
+                os.environ["LLM_WIKI_SEM_APRESENTACAO"] = "1"
+                self.assertIsNone(D.primeira_vez(Path(td)))
+                self.assertFalse((Path(td) / ".wiki").exists())
+        finally:
+            os.environ.pop("LLM_WIKI_SEM_APRESENTACAO", None)
+            if antes is not None:
+                os.environ["LLM_WIKI_SEM_APRESENTACAO"] = antes
+
+    def test_08_ganho_e_campo_do_padrao_e_tem_tipo(self):
+        self.assertEqual(N._erros_do_caminho("x", {"caminho": "a", "custo": "grátis", "ganho": "lê mais",
+                                                   "ganho_com": {"prog": "limpa"}}), [])
+        self.assertEqual(N._erros_do_caminho("x", {"caminho": "a", "custo": "grátis", "ganho": ["lê mais"]}),
+                         ["x.ganho: tipo errado"])
+
     def test_02_e_o_conector_geral_e_nunca_passa_na_frente_de_um_proprio(self):
         self.assertEqual(N.geral(), "web")
         self.assertEqual(N.geral(MAN["exemplo"]), "web")

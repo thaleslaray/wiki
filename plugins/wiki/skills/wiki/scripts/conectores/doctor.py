@@ -11,7 +11,11 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import os
+import re
+import shutil
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -38,6 +42,76 @@ def situacao(nome: str, root: Path | None) -> dict:
     if root:
         saida["acertos"] = {k: v for k, v in N.acertos(root).items() if k.startswith(nome + "/")}
     return saida
+
+
+MARCA = "conectores-apresentados.json"  # em <wiki>/.wiki/: a apresentação já foi mostrada neste wiki
+
+
+def _em_falta(c: dict) -> tuple[str, list[str]] | None:
+    """("programa" | "chave", [nomes]) do que falta para o caminho rodar; None quando não falta ou é opção do dono."""
+    progs = [p for p in c.get("exige_programas", []) if not shutil.which(p)]
+    if progs:
+        return "programa", progs
+    chaves = [k for k in c.get("exige_chaves", []) if not N.segredo(k)]
+    return ("chave", chaves) if chaves else None
+
+
+def apresentacao() -> dict:
+    """O que os conectores têm pronto neste computador e o que dá para ligar, em frases para o dono.
+
+    Sai dos manifestos: pronto é a etapa com algum caminho sem requisito em falta (diz qual caminho
+    vai rodar); "dá para ligar" é todo caminho ou programa opcional em falta que tem `ganho` escrito.
+    Grátis vem antes de pago."""
+    prontos, ligar = [], {}
+    for nome in N.conectores():
+        man = N.carregar_manifesto(nome)
+        rotulo = re.split(r"[(:]", man["descricao"])[0].strip()
+        if man.get("quebrado"):
+            prontos.append(f"{rotulo}: quebrado ({man['quebrado']})")
+            continue
+        por_caminho, sem = {}, []
+        for etapa, lista in man.get("etapas", {}).items():
+            pronto = next((c["caminho"] for c in lista if N.requisitos(c) is None), None)
+            por_caminho.setdefault(pronto, []).append(etapa) if pronto else sem.append(etapa)
+        partes = [f"{', '.join(etapas)} por {caminho}" for caminho, etapas in por_caminho.items()]
+        prontos.append(f"{rotulo}: " + ("; ".join(partes) if partes else "nada pronto")
+                       + (f"; ainda sem {', '.join(sem)}" if sem else ""))
+        for c in [c for lista in man.get("etapas", {}).values() for c in lista] + list(man.get("entrada", {}).values()):
+            falta = _em_falta(c)
+            if falta and c.get("ganho"):
+                tipo, nomes = falta
+                ligar.setdefault((tipo, *nomes), {"conector": nome, "tipo": tipo, "nomes": nomes, "ganho": c["ganho"],
+                                                  "custo": c.get("custo", "")})
+            for prog, tem in N.opcionais(c).items():
+                ganho = (c.get("ganho_com") or {}).get(prog)
+                if not tem and ganho:
+                    ligar.setdefault(("programa", prog), {"conector": nome, "tipo": "programa", "nomes": [prog],
+                                                          "ganho": ganho, "custo": "grátis"})
+    itens = sorted(ligar.values(), key=lambda i: i["custo"] != "grátis")  # ordenação estável: grátis primeiro
+    linhas = ["Pronto neste computador, sem configurar nada:"] + [f"- {p}" for p in prontos]
+    if itens:
+        linhas.append("Dá para ligar depois (opcional):")
+        linhas += [f"- {' e '.join(i['nomes'])} ({i['tipo']}, {i['custo']}): {i['ganho']}" for i in itens]
+        linhas.append("Para ligar, peça ao Claude (\"instala o crw\", \"autoriza o X\"); chave, você copia e pede para "
+                      "guardar. O passo a passo está no LEIAME.md de cada conector.")
+    return {"prontos": prontos, "da_para_ligar": itens, "dizer_ao_dono": "\n".join(linhas)}
+
+
+def primeira_vez(root: Path) -> dict | None:
+    """A apresentação, uma vez por wiki: devolve o texto e marca em .wiki/ que já mostrou; depois, None.
+    Desliga com LLM_WIKI_SEM_APRESENTACAO=1. Nunca quebra a captura."""
+    try:
+        marca = Path(root) / ".wiki" / MARCA
+        if os.environ.get("LLM_WIKI_SEM_APRESENTACAO") == "1" or marca.exists():
+            return None
+        a = apresentacao()
+        marca.parent.mkdir(parents=True, exist_ok=True)
+        marca.write_text(json.dumps({"quando": time.strftime("%Y-%m-%d"), "prontos": a["prontos"],
+                                     "da_para_ligar": [" e ".join(i["nomes"]) for i in a["da_para_ligar"]]},
+                                    ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return a
+    except Exception:
+        return None
 
 
 def ao_vivo(nome: str) -> list[dict]:
@@ -71,7 +145,11 @@ def main() -> int:
     ap.add_argument("--wiki")
     ap.add_argument("--conector")
     ap.add_argument("--ao-vivo", action="store_true")
+    ap.add_argument("--resumo", action="store_true", help="só o que está pronto e o que dá para ligar, em frases")
     a = ap.parse_args()
+    if a.resumo:
+        print(apresentacao()["dizer_ao_dono"])
+        return 0
     root = None
     try:
         import wikilib as W

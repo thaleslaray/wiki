@@ -81,7 +81,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_graph.py edges\|paths A B\|neighbors A\|aliases` | modo grafo: tabela de arestas e caminhos de até 2 saltos |
 | `wiki_commit.py "mensagem" [--so ARQ ...]` | salva um ponto no histórico do git local (cria o repositório se faltar); com `--so`, só os arquivos dados; nunca envia nada para fora |
 | `wiki_segredos.py listar \| cofre` | o cofre do wiki: diz quais chaves existem e onde (Chaves do macOS, Gerenciador de Credenciais do Windows, secret-tool no Linux, ou arquivo protegido), nunca o valor |
-| `conectores/doctor.py [--conector x] [--ao-vivo]` | o que cada conector tem pronto, o que falta e quanto cada caminho acertou |
+| `conectores/doctor.py [--conector x] [--ao-vivo] [--resumo]` | o que cada conector tem pronto, o que falta e quanto cada caminho acertou |
 | `conectores/CLAUDE.md` e `conectores/_modelo/` | o padrão dos conectores e a pasta de onde um conector novo parte; leia antes de criar ou mudar um |
 
 ### Chaves e senhas: nunca pelo chat
@@ -221,6 +221,12 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      `new`: siga. `unchanged`: baixe de novo para `/tmp` e compare; se for igual, não processe nada e
      registre no log. `changed`: capture a versão nova num arquivo novo (raw é imutável), reingira e diga
      ao usuário o que mudou.
+   - **Apresentação dos conectores:** na primeira captura que dá certo num wiki, o resultado do
+     `fetch_source.py` traz `conectores.dizer_ao_dono`: o que está pronto neste computador e o que dá para
+     ligar. Mostre esse texto ao dono **uma vez**, no fim do relato da ingestão, como veio, sem perguntar nada e
+     sem instalar nada por conta própria. Ele só aparece uma vez por wiki. Se o dono perguntar depois ("o que
+     meus conectores têm pronto?", "o que dá para ligar?"), rode `python3 "$S/conectores/doctor.py" --resumo`.
+     Se ele pedir para ligar algo ("instala o crw"), siga o `LEIAME.md` do conector e mostre o comando antes de rodar.
    - **URL (página, PDF, gist, GitHub):** `python3 "$S/fetch_source.py" URL --name nome-descritivo`.
      Ele escolhe o caminho mais fiel: endpoint raw para gist e GitHub; `pdftotext` para PDF (guarda o
      `.pdf` e a extração `.md` em `raw/papers/`); para HTML, o conector web: primeiro o `crw`, que lê a página
