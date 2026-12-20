@@ -2,7 +2,8 @@
 
 Um conector lê **uma fonte** (X, Instagram, YouTube, uma página) e entrega ao wiki o texto pronto para o `raw/`.
 Leia este arquivo antes de criar ou mudar um conector. O conector do X (`x/`) é o exemplo completo de uma rede social; o `web/` é o conector geral, das páginas
-comuns; a pasta `_modelo/` é o ponto de partida de um novo.
+comuns; o `github/` cataloga repositórios e traz, no aprofundar, só os arquivos escolhidos; a pasta `_modelo/`
+é o ponto de partida de um novo.
 
 ## Regras que valem para todo conector
 

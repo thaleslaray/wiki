@@ -1092,26 +1092,6 @@ class TestDepth(unittest.TestCase):
                   "https://github.com/ana/projeto/issues/1", "https://example.com/ana/projeto"):
             self.assertIsNone(F.repo_url(u), u)
 
-    def test_121_repo_is_studied_and_the_clone_deleted(self):
-        repo = self.t / "projeto"
-        (repo / "docs").mkdir(parents=True)
-        (repo / "README.md").write_text("# Projeto\nfaz uma coisa útil\n", encoding="utf-8")
-        (repo / "docs" / "guia.md").write_text("# Guia\npasso a passo\n", encoding="utf-8")
-        (repo / "SKILL.md").write_text("---\nname: x\n---\nregras\n", encoding="utf-8")
-        (repo / "app.py").write_text("print('código não entra')\n", encoding="utf-8")
-        for cmd in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "a"]):
-            subprocess.run(["git", "-C", str(repo), *cmd], check=True, capture_output=True)
-        before = set(Path(tempfile.gettempdir()).iterdir())
-        text, name = F.via_repo(str(repo), "https://github.com/ana/projeto")
-        self.assertIn("## Arquivo: README.md", text)
-        self.assertIn("## Arquivo: SKILL.md", text)
-        self.assertIn("## Arquivo: docs/guia.md", text)
-        self.assertNotIn("código não entra", text)
-        self.assertIn("app.py", text)  # listed in the structure, not read
-        self.assertLess(text.index("README.md\n\n# Projeto"), text.index("## Arquivo: SKILL.md"))
-        self.assertRegex(text, r"- Commit: [0-9a-f]{40}")
-        self.assertEqual(set(Path(tempfile.gettempdir()).iterdir()) - before, set())
-
     def test_122_image_goes_to_assets(self):
         img = self.t / "grafico.png"
         img.write_bytes(PNG_1PX)
@@ -1755,91 +1735,34 @@ class TestExaCorte(unittest.TestCase):
 
 
 class TestRepoClone(unittest.TestCase):
-    """Tarefa 04: repositório sempre pelo clone; changelog, LICENSE e docs antigos por último, com limite e lista do que ficou de fora."""
+    """Repositório e páginas do GitHub nunca vão ao leitor web (o repositório é do conector github)."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.t = Path(self.tmp.name)
         self.root = self.t / "wiki"
         run("wiki_init.py", "--wiki", str(self.root), "--domain", "Estudos", "--tags", TAGS, "--today", TODAY, check=True)
-        self.saved = (F.via_repo, F.http_get, LW.via_firecrawl, LW.via_context_dev, LW.via_exa_keyless,
-                      F.REPO_TOTAL_LIMIT)
+        self.saved = (F.http_get, LW.via_firecrawl, LW.via_context_dev, LW.via_exa_keyless, F.via_conector)
 
     def tearDown(self):
-        (F.via_repo, F.http_get, LW.via_firecrawl, LW.via_context_dev, LW.via_exa_keyless,
-         F.REPO_TOTAL_LIMIT) = self.saved
+        (F.http_get, LW.via_firecrawl, LW.via_context_dev, LW.via_exa_keyless, F.via_conector) = self.saved
         self.tmp.cleanup()
-
-    def repo(self):
-        repo = self.t / "projeto"
-        for d in ("docs/changelog", "docs/v1", "releases"):
-            (repo / d).mkdir(parents=True)
-        (repo / "README.md").write_text("# Projeto\nfaz uma coisa útil\n", encoding="utf-8")
-        (repo / "CHANGELOG.md").write_text("# Changelog\n" + "- versão antiga corrigiu um detalhe\n" * 5000, encoding="utf-8")
-        (repo / "LICENSE").write_text("MIT License\nPermission is hereby granted\n", encoding="utf-8")
-        (repo / "docs" / "guia.md").write_text("# Guia\npasso a passo\n", encoding="utf-8")
-        (repo / "docs" / "changelog" / "0.1.0.md").write_text("# 0.1.0\nprimeira versão\n", encoding="utf-8")
-        (repo / "docs" / "v1" / "antigo.md").write_text("# Docs da v1\njeito antigo\n", encoding="utf-8")
-        (repo / "releases" / "notas.md").write_text("# Notas\nlançamento\n", encoding="utf-8")
-        for cmd in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "a"]):
-            subprocess.run(["git", "-C", str(repo), *cmd], check=True, capture_output=True)
-        return repo
 
     def no_web(self, *a, **kw):
         raise AssertionError("página do GitHub não pode ir ao leitor web")
 
-    def test_446_translations_are_left_out_but_portuguese_stays(self):
-        repo = self.repo()
-        for rel in ("README.ja.md", "README_CN.md", "docs/README_DE.md", "README.pt-BR.md",
-                    "docs/pages/zh-cn/guia.md", "docs/zh/intro.md", "README.zh-TW.md"):
-            (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-            (repo / rel).write_text("# tradução\ntexto traduzido\n", encoding="utf-8")
-        for cmd in (["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "b"]):
-            subprocess.run(["git", "-C", str(repo), *cmd], check=True, capture_output=True)
-        text, _ = F.via_repo(str(repo), "https://github.com/ana/projeto")
-        lidos = text.split("## Ficou de fora")[0]
-        fora = text.split("## Ficou de fora")[1].split("## Estrutura")[0]
-        for rel in ("README.ja.md", "README_CN.md", "docs/README_DE.md", "docs/pages/zh-cn/guia.md",
-                    "docs/zh/intro.md", "README.zh-TW.md"):
-            self.assertNotIn(f"## Arquivo: {rel}", text, rel)
-            self.assertIn(f"{rel}: tradução", fora, rel)
-        self.assertIn("## Arquivo: README.pt-BR.md", text)
-        self.assertIn("## Arquivo: README.md", text)
-        self.assertIn("- docs/guia.md", lidos)
-        for nome in ("docs/changelog/0.1.0.md", "docs/guia.md", "README.md"):
-            self.assertFalse(F._repo_traducao(Path(nome)), nome)
-
-    def test_440_changelog_license_and_old_docs_come_last(self):
-        text, _ = F.via_repo(str(self.repo()), "https://github.com/ana/projeto")
-        guia = text.index("## Arquivo: docs/guia.md")
-        for low in ("CHANGELOG.md", "LICENSE", "docs/changelog/0.1.0.md", "docs/v1/antigo.md", "releases/notas.md"):
-            self.assertIn(f"## Arquivo: {low}", text, low)
-            self.assertLess(guia, text.index(f"## Arquivo: {low}"), low)
-
-    def test_441_low_weight_file_has_a_smaller_limit_and_is_listed(self):
-        text, _ = F.via_repo(str(self.repo()), "https://github.com/ana/projeto")
-        changelog = text.split("## Arquivo: CHANGELOG.md", 1)[1].split("## Arquivo:", 1)[0]
-        self.assertLess(len(changelog), 20_000)  # o arquivo tem ~175 mil caracteres
-        fora = text.split("## Ficou de fora", 1)[1]
-        self.assertRegex(fora, r"- CHANGELOG\.md: cortado em [\d.]+ de [\d.]+ caracteres")
-
-    def test_442_total_limit_lists_what_was_left_out(self):
-        F.REPO_TOTAL_LIMIT = 30  # só o README (28 caracteres) cabe
-        text, _ = F.via_repo(str(self.repo()), "https://github.com/ana/projeto")
-        self.assertIn("## Arquivo: README.md", text)
-        fora = text.split("## Ficou de fora", 1)[1]
-        self.assertIn("- LICENSE: limite total do repositório", fora)
-        self.assertIn("- docs/guia.md: limite total do repositório", fora)
-        self.assertNotIn("\n- Arquivos lidos:", text)  # a lista longa numa linha só saiu do cabeçalho
-        self.assertIn("## Arquivos lidos\n\n- README.md", text)
-
-    def test_443_clone_failure_is_refused_not_sent_to_the_web(self):
-        F.via_repo = lambda *a: None
+    def test_443_repo_failure_is_refused_not_sent_to_the_web(self):
+        def falhou(nome, url, falha=None):
+            if falha is not None:
+                falha["motivo"] = "o repositório não existe ou é privado (a API respondeu 404)"
+            return None
+        F.via_conector = falhou
         F.http_get = LW.via_firecrawl = LW.via_context_dev = LW.via_exa_keyless = self.no_web
         code, d = F.fetch_one("https://github.com/ana/projeto", self.root)
         self.assertEqual(code, 2)
         self.assertFalse(d["ok"])
-        self.assertIn("não consegui clonar", d["error"])
+        self.assertIn("não consegui ler o repositório", d["error"])
+        self.assertIn("não existe ou é privado", d["error"])
         self.assertEqual(list((self.root / "raw").rglob("*.md")), [])
 
     def test_444_other_github_pages_never_reach_the_web_reader(self):
@@ -1854,17 +1777,6 @@ class TestRepoClone(unittest.TestCase):
                 self.assertIn("GitHub", d["error"], u)
         finally:
             F.gh_api = saved_gh
-
-    def test_445_real_clone_through_fetch_one(self):
-        repo = self.repo()
-        F.http_get = LW.via_firecrawl = LW.via_context_dev = LW.via_exa_keyless = self.no_web
-        real = self.saved[0]
-        F.via_repo = lambda clone, url: real(str(repo), url)
-        code, d = F.fetch_one("https://github.com/ana/projeto", self.root)
-        self.assertEqual((code, d["method"]), (0, "git-clone"), d)
-        body = Path(d["path"]).read_text(encoding="utf-8")
-        self.assertNotIn("You must be signed in", body)
-        self.assertIn("## Ficou de fora", body)
 
 
 class TestGithubPaginas(unittest.TestCase):

@@ -1,0 +1,490 @@
+{
+  "sha": "302ad270007e1bd986655d305decd33925909c27",
+  "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/trees/302ad270007e1bd986655d305decd33925909c27",
+  "tree": [
+    {
+      "path": ".github",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "92c88e3b245230ef1ca2677c1d6122e03f9e3bb6",
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/trees/92c88e3b245230ef1ca2677c1d6122e03f9e3bb6"
+    },
+    {
+      "path": ".github/ISSUE_TEMPLATE",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "d1d8d180dd9903c74eb46d09c6706114a7366ed7",
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/trees/d1d8d180dd9903c74eb46d09c6706114a7366ed7"
+    },
+    {
+      "path": ".github/ISSUE_TEMPLATE/defeito.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "893e1163068a188d153db036cf64cdd7f97a0091",
+      "size": 822,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/893e1163068a188d153db036cf64cdd7f97a0091"
+    },
+    {
+      "path": ".github/pull_request_template.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "55510ed7df5bba4ec38d689e32b59e25165b618b",
+      "size": 200,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/55510ed7df5bba4ec38d689e32b59e25165b618b"
+    },
+    {
+      "path": ".github/workflows",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "3e5ec039890db03a2bd7e61d762f96e1024db513",
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/trees/3e5ec039890db03a2bd7e61d762f96e1024db513"
+    },
+    {
+      "path": ".github/workflows/release.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8cca5f8f14c3c6285f6c3ec59ce0246f94af5cf0",
+      "size": 2533,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/8cca5f8f14c3c6285f6c3ec59ce0246f94af5cf0"
+    },
+    {
+      "path": ".gitignore",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "494872a9dd7ef41951a7c68126c09c754473b897",
+      "size": 96,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/494872a9dd7ef41951a7c68126c09c754473b897"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4f1632c3aa362a690536b7946bc182a85e458c7a",
+      "size": 1526,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/4f1632c3aa362a690536b7946bc182a85e458c7a"
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "950e7139f5c5da9b98dfbb493a92a5267bb66e34",
+      "size": 755,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/950e7139f5c5da9b98dfbb493a92a5267bb66e34"
+    },
+    {
+      "path": "INSTALL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8fc22dea263d4c914d6252f84f010cac734a4a89",
+      "size": 2363,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/8fc22dea263d4c914d6252f84f010cac734a4a89"
+    },
+    {
+      "path": "LICENSE",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bfe27f97f1459360267b16107b0f7e174cb3c7cd",
+      "size": 1069,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/bfe27f97f1459360267b16107b0f7e174cb3c7cd"
+    },
+    {
+      "path": "README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e215888054b16097fd65fd5349d4caa647b64ed9",
+      "size": 7351,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/e215888054b16097fd65fd5349d4caa647b64ed9"
+    },
+    {
+      "path": "SECURITY.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b25ca311fd8a212193f124cc9650a7c0b5caa703",
+      "size": 433,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/b25ca311fd8a212193f124cc9650a7c0b5caa703"
+    },
+    {
+      "path": "SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fda79e6fafa695bf4b89b2bb932da14d64879a5b",
+      "size": 39107,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/fda79e6fafa695bf4b89b2bb932da14d64879a5b"
+    },
+    {
+      "path": "assets",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "adf763dca56fb40df54a6170f30aa216cbb84a7c",
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/trees/adf763dca56fb40df54a6170f30aa216cbb84a7c"
+    },
+    {
+      "path": "assets/categorias.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f1e64d7aa794afc178dd171e069f18bf880ddf84",
+      "size": 1161,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/f1e64d7aa794afc178dd171e069f18bf880ddf84"
+    },
+    {
+      "path": "assets/client_template.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d42c56b5ce98d773b64f4e3089bcfdc13a1b3b55",
+      "size": 3861,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/d42c56b5ce98d773b64f4e3089bcfdc13a1b3b55"
+    },
+    {
+      "path": "assets/docs_to_openapi_example.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "73c422e41cac3d774b127b376e2e0a9f2ec2db38",
+      "size": 6546,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/73c422e41cac3d774b127b376e2e0a9f2ec2db38"
+    },
+    {
+      "path": "assets/mcpb-uv",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "e800b3eee9f77f924504e9d62bc4d72850e377d4",
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/trees/e800b3eee9f77f924504e9d62bc4d72850e377d4"
+    },
+    {
+      "path": "assets/mcpb-uv/.mcpbignore",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "09b452caf9f0cb9b9ea8e9de24c85361d297e53e",
+      "size": 61,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/09b452caf9f0cb9b9ea8e9de24c85361d297e53e"
+    },
+    {
+      "path": "assets/mcpb-uv/manifest.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b6d90fffee9fcdf252bb88cae4979423b9cbbea2",
+      "size": 1155,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/b6d90fffee9fcdf252bb88cae4979423b9cbbea2"
+    },
+    {
+      "path": "assets/openapi-ts",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "75f93c4262dfe2ae4cd88d39cae48fbc86bf5c39",
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/trees/75f93c4262dfe2ae4cd88d39cae48fbc86bf5c39"
+    },
+    {
+      "path": "assets/openapi-ts/mcpb",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "76264a95bde81149aa3b582401f1ae905f096d34",
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/trees/76264a95bde81149aa3b582401f1ae905f096d34"
+    },
+    {
+      "path": "assets/openapi-ts/mcpb/manifest.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "57ee0dd818731674a0b849e6dbc82409cf6366be",
+      "size": 1175,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/57ee0dd818731674a0b849e6dbc82409cf6366be"
+    },
+    {
+      "path": "assets/openapi-ts/package.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "585abb201add4f20e7dfbb9ee59291b0f6b56f75",
+      "size": 979,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/585abb201add4f20e7dfbb9ee59291b0f6b56f75"
+    },
+    {
+      "path": "assets/openapi-ts/src",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "efc391272db485337940283a91a1f58c4a3492a9",
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/trees/efc391272db485337940283a91a1f58c4a3492a9"
+    },
+    {
+      "path": "assets/openapi-ts/src/stdio.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "86bbf5f6caaa101d891f965b74064a20f14c669b",
+      "size": 1157,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/86bbf5f6caaa101d891f965b74064a20f14c669b"
+    },
+    {
+      "path": "assets/openapi-ts/src/tools.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1ed27342e14aac1a7835937b9b5826d35d820ff4",
+      "size": 9530,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/1ed27342e14aac1a7835937b9b5826d35d820ff4"
+    },
+    {
+      "path": "assets/openapi-ts/src/worker-oauth.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "278c1fc435ab27d6b797105107ffef9f857d85cb",
+      "size": 7128,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/278c1fc435ab27d6b797105107ffef9f857d85cb"
+    },
+    {
+      "path": "assets/openapi-ts/src/worker.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7c23070018774251ead72a15550d226779347a1a",
+      "size": 2003,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/7c23070018774251ead72a15550d226779347a1a"
+    },
+    {
+      "path": "assets/openapi-ts/test",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "33fc18f4fa716479624e8bd37f8990094e9b4b66",
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/trees/33fc18f4fa716479624e8bd37f8990094e9b4b66"
+    },
+    {
+      "path": "assets/openapi-ts/test/mock.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8a6ca68a3d84391c12418692a3b9c9a1b5442769",
+      "size": 716,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/8a6ca68a3d84391c12418692a3b9c9a1b5442769"
+    },
+    {
+      "path": "assets/openapi-ts/test/oauth.test.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7c14c37a15bd3e04d3f77321950c00799a0d8324",
+      "size": 7807,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/7c14c37a15bd3e04d3f77321950c00799a0d8324"
+    },
+    {
+      "path": "assets/openapi-ts/test/sdk.test.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "34acd0e83e35aa4719b55642aba6d16ea6aab838",
+      "size": 2371,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/34acd0e83e35aa4719b55642aba6d16ea6aab838"
+    },
+    {
+      "path": "assets/openapi-ts/test/spec.test.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3f694c10bdaaca83432e3da5f55950607f54fc15",
+      "size": 926,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/3f694c10bdaaca83432e3da5f55950607f54fc15"
+    },
+    {
+      "path": "assets/openapi-ts/test/stdio.test.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fcd78eda36338ecd84d8762d7f58a5a34bb62116",
+      "size": 5861,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/fcd78eda36338ecd84d8762d7f58a5a34bb62116"
+    },
+    {
+      "path": "assets/openapi-ts/test/worker.test.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a715d95dda46b393c84c0946d4ef2b1c8bce276a",
+      "size": 5511,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/a715d95dda46b393c84c0946d4ef2b1c8bce276a"
+    },
+    {
+      "path": "assets/openapi-ts/tsconfig.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b153613d9d690c70b588ba4b722e274a39cfe5d0",
+      "size": 337,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/b153613d9d690c70b588ba4b722e274a39cfe5d0"
+    },
+    {
+      "path": "assets/openapi-ts/wrangler.jsonc",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9bcda004b2d28cb9e4e28ee6a7e7a6e0f179c45c",
+      "size": 416,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/9bcda004b2d28cb9e4e28ee6a7e7a6e0f179c45c"
+    },
+    {
+      "path": "assets/openapi-ts/wrangler.oauth.jsonc",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "861edad14eea4553670688e5737a8b7c44badd5d",
+      "size": 789,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/861edad14eea4553670688e5737a8b7c44badd5d"
+    },
+    {
+      "path": "assets/revisao",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "916366ef22dbc08522d57a3bf83eec4de70382a8",
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/trees/916366ef22dbc08522d57a3bf83eec4de70382a8"
+    },
+    {
+      "path": "assets/revisao/discovery_cli.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ead90d2308f3ca46084883be0c14c9ff540b58a2",
+      "size": 1006,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/ead90d2308f3ca46084883be0c14c9ff540b58a2"
+    },
+    {
+      "path": "assets/revisao/discovery_cli.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "16e9b2f0e4b6d4e8f8aa9d6b2a7f2b846ec212da",
+      "size": 1078,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/16e9b2f0e4b6d4e8f8aa9d6b2a7f2b846ec212da"
+    },
+    {
+      "path": "assets/revisao/full_test.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "77a8b645242ba71f6b91ee3a810b5acb5366a6f4",
+      "size": 42215,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/77a8b645242ba71f6b91ee3a810b5acb5366a6f4"
+    },
+    {
+      "path": "assets/revisao/guard_test.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "763ab59f73c04983530bc2d3aeea7e243e7b8b23",
+      "size": 1889,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/763ab59f73c04983530bc2d3aeea7e243e7b8b23"
+    },
+    {
+      "path": "assets/revisao/rpc.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d548d1f4f109390b46a1eb1560abe5e6d41cd218",
+      "size": 2523,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/d548d1f4f109390b46a1eb1560abe5e6d41cd218"
+    },
+    {
+      "path": "assets/revisao/score_agent_search.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5617c8472b0add755fa9ebc159c018547363b88c",
+      "size": 1545,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/5617c8472b0add755fa9ebc159c018547363b88c"
+    },
+    {
+      "path": "assets/revisao/search_test.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6cd772e6c3f25d02bd467af473b63dfa37802153",
+      "size": 1832,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/6cd772e6c3f25d02bd467af473b63dfa37802153"
+    },
+    {
+      "path": "assets/revisao/stress_test.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6f34ebcdb0fa0edf3a28acfe3ae471ab8c82e787",
+      "size": 14555,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/6f34ebcdb0fa0edf3a28acfe3ae471ab8c82e787"
+    },
+    {
+      "path": "assets/setup.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "f68256ae07d28bb3e980ae2acd466ce999b79709",
+      "size": 1677,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/f68256ae07d28bb3e980ae2acd466ce999b79709"
+    },
+    {
+      "path": "docs",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "240bf67095f7d58a89f2f1adbed3c4b711593797",
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/trees/240bf67095f7d58a89f2f1adbed3c4b711593797"
+    },
+    {
+      "path": "docs/fluxo.svg",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "935094554679cedddbd255f3bbf7be63e2322bfd",
+      "size": 2081,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/935094554679cedddbd255f3bbf7be63e2322bfd"
+    },
+    {
+      "path": "evals",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "2125fa91d3a2d9677748496f30ca1ab260f6e09d",
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/trees/2125fa91d3a2d9677748496f30ca1ab260f6e09d"
+    },
+    {
+      "path": "evals/evals.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d8a5dd617787fbe3340516aabd9757aa3d4d0bec",
+      "size": 3486,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/d8a5dd617787fbe3340516aabd9757aa3d4d0bec"
+    },
+    {
+      "path": "references",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "ae1f17bebcb037bf334f5602de5eaa573c6330ec",
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/trees/ae1f17bebcb037bf334f5602de5eaa573c6330ec"
+    },
+    {
+      "path": "references/architecture.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d118c11897c37f345f7ad6ef9236d16004ea8119",
+      "size": 5490,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/d118c11897c37f345f7ad6ef9236d16004ea8119"
+    },
+    {
+      "path": "references/docs-only-extraction.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cf46e3978bbf484c11296c8b1b1194c89e6ca06d",
+      "size": 6398,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/cf46e3978bbf484c11296c8b1b1194c89e6ca06d"
+    },
+    {
+      "path": "references/example-brasilapi.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "39353a806c9877cad0433e0f60313b46543758c2",
+      "size": 3872,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/39353a806c9877cad0433e0f60313b46543758c2"
+    },
+    {
+      "path": "references/generator-lessons.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "467255093ec092a4b491444efed4898d0e1f6df9",
+      "size": 7909,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/467255093ec092a4b491444efed4898d0e1f6df9"
+    },
+    {
+      "path": "references/generator-patterns.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "37392b746b2b1fe3c16c1f9c5683856cff7638a2",
+      "size": 13394,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/37392b746b2b1fe3c16c1f9c5683856cff7638a2"
+    },
+    {
+      "path": "references/revisao.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7b452c6d2f7cc15ed481fb145023d606041afef6",
+      "size": 11122,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/7b452c6d2f7cc15ed481fb145023d606041afef6"
+    },
+    {
+      "path": "references/spec-discovery.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bf9bae85f8e600f59e99f8759c6fdbf859469a2a",
+      "size": 10261,
+      "url": "https://api.github.com/repos/thaleslaray/mcp-creator/git/blobs/bf9bae85f8e600f59e99f8759c6fdbf859469a2a"
+    }
+  ],
+  "truncated": false
+}

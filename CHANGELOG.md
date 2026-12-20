@@ -2,6 +2,15 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.12.0 (20/12/2026)
+Repositório do GitHub vira catálogo: o que é, para que serve e o que tem dentro, sem ler o repositório inteiro. Ler mais é decisão do dono (aprofundar); rodar é do executor de prova. Medido por benchmark de 5 jeitos de ler em 3 repositórios, com páginas julgadas às cegas (registro de 20/12).
+
+- **Conector `github`** (`scripts/conectores/github/`): os dados do repositório (descrição, estrelas, licença, última atualização, commit), o README, a estrutura (pastas, arquivos e documentos de cada uma) e o mapa dos documentos (caminho e tamanho, sem cópias, traduções, testes e pastas geradas). SKILL/AGENTS/CLAUDE.md da raiz só quando o README é curto. Pela API do GitHub, 3 pedidos e uns 2 segundos, **sem precisar do git** (vale para o Windows sem git); o git é a reserva quando a API recusa. Com o `gh` conectado, o limite sobe de 60 para 5.000 pedidos por hora e os repositórios privados abrem.
+- **Aprofundar:** `fetch_source.py <repo> --arquivos "a.md,docs/b.md"` (ou `@lista.txt`) traz só os arquivos escolhidos do mapa, no commit de hoje, numa fonte à parte. A skill ganhou o passo ④d (como escolher: instruções, uso e um documento de cada pasta importante; até 60 arquivos).
+- **Saiu a leitura do repositório inteiro** (cópia rasa com até 600 mil caracteres de documentação em ordem). No benchmark ela custou de 1,2 a 1,5 milhão de tokens por página num repositório grande e ganhou pouco do README; quando o conector falha, a captura recusa com o motivo em vez de ler tudo.
+- **Gasto:** a página de estudo de um repositório grande cai de 1,2 a 1,5 para algo perto de 0,3 milhão de tokens.
+- **Testes:** 18 novos (conector, mapa, aprofundar, token que nunca aparece, captura). A suíte (374) passa, também simulando o Windows. **Sem prova no Windows de verdade.**
+
 ## 1.11.0 (19/12/2026)
 Executores: o que age depois da decisão do dono ganha um padrão, nos moldes dos conectores. Não foi medido pelo método dos duelos: mede-se pelo uso em 2 semanas.
 

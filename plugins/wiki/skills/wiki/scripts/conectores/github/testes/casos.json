@@ -1,0 +1,18 @@
+{
+  "sobre": "Casos do conector. Sem internet, os testes usam as respostas gravadas: em 'gravado', cada chave é o começo de uma URL que o conector pede e o valor é o arquivo, nesta pasta, com a resposta (a primeira chave que bate vence: as mais longas vêm antes). Com --ao-vivo, o doctor lê o link de verdade e confere se os textos de 'contem' aparecem e se cada etapa terminou no estado esperado. Respostas reais de 20/12/2026, commit 302ad27 do thaleslaray/mcp-creator.",
+  "casos": [
+    {
+      "nome": "catálogo de um repositório pequeno (README, estrutura e mapa)",
+      "url": "https://github.com/thaleslaray/mcp-creator",
+      "gravado": {
+        "https://api.github.com/repos/thaleslaray/mcp-creator/commits/": "api-commit.txt",
+        "https://api.github.com/repos/thaleslaray/mcp-creator/git/trees/": "api-arvore.json",
+        "https://api.github.com/repos/thaleslaray/mcp-creator": "api-repo.json",
+        "https://raw.githubusercontent.com/thaleslaray/mcp-creator/302ad270007e1bd986655d305decd33925909c27/README.md": "raw-README.md"
+      },
+      "contem": ["# Repositório thaleslaray/mcp-creator", "Skill do Claude Code", "## README (`README.md`)",
+                 "## Estrutura", "| references/ | 7 | 7 |", "`references/revisao.md`", "- Leitura: catálogo"],
+      "etapas": {"texto": "ok", "estrutura": "ok", "instrucoes": "pulou"}
+    }
+  ]
+}

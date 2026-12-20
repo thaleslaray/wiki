@@ -1,0 +1,43 @@
+{
+  "nome": "github",
+  "descricao": "Repositórios do GitHub, para catalogar: os dados do repositório, o README, a estrutura e o mapa dos documentos, sem baixar o repositório inteiro; os arquivos escolhidos do mapa vêm depois, quando o dono decide aprofundar.",
+  "aceita": [
+    "^https?://(www\\.)?github\\.com/[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+/?(?:[?#].*)?$",
+    "^https?://(www\\.)?github\\.com/[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+/tree/"
+  ],
+  "exemplo": "https://github.com/thaleslaray/mcp-creator",
+  "quebrado": null,
+  "regras": {
+    "readme_max_caracteres": 60000,
+    "readme_curto_caracteres": 2000,
+    "instrucoes_max_caracteres": 30000,
+    "documentos_no_mapa": 300,
+    "aprofundar_max_arquivos": 60,
+    "aprofundar_max_por_arquivo": 60000,
+    "aprofundar_max_caracteres": 400000
+  },
+  "etapas": {
+    "texto": [
+      {"caminho": "api-do-github", "custo": "grátis", "melhora_com_programas": ["gh"],
+       "nota": "3 pedidos à API por repositório; sem login são 60 pedidos por hora, com o gh conectado são 5.000. Os arquivos vêm do raw.githubusercontent.com, que não conta no limite",
+       "ganho_com": {"gh": "com o GitHub CLI conectado (gh auth login), o limite sobe de 60 para 5.000 pedidos por hora e os repositórios privados do dono também entram"}},
+      {"caminho": "git", "custo": "grátis", "exige_programas": ["git"],
+       "nota": "reserva quando a API recusa (limite por hora, rede): cópia rasa sem o conteúdo dos arquivos, que baixa só o que for lido"}
+    ],
+    "estrutura": [
+      {"caminho": "api-do-github", "custo": "grátis", "nota": "a árvore inteira em um pedido"},
+      {"caminho": "git", "custo": "grátis", "exige_programas": ["git"]}
+    ],
+    "instrucoes": [
+      {"caminho": "api-do-github", "custo": "grátis",
+       "nota": "SKILL.md, AGENTS.md ou CLAUDE.md da raiz, só quando o README é curto ou não existe"},
+      {"caminho": "git", "custo": "grátis", "exige_programas": ["git"]}
+    ],
+    "arquivos": [
+      {"caminho": "api-do-github", "custo": "grátis",
+       "nota": "o aprofundar: só os arquivos escolhidos do mapa, pelo raw.githubusercontent.com (fora do limite da API)"},
+      {"caminho": "git", "custo": "grátis", "exige_programas": ["git"]}
+    ]
+  },
+  "testes": "testes/casos.json"
+}

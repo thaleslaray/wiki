@@ -530,17 +530,24 @@ def _sc_youtube(url: str):
     return md, f"youtube-{W.slugify(d['title'])[:50]}-{d.get('id', '')}", "transcripts" if transcript else "articles"
 
 
-def via_conector(nome: str, url: str):
+def via_conector(nome: str, url: str, falha: dict | None = None):
     """(markdown, nome do arquivo, subpasta, ficha, resultado) pelo conector que aceita o link, ou None.
 
     None quando o conector não trouxe o texto principal: aí o fetch_one segue para as reservas
-    (ScrapeCreators, leitores web). O contrato do `ler.py` está em conectores/CLAUDE.md."""
+    (ScrapeCreators, leitores web). O contrato do `ler.py` está em conectores/CLAUDE.md.
+    `falha`, quando dado, recebe o motivo (`motivo`) e o resultado (`res`) do que não veio."""
     try:
         mod = C.modulo(nome, "ler")
         res = mod.ler(url) if mod else None
-    except Exception:
+    except Exception as e:
+        if falha is not None:
+            falha["motivo"] = f"o conector {nome} quebrou ({e})"
         return None
     if not res or not res.get("ok"):
+        if falha is not None and res:
+            falha["res"] = res
+            falha["motivo"] = "; ".join(e.get("motivo", "") for e in res.get("etapas", {}).values()
+                                        if e.get("estado") == "falhou" and e.get("motivo")) or "não trouxe o texto"
         return None
     inteiro, motivo = C.completo(res)
     ficha = {"completa": inteiro, **({} if inteiro else {"motivo_incompleta": motivo})}
@@ -580,17 +587,6 @@ def via_scrapecreators(url: str):
         return {"x": _sc_x, "instagram": _sc_instagram, "tiktok": _sc_tiktok, "youtube": _sc_youtube}[kind](url)
     except Exception:
         return None
-
-
-REPO_TEXT_LIMIT = 60_000      # characters kept from one file
-REPO_LOW_LIMIT = 8_000        # characters kept from one low-weight file (changelog, license, old docs)
-REPO_LOW_TOTAL = 30_000       # characters kept from all low-weight files together
-REPO_TOTAL_LIMIT = 600_000    # characters kept from one repository
-REPO_TREE_LIMIT = 300         # paths listed in the structure section
-_LOW_NAMES = ("changelog", "changes", "history", "news", "license", "licence", "copying", "notice", "authors")
-_LOW_DIRS = {"changelog", "changelogs", "changes", "releases", "release-notes", "release_notes", "versioned_docs",
-             "versioned_sidebars", "archive", "archived", "legacy", "old"}
-_TEXT_SUFFIXES = (".md", ".mdx", ".txt", ".rst", "")
 
 
 def repo_url(url: str) -> str | None:
@@ -838,114 +834,6 @@ def via_github_page(url: str) -> tuple[int, str, str, str]:
     except (ValueError, AttributeError, TypeError) as e:  # an answer of an unexpected shape
         return 2, "", f"o gh api devolveu uma resposta inesperada ({e}).", method
     return 0, text, name, method
-
-
-def _repo_low(rel: Path) -> bool:
-    """Changelog, license and docs of old versions: read last, with a smaller limit."""
-    name = rel.name.lower()
-    if name.startswith(_LOW_NAMES) or name.endswith(".license.txt"):
-        return True
-    return any(d.lower() in _LOW_DIRS or re.fullmatch(r"v?\d+(\.(\d+|x))*", d.lower()) for d in rel.parts[:-1])
-
-
-_LANGS = ("ar", "bn", "cn", "cs", "de", "el", "es", "fa", "fr", "he", "hi", "id", "it", "ja", "jp", "ko", "kr",
-          "nl", "pl", "ru", "sv", "th", "tr", "tw", "uk", "ur", "vi", "zh")
-_LANG_RE = "(?:" + "|".join(_LANGS) + r")(?:[-_][a-z]{2,4})?"
-
-
-def _repo_traducao(rel: Path) -> bool:
-    """A README or doc translated into another language (README.ja.md, README_CN.md, docs/zh-cn/...).
-    The original (English) and Portuguese stay; the others repeat the same text."""
-    if re.fullmatch(r"readme[._-]" + _LANG_RE + r"\.(md|mdx|rst|txt)", rel.name.lower()):
-        return True
-    return any(re.fullmatch(_LANG_RE, d.lower()) for d in rel.parts[:-1])
-
-
-def _repo_pick(root: Path) -> list[Path]:
-    """README first, then the files that explain the project: docs, SKILL/AGENTS/CLAUDE, manifests;
-    changelog, license and old docs last (weight 6)."""
-    files = [f for f in root.rglob("*") if f.is_file() and ".git" not in f.relative_to(root).parts]
-    def rank(f: Path):
-        rel = f.relative_to(root)
-        name = f.name.lower()
-        if len(rel.parts) == 1 and name.startswith("readme"):
-            return 0
-        if _repo_low(rel):
-            return 6 if f.suffix.lower() in _TEXT_SUFFIXES else None
-        if name in ("skill.md", "agents.md", "claude.md"):
-            return 1
-        if rel.parts[0].lower() in ("docs", "doc", "documentation") and f.suffix.lower() in (".md", ".mdx", ".txt", ".rst"):
-            return 2
-        if len(rel.parts) == 1 and (name.startswith(("install", "usage")) or f.suffix.lower() in (".md", ".rst")):
-            return 3
-        if len(rel.parts) == 1 and name in ("package.json", "pyproject.toml", "cargo.toml", "plugin.json"):
-            return 4
-        if name.startswith("readme") and f.suffix.lower() in (".md", ".rst", ""):
-            return 5
-        return None
-    picked = [(rank(f), f.relative_to(root).as_posix(), f) for f in files]
-    return [f for r, _, f in sorted(x for x in picked if x[0] is not None)]
-
-
-def _n(x: int) -> str:
-    return f"{x:,}".replace(",", ".")
-
-
-def via_repo(clone: str, url: str):
-    """(text, name) for a GitHub repository: a shallow clone in a temporary folder, the files that
-    explain it joined into one text with the commit id, the list of what was read and of what was
-    left out (and why), then the clone is deleted. None on failure."""
-    if not shutil.which("git"):
-        return None
-    with tempfile.TemporaryDirectory() as td:
-        dest = Path(td) / "repo"
-        r = subprocess.run(["git", "clone", "--depth", "1", "--filter=blob:limit=2m", "--quiet", clone, str(dest)],
-                           capture_output=True, text=True, timeout=240,
-                           env=dict(os.environ, GIT_TERMINAL_PROMPT="0"), encoding="utf-8", errors="replace")
-        if r.returncode != 0:
-            return None
-        sha = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
-        all_files = sorted(f.relative_to(dest).as_posix() for f in dest.rglob("*")
-                           if f.is_file() and ".git" not in f.relative_to(dest).parts)
-        parts, total, low_total, read, out = [], 0, 0, [], []
-        for f in _repo_pick(dest):
-            rel = f.relative_to(dest).as_posix()
-            low = _repo_low(f.relative_to(dest))
-            if _repo_traducao(f.relative_to(dest)):
-                out.append(f"{rel}: tradução (fica o original e o português)")
-                continue
-            if total >= REPO_TOTAL_LIMIT:
-                out.append(f"{rel}: limite total do repositório ({_n(REPO_TOTAL_LIMIT)} caracteres)")
-                continue
-            if low and low_total >= REPO_LOW_TOTAL:
-                out.append(f"{rel}: peso baixo (changelog, licença ou docs antigos), "
-                           f"acima de {_n(REPO_LOW_TOTAL)} caracteres desse tipo")
-                continue
-            body = f.read_text(encoding="utf-8", errors="replace")
-            if "\x00" in body[:2000]:
-                out.append(f"{rel}: binário")
-                continue
-            limit = min(REPO_LOW_LIMIT if low else REPO_TEXT_LIMIT, REPO_TOTAL_LIMIT - total)
-            if low:
-                limit = min(limit, REPO_LOW_TOTAL - low_total)
-            if limit <= 0 or (len(body) > limit and limit < 200):
-                out.append(f"{rel}: limite total do repositório ({_n(REPO_TOTAL_LIMIT)} caracteres)")
-                continue
-            cut = body[:limit]
-            if len(body) > limit:
-                out.append(f"{rel}: cortado em {_n(limit)} de {_n(len(body))} caracteres")
-            read.append(rel)
-            parts.append(f"## Arquivo: {rel}\n\n{cut.strip()}\n")
-            total += len(cut)
-            if low:
-                low_total += len(cut)
-    owner_repo = clone.removeprefix("https://github.com/").removesuffix(".git")
-    tree = "\n".join(all_files[:REPO_TREE_LIMIT]) + ("\n…" if len(all_files) > REPO_TREE_LIMIT else "")
-    listed = lambda xs: "\n".join(f"- {x}" for x in xs) or "- nada"
-    head = (f"# Repositório {owner_repo}\n\n- Link: {url}\n- Commit: {sha}\n- Arquivos no repositório: {len(all_files)}\n"
-            f"- Lidos: {len(read)}\n\n## Arquivos lidos\n\n{listed(read)}\n\n"
-            f"## Ficou de fora\n\n{listed(out)}\n\n## Estrutura\n\n```text\n{tree}\n```\n\n")
-    return head + "\n".join(parts), "repo-" + W.slugify(owner_repo.replace("/", "-"))
 
 
 def raw_endpoint(url: str) -> str | None:
@@ -1340,21 +1228,20 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
         return _drive_folder(url, root, dry_run, again)
 
     nome_conector = None if gh else C.escolher(url)
-    conector = via_conector(nome_conector, url) if nome_conector else None
+    falha: dict = {}
+    conector = via_conector(nome_conector, url, falha) if nome_conector else None
+    if not conector and repo_url(url):  # never fall back to the web reader for a GitHub page
+        if falha.get("res") and not dry_run:
+            C.registrar(root, falha["res"])
+        return 2, {"ok": False, "method": "conector-github", "url": url,
+                   "error": f"não consegui ler o repositório: {falha.get('motivo') or 'sem conector para o link'}. "
+                            "A página do GitHub não vai ao leitor web. Nada foi guardado."}
     social = gh[:3] if gh else conector[:3] if conector else via_scrapecreators(url)
     sub_override = None
-    if not social and repo_url(url):
-        got = via_repo(repo_url(url), url)
-        if not got:  # never fall back to the web reader for a GitHub page
-            return 2, {"ok": False, "method": "git-clone", "url": url,
-                       "error": f"não consegui clonar {repo_url(url)} (repositório privado, inexistente, "
-                                "sem git ou sem rede); a página do GitHub não vai ao leitor web. Nada foi guardado."}
-        social = (got[0], got[1], "articles")
     try:
         if social:
             text, title, sub_override = social
-            method = (gh[3] if gh else f"conector-{nome_conector}" if conector
-                      else "scrapecreators" if social_kind(url) else "git-clone")
+            method = (gh[3] if gh else f"conector-{nome_conector}" if conector else "scrapecreators")
         raw = None if social else raw_endpoint(url)
         if social:
             pass
@@ -1433,7 +1320,7 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
     if exa_cortado(text) is not None:  # never save a cut text as if it were whole
         return 3, {"ok": False, "error": f"cortada: o leitor parou no caractere {exa_cortado(text)} e o resto não "
                    "veio; nada foi guardado." + hint, "method": method}
-    if (method not in ("scrapecreators", "git-clone", "gh-api", "git-clone (wiki)")
+    if (method not in ("scrapecreators", "gh-api", "git-clone (wiki)")
             and not (method or "").startswith("conector-") and looks_like_login_wall(text)):
         return 3, {"ok": False, "error": "parece uma página de login, não o conteúdo." + hint, "method": method}
     motivo = nao_leitura(text) if method in WEB_READERS else None
@@ -1521,7 +1408,7 @@ def guardar_arquivo(root: Path, nome: str, dados: bytes, tipo: str, url: str, ve
 
 def tipo_da_fonte(method: str, sub: str, pdf_bytes) -> str:
     """The ficha's tipo for a captured source (raw_hash.py stamp --tipo)."""
-    if method == "git-clone":
+    if method == "conector-github":
         return "repositorio"
     if sub == "transcripts":
         return "transcricao"
@@ -1587,6 +1474,50 @@ def _apresentar(root: Path, saida: dict) -> None:
         saida["conectores"] = {"dizer_ao_dono": a["dizer_ao_dono"]}
 
 
+def fetch_aprofundar(url: str, arquivos: list[str], root: Path, dry_run: bool = False,
+                     again: bool = False) -> tuple[int, dict]:
+    """O aprofundar de um repositório: só os arquivos escolhidos do mapa do catálogo, num texto só, no
+    commit de hoje (conectores/github). A fonte guarda o link do repositório com `#arquivos-<chave>`,
+    para não se confundir com o catálogo nem com outra escolha de arquivos."""
+    url = url.strip()
+    if not repo_url(url):
+        return 2, {"ok": False, "url": url, "error": "--arquivos vale só para o link de um repositório do GitHub."}
+    refused = secret_in_url(url) or host_problem(url)
+    if refused:
+        return 4, {"ok": False, "error": f"URL recusada: {refused}. Nada foi baixado.", "url": None}
+    pedidos = [a.strip() for a in arquivos if a.strip()]
+    chave = hashlib.sha1("\n".join(sorted(pedidos)).encode("utf-8")).hexdigest()[:8]
+    fonte_url = f"{url.split('#')[0].rstrip('/')}#arquivos-{chave}"
+    if not again:
+        old = already_in(root, fonte_url)
+        if old:
+            return 0, {"ok": True, "method": "já estava no wiki", "path": str(old), "url": fonte_url, "ja_existia": True}
+    mod = C.modulo("github", "ler")
+    res = mod.ler_arquivos(url, pedidos)
+    if not dry_run:
+        C.registrar(root, res)
+    if not res.get("ok"):
+        motivo = "; ".join(e.get("motivo", "") for e in res["etapas"].values() if e.get("motivo")) or "nada veio"
+        return 3, {"ok": False, "url": url, "method": "conector-github", "error": f"{motivo}. Nada foi guardado."}
+    inteiro, motivo = C.completo(res)
+    ficha = {"completa": inteiro, **({} if inteiro else {"motivo_incompleta": motivo})}
+    text = wrap_long_lines(strip_base64_images(mod.para_markdown(res)))
+    ext = ".txt" if W.needs_txt(text) else ".md"
+    with _WRITE_LOCK:
+        code, summary = _save(root, fonte_url, text, mod.nome_do_arquivo(res), "articles", ext, "conector-github",
+                              None, dry_run, ficha)
+    summary.update(lidos=res["github"]["lidos"], nao_vieram=[f"{c}: {m}" for c, m in res["github"]["faltas"]])
+    return code, summary
+
+
+def _lista_de_arquivos(valor: str) -> list[str]:
+    """`a.md,docs/b.md` ou `@arquivo` (um caminho por linha)."""
+    if valor.startswith("@"):
+        texto = Path(valor[1:]).read_text(encoding="utf-8", errors="replace")
+        return [l.strip() for l in texto.splitlines() if l.strip() and not l.strip().startswith("#")]
+    return [x for x in valor.split(",") if x.strip()]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("urls", nargs="*", help="one or more URLs")
@@ -1597,8 +1528,17 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--de-novo", action="store_true",
                     help="download again even if the link is already in raw/ (to compare versions)")
+    ap.add_argument("--arquivos", help="aprofundar um repositório do GitHub: os caminhos escolhidos do mapa do "
+                    "catálogo, separados por vírgula, ou @arquivo com um por linha")
     a = ap.parse_args()
     root = W.wiki_root(a.wiki)
+    if a.arquivos:
+        if len(a.urls) != 1 or a.lista:
+            print(json.dumps({"ok": False, "error": "--arquivos vale para um link de repositório só"}, ensure_ascii=False))
+            return 2
+        code, summary = fetch_aprofundar(a.urls[0], _lista_de_arquivos(a.arquivos), root, a.dry_run, a.de_novo)
+        print(json.dumps(summary, ensure_ascii=False, indent=2 if summary.get("ok") else None))
+        return code
     urls = list(a.urls)
     if a.lista:
         pasted = sys.stdin.read() if a.lista == "-" else Path(a.lista).read_text(encoding="utf-8", errors="replace")

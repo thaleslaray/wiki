@@ -249,7 +249,7 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      `raw_hash.py stamp ARQ --tipo texto-colado` (e `--autor`/`--publicado` se o texto disser).
      Se o texto colado é uma lista de links, siga a **Ingestão em lote**.
    - **Aprofunde também numa fonte só:** siga o material que o post aponta, abra os itens de uma lista,
-     leia o repositório inteiro e trate as imagens, como está no passo 4 da **Ingestão em lote**.
+     catalogue o repositório e trate as imagens, como está no passo 4 da **Ingestão em lote**.
    - **Post de rede social** (X, Instagram, TikTok, YouTube): com a chave `SCRAPECREATORS_API_KEY` no cofre do wiki, o
      script busca pela API do ScrapeCreators o autor, a data, os números e o texto inteiro, e a transcrição
      dos vídeos (vai para `raw/transcripts/`). Custa de 1 a 2 créditos da pessoa por post. Sem a chave,
@@ -358,8 +358,12 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      numa palavra: guardar, testar, aplicar, ensinar, descartar ou aprofundar) e `sugestao_motivo:` (uma
      linha). **Nunca grave `decisao`:** quem decide é o dono, na revisão da manhã. Numa reingestão, não mexa
      nesses campos se a fonte já foi revisada.
-   - **Repositório:** a pessoa não deve precisar abrir o repositório para saber o que ele é, como funciona,
-     como usar, as armadilhas, os limites e se serve para ela. Não é preciso ler o código.
+   - **Repositório (catálogo):** a fonte é o README, a estrutura e o mapa dos documentos, não o repositório
+     inteiro. A página diz o que ele é, o objetivo, para quem, como instalar e usar, o que tem dentro (pela
+     estrutura e pelo mapa) e se serve para o dono. Escreva o que o README promete como promessa do autor
+     ("o README diz que..."), não como fato conferido; e diga em `## O que ficou de fora` que o resto não foi
+     lido. Quando o repositório parece valer mais que o catálogo, a sugestão é `aprofundar` (ler mais) ou
+     `testar` (rodar).
 
 ④ **Escreva ou atualize as páginas:**
    - **Novas:** só se cumprirem os Page Thresholds do SCHEMA (2 ou mais fontes, ou central em uma).
@@ -534,6 +538,19 @@ Quando o dono pedir a revisão ("o que tenho para decidir", "revisão do wiki") 
      "feito por agente") como fonte nova, dizendo a data e a resposta do dono. Resultado que serviu conta como
      origem independente na confiança. Sem a resposta do dono, não mexa nessas páginas.
    - Executor novo ou mudança num existente: leia `scripts/executores/CLAUDE.md` (o padrão) antes.
+④d **Aprofundar um repositório** (fonte `tipo: repositorio` com decisão `aprofundar`, ou o dono pede "aprofunda
+   o repositório X"). O catálogo já tem o mapa dos documentos; escolha dele o que ler, sem ler tudo:
+   - As instruções do projeto (SKILL.md, AGENTS.md, CLAUDE.md), a documentação de uso e instalação, e pelo
+     menos um documento de cada pasta que o README ou a estrutura mostram como importante (as referências, os
+     comandos, as skills). Deixe de fora changelog, licença, templates de issue e notas de versão antigas.
+   - Até 60 arquivos e uns 400 mil caracteres (o script corta no teto e diz o que ficou de fora).
+   - Grave a lista em `"$W/.wiki/aprofundar.txt"`, um caminho por linha, e rode
+     `python3 "$S/fetch_source.py" <link do repositório> --arquivos @"$W/.wiki/aprofundar.txt"`. Ele traz só esses
+     arquivos, no commit de hoje, numa fonte nova (`<repo>-aprofundado`); o catálogo não muda.
+   - Leia a fonte nova inteira e acrescente à página de estudo do repositório o que ela traz (mecanismo,
+     regras, armadilhas, números), com citação, e ponha a fonte em `sources:`. Os arquivos que você não pediu
+     continuam em `## O que ficou de fora`, com o porquê.
+   - Para saber se funciona de verdade, o caminho é `testar` (o executor de prova), não ler mais.
 ⑤ **Placar da semana:** `wiki_revisao.py --semana` mostra o que entrou, o que foi decidido, os testes, o que
    virou algo (aplicado, ensinado ou teste que serviu) e o que foi descartado. Mostre como está. Se nada saiu
    do "guardar", o placar diz isso: não suavize.
@@ -596,14 +613,15 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
      o `veio_de` de cada destino baixado e imprime a conta para o relatório. O destino é estudado dentro da
      página do post (passo ③b). Um nível só: não rode o `wiki_destinos.py` nos destinos. Página e
      repositório não são post: o script não segue os links deles.
-   - **Teto de leitura de um destino grande** (repositório ou documentação longa): leia o README, a
-     documentação e as skills, nessa ordem, até umas 1.500 linhas. O resto vai em `## O que ficou de fora`
-     da página do post, com as linhas (`- 1501-2263: teto de leitura do destino`).
-   - **Repositório do GitHub:** o script faz uma cópia rasa numa pasta temporária, guarda o README, a
-     documentação, os SKILL/AGENTS/CLAUDE.md e os manifestos num texto só, com o commit, e apaga a cópia.
-     Changelog, LICENSE e docs de versões antigas entram por último e curtos; a seção "Ficou de fora" diz
-     o que não entrou e por quê. Leia esse texto inteiro, não só o começo. Se o clone falha, o script
-     recusa: página do GitHub nunca vai ao leitor web (traria a interface do site). Issue e PR (corpo e
+   - **Teto de leitura de um destino grande** (documentação longa): leia na ordem até umas 1.500 linhas. O
+     resto vai em `## O que ficou de fora` da página do post, com as linhas (`- 1501-2263: teto de leitura do destino`).
+   - **Repositório do GitHub:** o conector `github` cataloga, sem baixar o repositório: os dados (descrição,
+     estrelas, licença, última atualização, commit), o README, a estrutura (pastas, quantos arquivos e
+     documentos cada uma tem) e o mapa dos documentos (caminho e tamanho, sem cópias, traduções e testes).
+     SKILL/AGENTS/CLAUDE.md da raiz entram só quando o README é curto ou não existe. Leia o texto inteiro.
+     Ler mais do repositório é o **aprofundar** (④d da revisão), que só acontece quando o dono decide. Se a
+     API e o git falham, o script recusa com o motivo: página do GitHub nunca vai ao leitor web (traria a
+     interface do site). Issue e PR (corpo e
      comentários), release (título e notas) e perfil (dados e README) vêm pelo `gh api`, em markdown limpo
      (`method: "gh-api"`); página da wiki vem do repositório `<repo>.wiki.git`. Sem o `gh`, o script recusa
      e diz como resolver (instalar e rodar `gh auth login`); outras páginas do GitHub (discussions,
