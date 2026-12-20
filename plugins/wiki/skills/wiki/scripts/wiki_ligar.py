@@ -21,6 +21,21 @@ import argparse
 import sys
 from pathlib import Path
 
+
+def _saida_em_utf8() -> None:
+    """No Windows, com Python anterior ao 3.15, a saída usa a página de código antiga: acento e seta saem
+    trocados ou derrubam o script. Passa a entrada e a saída para UTF-8, que é o que o Claude lê."""
+    for nome in ("stdout", "stderr", "stdin"):
+        s = getattr(sys, nome, None)
+        try:
+            if s is not None and (s.encoding or "").lower().replace("-", "") != "utf8":
+                s.reconfigure(encoding="utf-8", **({} if nome == "stdin" else {"errors": "replace"}))
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
+_saida_em_utf8()
+
 SIMPLES = (
     "## Wiki\n"
     "O que eu estudo e pesquiso (artigos, cursos, vídeos, ferramentas) fica no meu wiki em "

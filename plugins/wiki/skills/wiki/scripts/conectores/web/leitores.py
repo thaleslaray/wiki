@@ -124,7 +124,7 @@ def via_crw(url: str, raw: bool = False, espera: int = 120) -> dict | None:
         return None
     try:
         r = subprocess.run([prog, "scrape", url, "--format", "json"] + (["--raw"] if raw else []),
-                           capture_output=True, text=True, timeout=espera)
+                           capture_output=True, text=True, timeout=espera, encoding="utf-8", errors="replace")
         d = json.loads(r.stdout[r.stdout.index("{"):]) if r.returncode == 0 else None
     except (subprocess.TimeoutExpired, OSError, ValueError):
         return None
@@ -293,7 +293,7 @@ def via_context_dev(url: str) -> str | None:
         return None
     r = subprocess.run(["context-dev", "web", "web-crawl-md", "--url", url, "--max-depth", "0", "--max-pages", "1",
                         "--use-main-content-only", "--transform", "results.0.markdown", "-r"],
-                       capture_output=True, text=True, timeout=180, env=dict(os.environ, CONTEXT_DEV_API_KEY=chave))
+                       capture_output=True, text=True, timeout=180, env=dict(os.environ, CONTEXT_DEV_API_KEY=chave), encoding="utf-8", errors="replace")
     return r.stdout if r.returncode == 0 and len(r.stdout.strip()) > 200 else None
 
 
@@ -303,7 +303,7 @@ def via_firecrawl(url: str) -> str | None:
     with tempfile.TemporaryDirectory() as td:
         out = Path(td) / "page.md"
         r = subprocess.run(["firecrawl", "scrape", url, "--format", "markdown", "--only-main-content", "-o", str(out)],
-                           capture_output=True, text=True, timeout=180)
-        if r.returncode == 0 and out.exists() and len(out.read_text(errors="replace").strip()) > 200:
-            return out.read_text(errors="replace")
+                           capture_output=True, text=True, timeout=180, encoding="utf-8", errors="replace")
+        if r.returncode == 0 and out.exists() and len(out.read_text(errors="replace", encoding="utf-8").strip()) > 200:
+            return out.read_text(errors="replace", encoding="utf-8")
     return None

@@ -262,7 +262,7 @@ def agendar(root: Path, hora: int = 5, minuto: int = 0) -> dict:
     subprocess.run(["launchctl", "bootout", dominio, str(alvo)], capture_output=True)
     with open(alvo, "wb") as f:
         plistlib.dump(dados, f)
-    r = subprocess.run(["launchctl", "bootstrap", dominio, str(alvo)], capture_output=True, text=True)
+    r = subprocess.run(["launchctl", "bootstrap", dominio, str(alvo)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return {"ok": r.returncode == 0, "hora": f"{int(hora):02d}:{int(minuto):02d}", "wiki": str(Path(root).resolve()),
             "arquivo": str(alvo), "registro": str(registro), **({"motivo": r.stderr.strip()} if r.returncode else {})}
 

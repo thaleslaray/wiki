@@ -48,7 +48,7 @@ def pronta() -> str | None:
 
 
 def _cf(*args: str) -> dict:
-    r = subprocess.run(["cf", *args], capture_output=True, text=True, timeout=90)
+    r = subprocess.run(["cf", *args], capture_output=True, text=True, timeout=90, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise RuntimeError(f"cf falhou: {N.SEG.mascarar(r.stderr or r.stdout)[-300:]}")
     try:

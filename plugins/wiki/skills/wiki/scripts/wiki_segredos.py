@@ -31,6 +31,21 @@ import subprocess
 import sys
 from pathlib import Path
 
+
+def _saida_em_utf8() -> None:
+    """No Windows, com Python anterior ao 3.15, a saída usa a página de código antiga: acento e seta saem
+    trocados ou derrubam o script. Passa a entrada e a saída para UTF-8, que é o que o Claude lê."""
+    for nome in ("stdout", "stderr", "stdin"):
+        s = getattr(sys, nome, None)
+        try:
+            if s is not None and (s.encoding or "").lower().replace("-", "") != "utf8":
+                s.reconfigure(encoding="utf-8", **({} if nome == "stdin" else {"errors": "replace"}))
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
+_saida_em_utf8()
+
 SERVICO = "wiki"
 TEMPO = 5  # segundos: o cofre que não responde (pedido de permissão que ninguém vê) não trava a rotina
 NOME_OK = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
@@ -121,7 +136,7 @@ class ChavesMac:
 
     def ler(self, nome: str) -> str | None:
         r = subprocess.run(["/usr/bin/security", "find-generic-password", "-s", SERVICO, "-a", nome, "-w"],
-                           capture_output=True, text=True, timeout=TEMPO)
+                           capture_output=True, text=True, timeout=TEMPO, encoding="utf-8", errors="replace")
         return _de_b64(r.stdout.rstrip("\n")) if r.returncode == 0 else None
 
     def gravar(self, nome: str, valor: str) -> None:
@@ -130,7 +145,7 @@ class ChavesMac:
         bruto = _para_b64(valor)
         esc = bruto.replace("\\", "\\\\").replace('"', '\\"')
         cmd = f'add-generic-password -U -s "{SERVICO}" -a "{nome}" -l "wiki: {nome}" -w "{esc}"\n'
-        r = subprocess.run(["/usr/bin/security", "-i"], input=cmd, capture_output=True, text=True, timeout=TEMPO * 6)
+        r = subprocess.run(["/usr/bin/security", "-i"], input=cmd, capture_output=True, text=True, timeout=TEMPO * 6, encoding="utf-8", errors="replace")
         if r.returncode != 0 or self.ler(nome) != valor:
             raise RuntimeError("as Chaves do macOS recusaram a gravação")
 
@@ -297,10 +312,10 @@ def onde_esta(nome: str) -> str | None:
 # ---------------------------------------------------------------- área de transferência (Mac e Windows)
 def ler_area_de_transferencia() -> str:
     if platform.system() == "Darwin":
-        r = subprocess.run(["/usr/bin/pbpaste"], capture_output=True, text=True, timeout=TEMPO)
+        r = subprocess.run(["/usr/bin/pbpaste"], capture_output=True, text=True, timeout=TEMPO, encoding="utf-8", errors="replace")
     elif platform.system() == "Windows":
         r = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"],
-                           capture_output=True, text=True, timeout=TEMPO * 3)
+                           capture_output=True, text=True, timeout=TEMPO * 3, encoding="utf-8", errors="replace")
     else:
         raise RuntimeError("área de transferência só no Mac e no Windows")
     return r.stdout if r.returncode == 0 else ""
@@ -309,7 +324,7 @@ def ler_area_de_transferencia() -> str:
 def limpar_area_de_transferencia() -> bool:
     try:
         if platform.system() == "Darwin":
-            subprocess.run(["/usr/bin/pbcopy"], input="", text=True, timeout=TEMPO, check=True)
+            subprocess.run(["/usr/bin/pbcopy"], input="", text=True, timeout=TEMPO, check=True, encoding="utf-8", errors="replace")
         elif platform.system() == "Windows":
             subprocess.run(["powershell", "-NoProfile", "-Command", "Set-Clipboard -Value $null"],
                            timeout=TEMPO * 3, check=True)

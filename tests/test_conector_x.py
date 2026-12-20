@@ -87,7 +87,7 @@ class TestMolde(unittest.TestCase):
             try:
                 self.assertFalse(N.ligado("x", "isca.ler_dm"))
                 self.assertIn("desligada", N.requisitos({"exige_opcao": ["x:isca.ler_dm"]}))
-                N.CONFIG.write_text(json.dumps({"x": {"isca": {"ler_dm": True}}}))
+                N.CONFIG.write_text(json.dumps({"x": {"isca": {"ler_dm": True}}}), encoding="utf-8")
                 self.assertTrue(N.ligado("x", "isca.ler_dm"))
                 self.assertIsNone(N.requisitos({"exige_opcao": ["x:isca.ler_dm"]}))
             finally:
@@ -103,7 +103,7 @@ class TestMolde(unittest.TestCase):
             placar = N.acertos(Path(td))
             self.assertEqual(placar["x/texto/fxtwitter"], {"ok": 2, "total": 2})
             self.assertEqual(placar["x/video/legenda-do-x"], {"ok": 0, "total": 2})
-            linha = json.loads((Path(td) / ".wiki" / "capturas.jsonl").read_text().splitlines()[0])
+            linha = json.loads((Path(td) / ".wiki" / "capturas.jsonl").read_text(encoding="utf-8").splitlines()[0])
             self.assertNotIn("texto", linha)  # o registro não guarda o conteúdo
 
     def test_06_completo_aponta_as_etapas_que_faltaram(self):
@@ -129,7 +129,7 @@ class TestMolde(unittest.TestCase):
                     "nome": "outro", "aceita": ["^https://a\\.com/(", "^https://b\\.com/\\d+"],
                     "exemplo": "https://c.com/1", "etapas": {"texto": [], "video": [{"caminho": "v", "preco": 1}]},
                     "entrada": {"salvos": {"custo": "grátis"}}, "acoes_em_nome_do_dono": {"a.b": 1},
-                    "testes": "testes/casos.json", "inventado": 1}))
+                    "testes": "testes/casos.json", "inventado": 1}), encoding="utf-8")
                 erros = "\n".join(N.validar_manifesto("ruim"))
             finally:
                 N.AQUI = antes
@@ -176,7 +176,7 @@ class TestLerX(unittest.TestCase):
         with Rede(c):
             res = X.ler(c["url"])
         e = res["etapas"]["comentarios"]
-        total = json.loads((GRAVADOS / c["gravado"]["status"]).read_text())["status"]["replies"]
+        total = json.loads((GRAVADOS / c["gravado"]["status"]).read_text(encoding="utf-8"))["status"]["replies"]
         self.assertEqual(e["numeros"]["total"], total)
         self.assertLess(e["numeros"]["lidas"], 0.9 * total)
         # o total do X conta respostas apagadas e ocultas; quem leu até o fim leu o que existe
@@ -191,7 +191,7 @@ class TestLerX(unittest.TestCase):
         with Rede(c):
             res = X.ler(c["url"])
         self.assertGreater(res["etapas"]["artigo"]["numeros"]["palavras"], 2000)
-        status = json.loads((GRAVADOS / c["gravado"]["status"]).read_text())
+        status = json.loads((GRAVADOS / c["gravado"]["status"]).read_text(encoding="utf-8"))
         status["status"]["article"]["content"]["blocks"] = status["status"]["article"]["content"]["blocks"][:1]
         with Rede(c, {f"{X.FX}/status/{X.post_id(c['url'])}": json.dumps(status).encode()}):
             res = X.ler(c["url"])
@@ -206,7 +206,7 @@ class TestLerX(unittest.TestCase):
 
     def test_14_video_sem_legenda_cai_para_a_reserva(self):
         c = caso("post com vídeo de demonstração")
-        status = json.loads((GRAVADOS / c["gravado"]["status"]).read_text())
+        status = json.loads((GRAVADOS / c["gravado"]["status"]).read_text(encoding="utf-8"))
         for v in status["status"]["media"]["videos"]:
             v["captions"] = []
         antes = (X.fala_por_whisper, N.requisitos)
@@ -224,7 +224,7 @@ class TestLerX(unittest.TestCase):
 
     def _video_pela_reserva(self, whisper, mexer=None):
         c = caso("post com vídeo de demonstração")
-        status = json.loads((GRAVADOS / c["gravado"]["status"]).read_text())
+        status = json.loads((GRAVADOS / c["gravado"]["status"]).read_text(encoding="utf-8"))
         for v in status["status"]["media"]["videos"]:
             v["captions"] = []
         if mexer:
@@ -265,7 +265,7 @@ class TestLerX(unittest.TestCase):
         antes = X.conversa_fx
         c = caso("post com vídeo e legenda do X")
         resp = [{"id": str(i), "text": "oi", "replying_to": {"status": X.post_id(c["url"])}} for i in range(3)]
-        status = json.loads((GRAVADOS / c["gravado"]["status"]).read_text())
+        status = json.loads((GRAVADOS / c["gravado"]["status"]).read_text(encoding="utf-8"))
         status["status"]["replies"] = 10
         try:
             for motivo, esperado in (("fim", "ok"), ("limite", "ok"), ("erro", "parcial")):
@@ -277,7 +277,7 @@ class TestLerX(unittest.TestCase):
             X.conversa_fx = antes
 
     def test_15_legenda_vira_falas_com_tempo(self):
-        texto = X.vtt_para_texto((GRAVADOS / "legenda-javilopen.vtt").read_text())
+        texto = X.vtt_para_texto((GRAVADOS / "legenda-javilopen.vtt").read_text(encoding="utf-8"))
         self.assertTrue(texto.startswith("[0:01] What do you remember most about D-Day?"))
         self.assertNotIn("<X-word-ms", texto)
 
@@ -299,11 +299,11 @@ class TestFetchSourceComConector(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(out["method"], "conector-x")
         self.assertRegex(Path(out["path"]).name, r"^x-alex.*2133562302611734973\.md$")
-        texto = Path(out["path"]).read_text()
+        texto = Path(out["path"]).read_text(encoding="utf-8")
         self.assertIn("## Artigo: How to make", texto)
         self.assertIn("tipo: post", texto)
         self.assertIn("completa: nao", texto)  # os comentários vieram parciais
-        registro = (self.root / ".wiki" / "capturas.jsonl").read_text().splitlines()
+        registro = (self.root / ".wiki" / "capturas.jsonl").read_text(encoding="utf-8").splitlines()
         self.assertEqual(json.loads(registro[-1])["conector"], "x")
 
     def test_21_sem_fxtwitter_cai_no_scrapecreators(self):
@@ -327,7 +327,7 @@ class TestFetchSourceComConector(unittest.TestCase):
         def roda(cmd, **k):
             chamados.append(cmd[0])
             if cmd[0] == "whisper":
-                (Path(cmd[cmd.index("--output_dir") + 1]) / "v.vtt").write_text("WEBVTT\n\n00:00.000 --> 00:02.000\nola mundo\n")
+                (Path(cmd[cmd.index("--output_dir") + 1]) / "v.vtt").write_text("WEBVTT\n\n00:00.000 --> 00:02.000\nola mundo\n", encoding="utf-8")
         X.subprocess.run = roda
         try:
             fala = X.fala_por_whisper("https://x.com/a/status/1", 1, "https://video.twimg.com/v.mp4")
@@ -355,9 +355,9 @@ class TestFetchSourceComConector(unittest.TestCase):
             if cmd[0] == "whisper-cli":
                 if self.cpp_quebra:
                     raise OSError("quebrou")
-                Path(cmd[cmd.index("-of") + 1] + ".vtt").write_text("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nola\n")
+                Path(cmd[cmd.index("-of") + 1] + ".vtt").write_text("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nola\n", encoding="utf-8")
             if cmd[0] == "whisper":
-                (Path(cmd[cmd.index("--output_dir") + 1]) / "v.vtt").write_text("WEBVTT\n\n00:00.000 --> 00:02.000\nreserva\n")
+                (Path(cmd[cmd.index("--output_dir") + 1]) / "v.vtt").write_text("WEBVTT\n\n00:00.000 --> 00:02.000\nreserva\n", encoding="utf-8")
         X.subprocess.run = roda
         X.modelo_whisper_cpp = lambda: "/modelos/ggml-small.bin"
         X.shutil.which = lambda prog: "/bin/" + prog
@@ -365,7 +365,7 @@ class TestFetchSourceComConector(unittest.TestCase):
             with tempfile.TemporaryDirectory() as td:
                 video = Path(td) / "v.mp4"
                 video.write_bytes(b"0")
-                self.assertIn("ola", X._transcrever(video, Path(td)).read_text())
+                self.assertIn("ola", X._transcrever(video, Path(td)).read_text(encoding="utf-8"))
                 self.assertEqual(chamados, ["ffmpeg", "whisper-cli"])
                 self.sem_som = True
                 self.assertIsNone(X._transcrever(video, Path(td)))  # vídeo sem trilha de som: ouvido, sem fala
@@ -374,7 +374,7 @@ class TestFetchSourceComConector(unittest.TestCase):
             with tempfile.TemporaryDirectory() as td:
                 video = Path(td) / "v.mp4"
                 video.write_bytes(b"0")
-                self.assertIn("reserva", X._transcrever(video, Path(td)).read_text())
+                self.assertIn("reserva", X._transcrever(video, Path(td)).read_text(encoding="utf-8"))
                 self.assertEqual(chamados, ["ffmpeg", "whisper-cli", "whisper"])
         finally:
             X.subprocess.run, X.modelo_whisper_cpp, X.shutil.which = antes
@@ -431,12 +431,12 @@ class TestEntradaX(unittest.TestCase):
         self.assertEqual(r["novos"][0]["url"], "https://x.com/ana/status/9")
         self.assertEqual(api.chamadas[2][1]["pagination_token"], "p2")
         self.assertEqual(r["custo_estimado_usd"], 0.003)
-        estado = json.loads((self.root / ".wiki" / "x-entrada.json").read_text())
+        estado = json.loads((self.root / ".wiki" / "x-entrada.json").read_text(encoding="utf-8"))
         self.assertEqual(estado["salvos"]["ultimo_id"], "9")
 
     def test_31_rodada_seguinte_para_no_ultimo_visto(self):
         (self.root / ".wiki").mkdir()
-        (self.root / ".wiki" / "x-entrada.json").write_text(json.dumps({"curtidas": {"ultimo_id": "8"}}))
+        (self.root / ".wiki" / "x-entrada.json").write_text(json.dumps({"curtidas": {"ultimo_id": "8"}}), encoding="utf-8")
         pag = {"data": [_tweet(10), _tweet(9), _tweet(8), _tweet(7)], "meta": {"next_token": "p2"}}
         with ApiFalsa({"/users/me": {"data": {"id": "42"}}, "/users/42/liked_tweets": [pag]}) as api:
             r = EN.listar(self.root, "curtidas")
@@ -461,7 +461,7 @@ class TestIscaX(unittest.TestCase):
         self.tmp.cleanup()
 
     def ligar(self, **opcoes):
-        N.CONFIG.write_text(json.dumps({"x": {"isca": opcoes}}))
+        N.CONFIG.write_text(json.dumps({"x": {"isca": opcoes}}), encoding="utf-8")
 
     def test_40_reconhece_o_pedido(self):
         casos = {"Comment AGENT and I'll DM you the guide": "AGENT",
@@ -499,7 +499,7 @@ class TestIscaX(unittest.TestCase):
             IS.rodada(self.root, [self._post(1, 1, pede)])
             IS.rodada(self.root, [self._post(1, 1, pede)])
         self.assertEqual(api.chamadas, [])
-        estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text())
+        estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text(encoding="utf-8"))
         self.assertEqual(estado["1"]["estado"], "esperando_dm")
         self.assertEqual(estado["1"]["pede_ao_dono"], ['comentar "NEWS"', "seguir @ana", "curtir o post"])
         self.assertEqual([a["acao"] for a in estado["1"]["acoes"]], ["pediu ao dono"])  # uma vez só
@@ -527,7 +527,7 @@ class TestIscaX(unittest.TestCase):
         self.assertEqual([c for c, _, _ in api.chamadas], ["/users/by/username/ana"])  # o id do autor, uma vez
         self.assertEqual(pedidas, ["5"])  # só a conversa com o autor do post, nunca /dm_events
         self.assertEqual(r["estados"]["1"], "material_guardado")
-        estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text())
+        estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text(encoding="utf-8"))
         self.assertEqual([a["acao"] for a in estado["1"]["acoes"]], ["pediu ao dono", "leu a DM", "baixou"])
         # a DM anterior ao post e a mensagem do próprio dono não contam
         self.assertEqual(estado["1"]["dm"]["links"], ["https://exemplo.com/guia"])
@@ -543,7 +543,7 @@ class TestIscaX(unittest.TestCase):
         finally:
             IS.CH.pronto = antes
         self.assertEqual((r["estados"]["1"], api.chamadas), ("esperando_dm", []))
-        estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text())
+        estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text(encoding="utf-8"))
         self.assertEqual(estado["1"]["acoes"][-1]["acao"], "não leu a DM")
         self.assertIn("destravado", estado["1"]["acoes"][-1]["motivo"])
 
@@ -555,9 +555,9 @@ class TestIscaX(unittest.TestCase):
             r = IS.rodada(self.root, [self._post(1, 300), self._post(2, 1)])
             self.assertEqual((r["estados"]["1"], r["estados"]["2"]), ("antigo", "esperando_dm"))
             arq = self.root / ".wiki" / "x-isca.json"
-            estado = json.loads(arq.read_text())
+            estado = json.loads(arq.read_text(encoding="utf-8"))
             estado["2"]["data"] = self._post(2, 9)["data"]  # passaram 9 dias sem DM
-            arq.write_text(json.dumps(estado))
+            arq.write_text(json.dumps(estado), encoding="utf-8")
             lidas = len(api.chamadas)
             r = IS.rodada(self.root, [])
         self.assertEqual(r["estados"]["2"], "sem_dm")
@@ -572,7 +572,7 @@ class TestIscaX(unittest.TestCase):
         finally:
             IS.dms_com_links = antes
         self.assertEqual(r["estados"]["1"], "esperando_dm")
-        estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text())
+        estado = json.loads((self.root / ".wiki" / "x-isca.json").read_text(encoding="utf-8"))
         self.assertEqual(estado["1"]["acoes"][-1]["acao"], "não leu a DM")
 
     def test_43_formulario_de_email_e_links_do_email(self):
@@ -726,10 +726,10 @@ class TestPaginaQuePedeEmail(unittest.TestCase):
         (root / "raw" / "articles").mkdir(parents=True)
         (root / ".wiki").mkdir()
         previa = root / "raw" / "articles" / "artigo.md"
-        previa.write_text("Comeco do artigo.\n")
+        previa.write_text("Comeco do artigo.\n", encoding="utf-8")
         (root / ".wiki" / "x-isca.json").write_text(json.dumps({"7": {
             "url": "https://x.com/ana/status/7", "autor": "ana", "palavra": "KIT", "trecho": "", "acoes": [],
-            "estado": "com_link", "data": "", "dm": {"links": ["https://exemplo.com/p/a"]}}}))
+            "estado": "com_link", "data": "", "dm": {"links": ["https://exemplo.com/p/a"]}}}), encoding="utf-8")
         antes = (CXA.pronta, CXA.criar, CXA.mensagens, CXA.limpar, IS.enviar_formulario, IS.guardar_material,
                  N.abrir, IS.time.sleep, N.ligado, IS.time.time)
         self.chamadas = []
@@ -747,14 +747,14 @@ class TestPaginaQuePedeEmail(unittest.TestCase):
         try:
             r = IS.rodada(root, [], espera_email=30)
             if self.segunda:
-                estado = json.loads((root / ".wiki" / "x-isca.json").read_text())
+                estado = json.loads((root / ".wiki" / "x-isca.json").read_text(encoding="utf-8"))
                 estado["7"]["estado"] = "com_link"
-                (root / ".wiki" / "x-isca.json").write_text(json.dumps(estado))
+                (root / ".wiki" / "x-isca.json").write_text(json.dumps(estado), encoding="utf-8")
                 r = IS.rodada(root, [], espera_email=30)
         finally:
             (CXA.pronta, CXA.criar, CXA.mensagens, CXA.limpar, IS.enviar_formulario, IS.guardar_material,
              N.abrir, IS.time.sleep, N.ligado, IS.time.time) = antes
-        return r, json.loads((root / ".wiki" / "x-isca.json").read_text())["7"], previa
+        return r, json.loads((root / ".wiki" / "x-isca.json").read_text(encoding="utf-8"))["7"], previa
 
     segunda = False
 
@@ -762,7 +762,7 @@ class TestPaginaQuePedeEmail(unittest.TestCase):
         r, item, previa = self._rodada(self._pagina())
         self.assertEqual(r["estados"]["7"], "material_guardado")
         self.assertNotEqual(item["material"], str(previa))
-        texto = Path(item["material"]).read_text()
+        texto = Path(item["material"]).read_text(encoding="utf-8")
         self.assertIn("# Artigo Teste", texto)
         self.assertIn("Paragrafo 7", texto)
         self.assertIn("https://github.com/a/kit", texto)
@@ -824,14 +824,14 @@ class TestAnexosX(unittest.TestCase):
         code, out = F.guardar_arquivo(self.root, "Guia Completo.md", md, "text/markdown", "email:isca-9@d.com/Guia Completo.md",
                                       veio_de="https://x.com/a/status/9")
         self.assertEqual(code, 0, out)
-        texto = Path(out["path"]).read_text()
+        texto = Path(out["path"]).read_text(encoding="utf-8")
         self.assertIn("conteúdo útil", texto)
         self.assertIn("veio_de", texto)
         code, out = F.guardar_arquivo(self.root, "plano.docx", self._docx("Plano de aula\n" + "passo importante " * 10),
                                       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                                       "email:isca-9@d.com/plano.docx")
         self.assertEqual(code, 0, out)
-        self.assertIn("passo importante", Path(out["path"]).read_text())
+        self.assertIn("passo importante", Path(out["path"]).read_text(encoding="utf-8"))
 
     def test_72_tipo_nao_suportado_e_recusado(self):
         code, out = F.guardar_arquivo(self.root, "pacote.zip", b"PK\x03\x04" + b"0" * 100, "application/zip", "email:x/p.zip")
@@ -891,14 +891,14 @@ class TestRotinaX(unittest.TestCase):
         if url in self.falha:
             return {"ok": False, "erro": "fora do ar"}
         arq = self.root / "raw" / "articles" / (url.rsplit("/", 1)[-1] + ".md")
-        arq.write_text("post\n")
+        arq.write_text("post\n", encoding="utf-8")
         return {"ok": True, "path": str(arq), "ja_existia": False}
 
     def _isca(self, **campos):
         item = {"url": "https://x.com/ana/status/7", "autor": "ana", "palavra": "KIT", "estado": "esperando_dm",
                 "acoes": [{"quando": "2026-12-19T05:00:00", "acao": "pediu ao dono"}],
                 "pede_ao_dono": ['comentar "KIT"', "seguir @ana"], **campos}
-        (self.root / ".wiki" / "x-isca.json").write_text(json.dumps({"7": item}))
+        (self.root / ".wiki" / "x-isca.json").write_text(json.dumps({"7": item}), encoding="utf-8")
 
     AGORA = __import__("datetime").datetime(2026, 12, 19, 8, 0)
 
@@ -907,7 +907,7 @@ class TestRotinaX(unittest.TestCase):
         self.assertEqual((r["novos"], r["capturados"], r["falharam"], r["erros"]), (1, 1, 0, []))
         a = RT.avisos(self.root, self.AGORA)
         self.assertEqual(a["esperando"]["quantos"], 1)
-        (self.root / "sources" / "1.md").write_text("# estudo\n")  # a skill fez a página
+        (self.root / "sources" / "1.md").write_text("# estudo\n", encoding="utf-8")  # a skill fez a página
         self.assertEqual(RT.avisos(self.root, self.AGORA)["esperando"]["quantos"], 0)
 
     def test_101_post_que_falhou_volta_nas_noites_seguintes_e_depois_para(self):
@@ -942,7 +942,7 @@ class TestRotinaX(unittest.TestCase):
         self.assertTrue(RT.feito(self.root, "7"))
         self.assertFalse(RT.feito(self.root, "não existe"))
         self.assertEqual(RT.avisos(self.root, self.AGORA)["fazer"], [])
-        self.assertEqual(json.loads((self.root / ".wiki" / "x-isca.json").read_text())["7"]["estado"], "esperando_dm")
+        self.assertEqual(json.loads((self.root / ".wiki" / "x-isca.json").read_text(encoding="utf-8"))["7"]["estado"], "esperando_dm")
 
     def test_104_resultado_do_post_isca_aparece_por_poucos_dias(self):
         for estado, tipo in (("so_a_previa", "so_a_previa"), ("material_guardado", "chegou"), ("sem_dm", "sem_dm"),
@@ -956,7 +956,7 @@ class TestRotinaX(unittest.TestCase):
 
     def test_105_chat_travado_e_rodada_parada_viram_aviso(self):
         self._isca(dono_fez=True, acoes=[{"quando": "2026-12-19T05:00:00", "acao": "não leu a DM"}])
-        (self.root / ".wiki" / "x-rotina.json").write_text(json.dumps({"ultima": {"quando": "2026-12-15T05:00:00"}}))
+        (self.root / ".wiki" / "x-rotina.json").write_text(json.dumps({"ultima": {"quando": "2026-12-15T05:00:00"}}), encoding="utf-8")
         a = RT.avisos(self.root, self.AGORA)
         self.assertEqual([i["tipo"] for i in a["fazer"]], ["chat"])
         self.assertEqual([i["tipo"] for i in a["saber"]], ["parada"])
@@ -1025,14 +1025,14 @@ class TestConectorNovoEntraSozinho(unittest.TestCase):
         self.assertIn("Texto de exemplo do item 123", texto)
         self.assertIn("tipo: post", texto)
         self.assertIn("completa: sim", texto)
-        linha = json.loads((self.root / ".wiki" / "capturas.jsonl").read_text().splitlines()[0])
+        linha = json.loads((self.root / ".wiki" / "capturas.jsonl").read_text(encoding="utf-8").splitlines()[0])
         self.assertEqual((linha["conector"], linha["tentativas"][0]["caminho"]), ("falso", "api-publica"))
 
     def test_111_conector_sem_rotina_ou_sem_uso_nao_aparece_na_revisao(self):
         import wiki_revisao as RV
         self.assertIsNone(N.modulo("falso", "rotina"))
         (self.root / ".wiki").mkdir()
-        (self.root / ".wiki" / "falso-rotina.json").write_text("{}")
+        (self.root / ".wiki" / "falso-rotina.json").write_text("{}", encoding="utf-8")
         self.assertEqual(RV.avisos_dos_conectores(self.root), {})  # em uso, mas sem rotina.py
         (self.pasta / "rotina.py").write_text(self.ROTINA, encoding="utf-8")
         (self.root / ".wiki" / "falso-rotina.json").unlink()
@@ -1042,7 +1042,7 @@ class TestConectorNovoEntraSozinho(unittest.TestCase):
         import wiki_revisao as RV
         (self.pasta / "rotina.py").write_text(self.ROTINA, encoding="utf-8")
         (self.root / ".wiki").mkdir()
-        (self.root / ".wiki" / "falso-rotina.json").write_text("{}")
+        (self.root / ".wiki" / "falso-rotina.json").write_text("{}", encoding="utf-8")
         avisos = RV.avisos_dos_conectores(self.root)
         self.assertEqual(list(avisos), ["falso"])
         saida = "\n".join(RV.texto_dos_conectores(avisos))
@@ -1053,7 +1053,7 @@ class TestConectorNovoEntraSozinho(unittest.TestCase):
         import wiki_revisao as RV
         (self.pasta / "rotina.py").write_text("def avisos(root):\n    raise RuntimeError('quebrou')\n", encoding="utf-8")
         (self.root / ".wiki").mkdir()
-        (self.root / ".wiki" / "falso-rotina.json").write_text("{}")
+        (self.root / ".wiki" / "falso-rotina.json").write_text("{}", encoding="utf-8")
         avisos = RV.avisos_dos_conectores(self.root)
         self.assertIn("RuntimeError: quebrou", avisos["falso"]["saber"][0]["texto"])
         saida = "\n".join(RV.texto_dos_conectores(avisos))

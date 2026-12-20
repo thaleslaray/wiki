@@ -627,7 +627,7 @@ def gh_api(path: str, accept: str | None = None):
     cmd = ["gh", "api", path] + (["-H", f"Accept: {accept}"] if accept else [])
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=60,
-                           env=dict(os.environ, GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1"))
+                           env=dict(os.environ, GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1"), encoding="utf-8", errors="replace")
     except subprocess.TimeoutExpired:
         raise GhErro("o gh api não respondeu em 60 s")
     if r.returncode != 0:
@@ -642,7 +642,7 @@ def _clonar(clone: str, dest: Path) -> bool:
         return False
     try:
         r = subprocess.run(["git", "clone", "--depth", "1", "--quiet", clone, str(dest)], capture_output=True,
-                           text=True, timeout=240, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+                           text=True, timeout=240, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"), encoding="utf-8", errors="replace")
     except subprocess.TimeoutExpired:
         return False
     return r.returncode == 0
@@ -883,7 +883,7 @@ def _repo_pick(root: Path) -> list[Path]:
         if name.startswith("readme") and f.suffix.lower() in (".md", ".rst", ""):
             return 5
         return None
-    picked = [(rank(f), str(f.relative_to(root)), f) for f in files]
+    picked = [(rank(f), f.relative_to(root).as_posix(), f) for f in files]
     return [f for r, _, f in sorted(x for x in picked if x[0] is not None)]
 
 
@@ -901,15 +901,15 @@ def via_repo(clone: str, url: str):
         dest = Path(td) / "repo"
         r = subprocess.run(["git", "clone", "--depth", "1", "--filter=blob:limit=2m", "--quiet", clone, str(dest)],
                            capture_output=True, text=True, timeout=240,
-                           env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+                           env=dict(os.environ, GIT_TERMINAL_PROMPT="0"), encoding="utf-8", errors="replace")
         if r.returncode != 0:
             return None
-        sha = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-        all_files = sorted(str(f.relative_to(dest)) for f in dest.rglob("*")
+        sha = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
+        all_files = sorted(f.relative_to(dest).as_posix() for f in dest.rglob("*")
                            if f.is_file() and ".git" not in f.relative_to(dest).parts)
         parts, total, low_total, read, out = [], 0, 0, [], []
         for f in _repo_pick(dest):
-            rel = str(f.relative_to(dest))
+            rel = f.relative_to(dest).as_posix()
             low = _repo_low(f.relative_to(dest))
             if _repo_traducao(f.relative_to(dest)):
                 out.append(f"{rel}: tradução (fica o original e o português)")
@@ -1392,7 +1392,7 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
                         pf = Path(td) / "a.pdf"
                         pf.write_bytes(body)
                         subprocess.run(["pdftotext", "-enc", "UTF-8", str(pf), str(pf.with_suffix(".txt"))], check=True)
-                        text = pf.with_suffix(".txt").read_text(errors="replace")
+                        text = pf.with_suffix(".txt").read_text(errors="replace", encoding="utf-8")
                     method = "pdftotext"
                 if not text or len(text.strip()) < 200:
                     crw = LW.via_crw(url)
@@ -1495,7 +1495,7 @@ def guardar_arquivo(root: Path, nome: str, dados: bytes, tipo: str, url: str, ve
             pf = Path(td) / "a.pdf"
             pf.write_bytes(dados)
             subprocess.run(["pdftotext", "-enc", "UTF-8", str(pf), str(pf.with_suffix(".txt"))], check=True)
-            text = pf.with_suffix(".txt").read_text(errors="replace")
+            text = pf.with_suffix(".txt").read_text(errors="replace", encoding="utf-8")
         if len(text.strip()) < 200:
             return 3, {"ok": False, "error": "anexo em PDF sem camada de texto (escaneado): leia com o Read",
                        "url": url}

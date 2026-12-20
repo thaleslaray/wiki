@@ -51,7 +51,7 @@ def pronto() -> str | None:
 def _xdk(pedido: dict) -> dict:
     """Roda uma operação no ambiente do Chat XDK. Tudo vai pela entrada padrão, nada pela linha de comando."""
     r = subprocess.run([str(python_xdk()), "-I", str(Path(__file__).resolve()), "_xdk"], input=json.dumps(pedido),
-                       capture_output=True, text=True, timeout=TEMPO)
+                       capture_output=True, text=True, timeout=TEMPO, encoding="utf-8", errors="replace")
     try:
         return json.loads(r.stdout)
     except ValueError:

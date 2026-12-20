@@ -61,7 +61,7 @@ def main() -> int:
         f.write(entry)
     print(f"assunto e tags gravados em {schema}")
     r = subprocess.run([sys.executable, str(Path(__file__).with_name("wiki_commit.py")),
-                        "update: assunto e tags definidos", "--wiki", str(root)], capture_output=True, text=True)
+                        "update: assunto e tags definidos", "--wiki", str(root)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     print((r.stdout or r.stderr).strip())
     return 0
 

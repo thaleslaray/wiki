@@ -61,7 +61,7 @@ class TestCofre(unittest.TestCase):
 
     def test_04_indice_guarda_so_nomes(self):
         SEG.guardar("WIKI_TESTE_CHAVE", "valor-secreto-123")
-        indice = (Path(self.tmp.name) / "segredos-nomes.json").read_text()
+        indice = (Path(self.tmp.name) / "segredos-nomes.json").read_text(encoding="utf-8")
         self.assertIn("WIKI_TESTE_CHAVE", indice)
         self.assertNotIn("valor-secreto-123", indice)
 
@@ -82,7 +82,7 @@ class TestCofre(unittest.TestCase):
 
     def test_07_importar_traz_so_as_conhecidas_e_renomeia_o_apelido(self):
         env = Path(self.tmp.name) / "outro.env"
-        env.write_text("X_OAUTH2_CLIENT_ID=abc123\nOUTRA_CHAVE=nao-traz\nGMAIL_ADDRESS='dono@exemplo.com'\n")
+        env.write_text("X_OAUTH2_CLIENT_ID=abc123\nOUTRA_CHAVE=nao-traz\nGMAIL_ADDRESS='dono@exemplo.com'\n", encoding="utf-8")
         dados = SEG._ler_env(env)
         nomes = [n for n in SEG.CONHECIDAS if n in dados]
         for n in nomes:

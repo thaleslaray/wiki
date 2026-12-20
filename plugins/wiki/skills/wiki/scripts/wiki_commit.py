@@ -25,7 +25,7 @@ import wikilib as W  # noqa: E402
 
 
 def git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=check)
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=check, encoding="utf-8", errors="replace")
 
 
 def main() -> int:
@@ -66,7 +66,7 @@ def main() -> int:
     if not git(root, "config", "user.email", check=False).stdout.strip():
         ident = ["-c", "user.name=llm-wiki", "-c", "user.email=llm-wiki@local"]
     r = subprocess.run(["git", "-C", str(root), *ident, "commit", "-q", "-m", a.mensagem],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         print("o commit falhou: " + (r.stderr.strip() or r.stdout.strip()), file=sys.stderr)
         return 1

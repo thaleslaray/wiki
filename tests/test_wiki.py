@@ -44,7 +44,7 @@ teste
 
 
 def run(script, *args, check=False):
-    r = subprocess.run([sys.executable, "-I", str(S / script), *args], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-I", str(S / script), *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if check and r.returncode != 0:
         raise AssertionError(r.stdout + r.stderr)
     return r
@@ -135,7 +135,7 @@ class TestLint(unittest.TestCase):
         self.assertTrue(self.w.has("index", "fora do índice"))
 
     def test_09_index_points_to_missing_page(self):
-        self.w.write("index.md", (self.w.root / "index.md").read_text() + "- [[fantasma]] — x\n")
+        self.w.write("index.md", (self.w.root / "index.md").read_text(encoding="utf-8") + "- [[fantasma]] — x\n")
         self.assertTrue(self.w.has("index", "fantasma"))
 
     def test_10_missing_required_field(self):
@@ -160,7 +160,7 @@ class TestLint(unittest.TestCase):
 
     def test_14_raw_drift(self):
         p = self.w.root / "raw/articles/src.md"
-        p.write_text(p.read_text() + "editado\n")
+        p.write_text(p.read_text(encoding="utf-8") + "editado\n", encoding="utf-8")
         self.assertTrue(self.w.has("drift"))
 
     def test_15_raw_without_frontmatter(self):
@@ -183,7 +183,7 @@ class TestLint(unittest.TestCase):
     def test_19_stale_page(self):
         self.w.write("raw/articles/nova.md", "fala de Alpha de novo\n")
         run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/nova.md"), "--date", "2026-12-15", check=True)
-        self.w.write("concepts/alpha.md", (self.w.root / "concepts/alpha.md").read_text().replace("updated: 2026-12-01", "updated: 2026-01-01").replace("created: 2026-12-01", "created: 2026-01-01"))
+        self.w.write("concepts/alpha.md", (self.w.root / "concepts/alpha.md").read_text(encoding="utf-8").replace("updated: 2026-12-01", "updated: 2026-01-01").replace("created: 2026-12-01", "created: 2026-01-01"))
         self.assertTrue(self.w.has("stale"))
 
     def test_20_page_too_long(self):
@@ -238,7 +238,7 @@ class TestLint(unittest.TestCase):
         self.assertFalse(self.w.has("citation"))
 
     def test_28c_citations_viewer_pairs_claim_and_lines(self):
-        src = (self.w.root / "raw/articles/src.md").read_text().splitlines()
+        src = (self.w.root / "raw/articles/src.md").read_text(encoding="utf-8").splitlines()
         n = src.index("uma fonte sobre Alpha e Beta") + 1  # line number after the stamped frontmatter
         self.w.page("concepts/alpha.md", "Alpha", "concept", ["rag"], f"[[beta]] [[gamma]]\n\nFala de Alpha e Beta. ^[raw/articles/src.md:{n}-{n}]")
         out = run("wiki_citations.py", "concepts/alpha.md", "--wiki", str(self.w.root), check=True).stdout
@@ -305,36 +305,36 @@ class TestHashAndIndex(unittest.TestCase):
 
     def test_34_stamp_is_idempotent(self):
         p = self.w.root / "raw/articles/src.md"
-        before = p.read_text()
+        before = p.read_text(encoding="utf-8")
         run("raw_hash.py", "stamp", str(p), check=True)
-        self.assertEqual(before, p.read_text())
+        self.assertEqual(before, p.read_text(encoding="utf-8"))
 
     def test_35_check_new_unchanged_changed(self):
         raw = str(self.w.root / "raw")
         self.assertTrue(run("raw_hash.py", "check", raw, "--url", "https://x.test/a").stdout.startswith("unchanged"))
         self.assertEqual(run("raw_hash.py", "check", raw, "--url", "https://x.test/b").stdout.strip(), "new")
         p = self.w.root / "raw/articles/src.md"
-        p.write_text(p.read_text() + "mais\n")
+        p.write_text(p.read_text(encoding="utf-8") + "mais\n", encoding="utf-8")
         self.assertTrue(run("raw_hash.py", "check", raw, "--url", "https://x.test/a").stdout.startswith("changed"))
 
     def test_36_numbered_matches_file_lines(self):
         p = self.w.root / "raw/articles/src.md"
         out = run("raw_hash.py", "numbered", str(p), "--from", "6", "--to", "6", check=True).stdout
-        self.assertIn(p.read_text().splitlines()[5], out)
+        self.assertIn(p.read_text(encoding="utf-8").splitlines()[5], out)
 
     def test_37_index_from_summary_and_stable_check(self):
-        idx = (self.w.root / "index.md").read_text()
+        idx = (self.w.root / "index.md").read_text(encoding="utf-8")
         self.assertIn("[[alpha]] — resumo de Alpha", idx)  # title == file name: short link
         self.w.page("concepts/delta.md", "Delta Força", "concept", ["rag"], "[[alpha]] [[beta]]")
         self.w.reindex()
-        self.assertIn("[[delta|Delta Força]] — resumo de Delta Força", (self.w.root / "index.md").read_text())
+        self.assertIn("[[delta|Delta Força]] — resumo de Delta Força", (self.w.root / "index.md").read_text(encoding="utf-8"))
         self.assertEqual(run("wiki_index.py", "--wiki", str(self.w.root), "--check").returncode, 0)
 
     def test_38_index_keeps_old_summary_when_frontmatter_has_none(self):
         self.w.write("index.md", "# Wiki Index\n## Concepts\n- [[novo]] — resumo antigo que eu escrevi\n")
         self.w.write("concepts/novo.md", "---\ntitle: novo\ncreated: 2026-12-01\nupdated: 2026-12-01\ntype: concept\ntags: [rag]\nsources: [raw/articles/src.md]\n---\n[[alpha]] [[beta]]\n")
         self.w.reindex()
-        self.assertIn("resumo antigo que eu escrevi", (self.w.root / "index.md").read_text())
+        self.assertIn("resumo antigo que eu escrevi", (self.w.root / "index.md").read_text(encoding="utf-8"))
 
     def test_39_init_creates_and_refuses_existing(self):
         with tempfile.TemporaryDirectory() as t:
@@ -342,14 +342,14 @@ class TestHashAndIndex(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             for f in ("SCHEMA.md", "index.md", "log.md", "CLAUDE.md"):
                 self.assertTrue((Path(t) / f).exists(), f)
-            self.assertIn("Domínio X", (Path(t) / "SCHEMA.md").read_text())
+            self.assertIn("Domínio X", (Path(t) / "SCHEMA.md").read_text(encoding="utf-8"))
             self.assertNotEqual(run("wiki_init.py", "--wiki", t, "--domain", "y", "--tags", TAGS).returncode, 0)
             d = json.loads(run("wiki_lint.py", "--wiki", t, "--json").stdout)
             self.assertEqual(d["counts"]["error"], 0)
 
     def test_40_wiki_path_env_is_used(self):
         env = dict(os.environ, WIKI_PATH=str(self.w.root))
-        r = subprocess.run([sys.executable, "-I", str(S / "wiki_lint.py"), "--json"], capture_output=True, text=True, env=env)
+        r = subprocess.run([sys.executable, "-I", str(S / "wiki_lint.py"), "--json"], capture_output=True, text=True, env=env, encoding="utf-8", errors="replace")
         self.assertEqual(json.loads(r.stdout)["wiki"], str(self.w.root.resolve()))
 
 
@@ -360,10 +360,10 @@ class TestWikiLocation(unittest.TestCase):
     def where(self, *args, cwd=None, env_extra=None, home=None):
         env = {k: v for k, v in os.environ.items() if k != "WIKI_PATH"}
         if home:
-            env["HOME"] = str(home)
+            env["HOME"] = env["USERPROFILE"] = str(home)  # no Windows a pasta do usuário é USERPROFILE
         env.update(env_extra or {})
         r = subprocess.run([sys.executable, "-I", str(S / "wikilib.py"), *args],
-                           capture_output=True, text=True, env=env, cwd=cwd)
+                           capture_output=True, text=True, env=env, cwd=cwd, encoding="utf-8", errors="replace")
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.strip()
 
@@ -376,7 +376,7 @@ class TestWikiLocation(unittest.TestCase):
         with tempfile.TemporaryDirectory() as h, tempfile.TemporaryDirectory() as other:
             home = Path(h).resolve()
             for f in ("SCHEMA.md", "index.md", "log.md"):
-                (home / f).write_text("x")
+                (home / f).write_text("x", encoding="utf-8")
             got = self.where(cwd=home, home=home, env_extra={"WIKI_PATH": other})
             self.assertEqual(got, str(Path(other).resolve()))
 
@@ -390,7 +390,7 @@ class TestWikiLocation(unittest.TestCase):
             wiki = home / "Projetos" / "meu-wiki"
             (wiki / "entities").mkdir(parents=True)
             for f in ("SCHEMA.md", "index.md", "log.md"):
-                (wiki / f).write_text("x")
+                (wiki / f).write_text("x", encoding="utf-8")
             self.assertEqual(self.where(cwd=wiki, home=home), str(wiki))
             self.assertEqual(self.where(cwd=wiki / "entities", home=home), str(wiki))
 
@@ -399,7 +399,7 @@ class TestWikiLocation(unittest.TestCase):
             home = Path(h).resolve()
             clientes = home / "workspace" / "brain" / "clientes"
             clientes.mkdir(parents=True)
-            (clientes / "SCHEMA.md").write_text("x")
+            (clientes / "SCHEMA.md").write_text("x", encoding="utf-8")
             self.assertEqual(self.where(cwd=clientes, home=home), str(home / "workspace" / "wiki"))
 
 class TestCommitAndPlainLanguage(unittest.TestCase):
@@ -410,7 +410,7 @@ class TestCommitAndPlainLanguage(unittest.TestCase):
         self.w.tmp.cleanup()
 
     def git(self, *a):
-        return subprocess.run(["git", "-C", str(self.w.root), *a], capture_output=True, text=True)
+        return subprocess.run(["git", "-C", str(self.w.root), *a], capture_output=True, text=True, encoding="utf-8", errors="replace")
 
     def test_49_commit_creates_repo_and_saves(self):
         r = run("wiki_commit.py", "ingest: teste", "--wiki", str(self.w.root))
@@ -431,7 +431,7 @@ class TestCommitAndPlainLanguage(unittest.TestCase):
             subprocess.run(["git", "-C", t, "init", "-q"], check=True)
             inner = Path(t) / "wiki"
             inner.mkdir()
-            (inner / "SCHEMA.md").write_text("# s\n")
+            (inner / "SCHEMA.md").write_text("# s\n", encoding="utf-8")
             r = run("wiki_commit.py", "x", "--wiki", str(inner))
             self.assertNotEqual(r.returncode, 0)
             self.assertIn("dentro de outro repositório", r.stderr)
@@ -440,7 +440,7 @@ class TestCommitAndPlainLanguage(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             r = run("wiki_init.py", "--wiki", t, "--domain", "teste", "--tags", TAGS, "--today", TODAY, check=True)
             self.assertIn("salvo no histórico", r.stdout)
-            log = subprocess.run(["git", "-C", t, "log", "--oneline"], capture_output=True, text=True).stdout
+            log = subprocess.run(["git", "-C", t, "log", "--oneline"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
             self.assertIn("create: wiki iniciado", log)
 
     def test_53_lint_report_in_plain_portuguese(self):
@@ -482,13 +482,13 @@ class TestFetchHelpers(unittest.TestCase):
     def test_45_local_wikitext_url_saved_as_txt(self):
         with tempfile.TemporaryDirectory() as t:
             src = Path(t) / "page.txt"
-            src.write_text("{{mais fontes}}\n[[Ficheiro:x.jpg|thumb]]\n" + "conteúdo real da página. " * 20)
+            src.write_text("{{mais fontes}}\n[[Ficheiro:x.jpg|thumb]]\n" + "conteúdo real da página. " * 20, encoding="utf-8")
             wiki = Path(t) / "w"
             r = run("fetch_source.py", src.as_uri(), "--wiki", str(wiki), "--name", "pagina")
             d = json.loads(r.stdout)
             self.assertTrue(d["ok"], d)
             self.assertTrue(d["path"].endswith(".txt"), d)
-            self.assertIn("sha256:", Path(d["path"]).read_text())
+            self.assertIn("sha256:", Path(d["path"]).read_text(encoding="utf-8"))
 
 
 class TestFetchSafety(unittest.TestCase):
@@ -632,7 +632,7 @@ class TestDeterministicCreation(unittest.TestCase):
     def test_63_pending_then_config_equals_one_go(self):
         with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
             run("wiki_init.py", "--wiki", a, "--today", TODAY, check=True)
-            self.assertFalse(W.is_configured((Path(a) / "SCHEMA.md").read_text()))
+            self.assertFalse(W.is_configured((Path(a) / "SCHEMA.md").read_text(encoding="utf-8")))
             d = json.loads(run("wiki_lint.py", "--wiki", a, "--json").stdout)
             self.assertTrue(any("assunto e tags" in f["message"] for f in d["findings"]))
             run("wiki_config.py", "--wiki", a, "--domain", "Estudos", "--tags", TAGS, "--today", TODAY, check=True)
@@ -643,7 +643,7 @@ class TestDeterministicCreation(unittest.TestCase):
             self.assertIn("update | Assunto e tags definidos", sa["log.md"].decode())
             d = json.loads(run("wiki_lint.py", "--wiki", a, "--json").stdout)
             self.assertEqual((d["counts"]["error"], d["counts"]["warn"], d["counts"]["review"]), (0, 0, 0), d["findings"])
-            log = subprocess.run(["git", "-C", a, "log", "--oneline"], capture_output=True, text=True).stdout
+            log = subprocess.run(["git", "-C", a, "log", "--oneline"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
             self.assertEqual(len(log.splitlines()), 2, log)
 
     def test_64_config_refuses_configured_wiki(self):
@@ -656,7 +656,7 @@ class TestDeterministicCreation(unittest.TestCase):
 
     def test_65_init_refuses_folder_with_other_things(self):
         with tempfile.TemporaryDirectory() as t:
-            (Path(t) / "meu-arquivo.txt").write_text("não é wiki")
+            (Path(t) / "meu-arquivo.txt").write_text("não é wiki", encoding="utf-8")
             r = run("wiki_init.py", "--wiki", t, "--domain", "x", "--tags", TAGS)
             self.assertEqual(r.returncode, 1)
             self.assertEqual(sorted(p.name for p in Path(t).iterdir()), ["meu-arquivo.txt"])
@@ -664,7 +664,7 @@ class TestDeterministicCreation(unittest.TestCase):
     def test_66_lint_flags_log_action_outside_list(self):
         w = Wiki()
         try:
-            with (w.root / "log.md").open("a") as f:
+            with (w.root / "log.md").open("a", encoding="utf-8") as f:
                 f.write("\n## [2026-12-17] schema | Taxonomia de tags definida\n")
             self.assertTrue(w.has("log", "ação 'schema'"))
         finally:
@@ -704,33 +704,33 @@ class TestLinkToClaude(unittest.TestCase):
     def test_71_simple_version_on_new_file(self):
         self.assertIn("ligado (versão: simples)", self.ligar("--apply"))
         import wiki_ligar as L
-        self.assertEqual(self.md.read_text(), L.SIMPLES)
+        self.assertEqual(self.md.read_text(encoding="utf-8"), L.SIMPLES)
 
     def test_72_brain_version_keeps_brain_section(self):
         self.md.parent.mkdir(parents=True)
-        self.md.write_text(self.BRAIN)
+        self.md.write_text(self.BRAIN, encoding="utf-8")
         self.assertIn("versão: com brain", self.ligar("--apply"))
         import wiki_ligar as L
-        text = self.md.read_text()
+        text = self.md.read_text(encoding="utf-8")
         self.assertTrue(text.startswith(self.BRAIN))
         self.assertTrue(text.endswith(L.COM_BRAIN))
         self.assertIn("continua indo", text)
 
     def test_73_second_apply_changes_nothing(self):
         self.ligar("--apply")
-        before = self.md.read_text()
+        before = self.md.read_text(encoding="utf-8")
         self.assertIn("já ligado", self.ligar("--apply"))
-        self.assertEqual(self.md.read_text(), before)
+        self.assertEqual(self.md.read_text(encoding="utf-8"), before)
 
     def test_74_same_file_same_result(self):
         other = Path(self.tmp.name) / "b" / "CLAUDE.md"
         other.parent.mkdir()
         self.md.parent.mkdir(parents=True)
         for f in (self.md, other):
-            f.write_text(self.BRAIN + "sem linha final")
+            f.write_text(self.BRAIN + "sem linha final", encoding="utf-8")
             run("wiki_ligar.py", "--claude-md", str(f), "--apply", check=True)
         self.assertEqual(self.md.read_bytes(), other.read_bytes())
-        self.assertIn("sem linha final\n\n\n## Wiki", self.md.read_text())
+        self.assertIn("sem linha final\n\n\n## Wiki", self.md.read_text(encoding="utf-8"))
 
 
 
@@ -749,13 +749,13 @@ class TestNewTags(unittest.TestCase):
         return run("wiki_tags.py", "add", group, tag, "--wiki", self.root, "--today", TODAY)
 
     def schema(self):
-        return (Path(self.root) / "SCHEMA.md").read_text()
+        return (Path(self.root) / "SCHEMA.md").read_text(encoding="utf-8")
 
     def test_80_add_to_existing_group(self):
         r = self.add("Criação", "3d")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("- Criação: design, video, conteudo, 3d", self.schema())
-        self.assertIn("update | Tag nova: 3d (Criação)", (Path(self.root) / "log.md").read_text())
+        self.assertIn("update | Tag nova: 3d (Criação)", (Path(self.root) / "log.md").read_text(encoding="utf-8"))
 
     def test_81_new_group_goes_before_meta(self):
         self.assertEqual(self.add("Viagens", "milhas").returncode, 0)
@@ -764,7 +764,7 @@ class TestNewTags(unittest.TestCase):
         self.assertIn("milhas", W.parse_taxonomy(s))
 
     def test_82_refusals_change_nothing(self):
-        before = (self.schema(), (Path(self.root) / "log.md").read_text())
+        before = (self.schema(), (Path(self.root) / "log.md").read_text(encoding="utf-8"))
         cases = {("IA", "ia"): "já está", ("IA", "claudes"): "parecida com 'claude'",
                  ("IA", "agente"): "parecida com 'agentes'", ("Criação", "videos"): "parecida com 'video'",
                  ("Marketing", "copywritting"): "parecida com 'copywriting'", ("IA", "Seo"): "fora do formato",
@@ -773,13 +773,13 @@ class TestNewTags(unittest.TestCase):
             r = self.add(g, tag)
             self.assertEqual(r.returncode, 2, (g, tag))
             self.assertIn(why, r.stderr)
-        self.assertEqual((self.schema(), (Path(self.root) / "log.md").read_text()), before)
+        self.assertEqual((self.schema(), (Path(self.root) / "log.md").read_text(encoding="utf-8")), before)
 
     def test_83_added_tag_passes_lint(self):
         self.add("Criação", "3d")
         alpha = Path(self.root) / "concepts" / "blender.md"
         alpha.write_text("---\ntitle: Blender\ncreated: 2026-12-17\nupdated: 2026-12-17\ntype: concept\n"
-                         "tags: [3d]\nsources: []\nsummary: Blender.\n---\nTexto.\n")
+                         "tags: [3d]\nsources: []\nsummary: Blender.\n---\nTexto.\n", encoding="utf-8")
         d = json.loads(run("wiki_lint.py", "--wiki", self.root, "--json").stdout)
         self.assertFalse([f for f in d["findings"] if f["check"] == "tags"], d["findings"])
 
@@ -802,12 +802,12 @@ class TestObsidian(unittest.TestCase):
         self.tmp.cleanup()
 
     def tpl(self, name):
-        return json.loads((SKILL / "references" / "templates" / "obsidian" / name).read_text())
+        return json.loads((SKILL / "references" / "templates" / "obsidian" / name).read_text(encoding="utf-8"))
 
     def test_90_new_wiki_has_obsidian_settings(self):
         run("wiki_init.py", "--wiki", str(self.root), "--today", TODAY, check=True)
         for name in W.OBSIDIAN_FILES:
-            self.assertEqual(json.loads((self.root / ".obsidian" / name).read_text()), self.tpl(name))
+            self.assertEqual(json.loads((self.root / ".obsidian" / name).read_text(encoding="utf-8")), self.tpl(name))
         g = self.tpl("graph.json")
         self.assertIn("-path:raw", g["search"])
         self.assertEqual({c["query"] for c in g["colorGroups"]}, {"path:" + d for d in W.WIKI_DIRS} | {W.SINTESE_QUERY})
@@ -817,32 +817,32 @@ class TestObsidian(unittest.TestCase):
 
     def test_91_folder_opened_by_obsidian_first_still_counts_as_empty(self):
         (self.root / ".obsidian").mkdir()
-        (self.root / ".obsidian" / "app.json").write_text('{"theme": "mine"}')
+        (self.root / ".obsidian" / "app.json").write_text('{"theme": "mine"}', encoding="utf-8")
         self.assertTrue(W.wiki_state(self.root).startswith("criar"))
         run("wiki_init.py", "--wiki", str(self.root), "--today", TODAY, check=True)
-        self.assertEqual(json.loads((self.root / ".obsidian" / "app.json").read_text()), {"theme": "mine"})
+        self.assertEqual(json.loads((self.root / ".obsidian" / "app.json").read_text(encoding="utf-8")), {"theme": "mine"})
 
     def test_92_aplicar_adds_only_missing_settings(self):
         run("wiki_init.py", "--wiki", str(self.root), "--today", TODAY, check=True)
         app = self.root / ".obsidian" / "app.json"
-        app.write_text('{"attachmentFolderPath": "anexos", "theme": "mine"}')
+        app.write_text('{"attachmentFolderPath": "anexos", "theme": "mine"}', encoding="utf-8")
         (self.root / ".obsidian" / "graph.json").unlink()
         run("wiki_obsidian.py", "aplicar", "--wiki", str(self.root), check=True)
-        a = json.loads(app.read_text())
+        a = json.loads(app.read_text(encoding="utf-8"))
         self.assertEqual((a["attachmentFolderPath"], a["theme"], a["alwaysUpdateLinks"]), ("anexos", "mine", True))
-        self.assertEqual(json.loads((self.root / ".obsidian" / "graph.json").read_text()), self.tpl("graph.json"))
+        self.assertEqual(json.loads((self.root / ".obsidian" / "graph.json").read_text(encoding="utf-8")), self.tpl("graph.json"))
 
     def test_94_aplicar_adds_the_new_color_groups_in_front(self):
         run("wiki_init.py", "--wiki", str(self.root), "--today", TODAY, check=True)
         g = self.root / ".obsidian" / "graph.json"
-        d = json.loads(g.read_text())
+        d = json.loads(g.read_text(encoding="utf-8"))
         meu = {"query": "tag:#minha", "color": {"a": 1, "rgb": 1}}
         d["colorGroups"] = [c for c in d["colorGroups"] if c["query"] != W.SINTESE_QUERY] + [meu]
-        g.write_text(json.dumps(d))
+        g.write_text(json.dumps(d), encoding="utf-8")
         out = run("wiki_obsidian.py", "conferir", "--wiki", str(self.root), check=True).stdout
         self.assertIn(W.SINTESE_QUERY, out)
         run("wiki_obsidian.py", "aplicar", "--wiki", str(self.root), check=True)
-        qs = [c["query"] for c in json.loads(g.read_text())["colorGroups"]]
+        qs = [c["query"] for c in json.loads(g.read_text(encoding="utf-8"))["colorGroups"]]
         self.assertEqual(qs[0], W.SINTESE_QUERY)
         self.assertIn("tag:#minha", qs)
         self.assertEqual(len(qs), len(set(qs)))
@@ -863,12 +863,12 @@ class TestObsidian(unittest.TestCase):
     def test_93_grafo_padrao_keeps_old_graph(self):
         run("wiki_init.py", "--wiki", str(self.root), "--today", TODAY, check=True)
         g = self.root / ".obsidian" / "graph.json"
-        g.write_text('{"search": "", "colorGroups": []}')
+        g.write_text('{"search": "", "colorGroups": []}', encoding="utf-8")
         run("wiki_obsidian.py", "aplicar", "--wiki", str(self.root), check=True)
-        self.assertEqual(json.loads(g.read_text())["colorGroups"], [])
+        self.assertEqual(json.loads(g.read_text(encoding="utf-8"))["colorGroups"], [])
         run("wiki_obsidian.py", "aplicar", "--grafo-padrao", "--wiki", str(self.root), check=True)
-        self.assertEqual(json.loads(g.read_text()), self.tpl("graph.json"))
-        self.assertEqual(json.loads((self.root / ".obsidian" / "graph.json.antes").read_text())["colorGroups"], [])
+        self.assertEqual(json.loads(g.read_text(encoding="utf-8")), self.tpl("graph.json"))
+        self.assertEqual(json.loads((self.root / ".obsidian" / "graph.json.antes").read_text(encoding="utf-8"))["colorGroups"], [])
 
 
 
@@ -960,13 +960,13 @@ class TestBatchFetch(unittest.TestCase):
             src = Path(t) / "fontes"
             for d in ("a", "b"):
                 (src / d).mkdir(parents=True)
-                (src / d / "nota.md").write_text(f"# Nota {d}\n" + "conteúdo de teste com texto suficiente. " * 5)
+                (src / d / "nota.md").write_text(f"# Nota {d}\n" + "conteúdo de teste com texto suficiente. " * 5, encoding="utf-8")
             lista = Path(t) / "lista.txt"
-            lista.write_text(f"- file://{src}/a/nota.md\n- file://{src}/b/nota.md\n- file://{src}/nao-existe.md\n")
+            lista.write_text(f"- file://{src}/a/nota.md\n- file://{src}/b/nota.md\n- file://{src}/nao-existe.md\n", encoding="utf-8")
             r = run("wiki_tags.py", "list", "--wiki", str(root))  # wiki is pending: fetch still works
             r = subprocess.run([sys.executable, "-I", str(S / "fetch_source.py"), "--lista", str(lista),
                                 "--wiki", str(root)], capture_output=True, text=True,
-                               env=dict(os.environ, LLM_WIKI_NO_KEYLESS="1"))
+                               env=dict(os.environ, LLM_WIKI_NO_KEYLESS="1"), encoding="utf-8", errors="replace")
             self.assertEqual(r.returncode, 5, r.stderr)
             d = json.loads(r.stdout)
             self.assertEqual((d["total"], d["ok"], d["falhas"]), (3, 2, 1))
@@ -978,7 +978,7 @@ class TestBatchFetch(unittest.TestCase):
 
     def test_112_name_only_for_one_link(self):
         r = subprocess.run([sys.executable, "-I", str(S / "fetch_source.py"), "https://example.com/a",
-                            "https://example.com/b", "--name", "x", "--dry-run"], capture_output=True, text=True)
+                            "https://example.com/b", "--name", "x", "--dry-run"], capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(r.returncode, 2)
         self.assertIn("--name vale só para um link", r.stdout)
 
@@ -988,7 +988,7 @@ class TestBatchFetch(unittest.TestCase):
             root = Path(t) / "wiki"
             run("wiki_init.py", "--wiki", str(root), "--today", TODAY, check=True)
             src = Path(t) / "nota.md"
-            src.write_text("# Nota\n" + "conteúdo de teste com texto suficiente. " * 5)
+            src.write_text("# Nota\n" + "conteúdo de teste com texto suficiente. " * 5, encoding="utf-8")
             url = f"file://{src}"
             first = json.loads(run("fetch_source.py", url, "--wiki", str(root), check=True).stdout)
             again = json.loads(run("fetch_source.py", url, "--wiki", str(root), check=True).stdout)
@@ -1021,7 +1021,7 @@ class TestDuplicataPorConteudo(unittest.TestCase):
         a, b = self.t / "a" / "nota.md", self.t / "b" / "copia.md"
         for f in (a, b):
             f.parent.mkdir()
-            f.write_text(texto)
+            f.write_text(texto, encoding="utf-8")
         first = json.loads(run("fetch_source.py", f"file://{a}", "--wiki", str(self.root), check=True).stdout)
         second = json.loads(run("fetch_source.py", f"file://{b}", "--wiki", str(self.root), check=True).stdout)
         self.assertTrue(second.get("ja_existia"))
@@ -1031,13 +1031,13 @@ class TestDuplicataPorConteudo(unittest.TestCase):
 
     def test_702_different_content_or_de_novo_is_saved(self):
         a, b = self.t / "a.md", self.t / "b.md"
-        a.write_text("# Nota A\n" + "um texto sobre a primeira coisa, longo o bastante. " * 5)
-        b.write_text("# Nota B\n" + "um texto sobre a segunda coisa, longo o bastante. " * 5)
+        a.write_text("# Nota A\n" + "um texto sobre a primeira coisa, longo o bastante. " * 5, encoding="utf-8")
+        b.write_text("# Nota B\n" + "um texto sobre a segunda coisa, longo o bastante. " * 5, encoding="utf-8")
         run("fetch_source.py", f"file://{a}", "--wiki", str(self.root), check=True)
         other = json.loads(run("fetch_source.py", f"file://{b}", "--wiki", str(self.root), check=True).stdout)
         self.assertNotIn("ja_existia", other)
         c = self.t / "c.md"
-        c.write_text(a.read_text())
+        c.write_text(a.read_text(encoding="utf-8"), encoding="utf-8")
         forced = json.loads(run("fetch_source.py", f"file://{c}", "--wiki", str(self.root), "--de-novo",
                                 check=True).stdout)
         self.assertNotIn("ja_existia", forced)
@@ -1095,10 +1095,10 @@ class TestDepth(unittest.TestCase):
     def test_121_repo_is_studied_and_the_clone_deleted(self):
         repo = self.t / "projeto"
         (repo / "docs").mkdir(parents=True)
-        (repo / "README.md").write_text("# Projeto\nfaz uma coisa útil\n")
-        (repo / "docs" / "guia.md").write_text("# Guia\npasso a passo\n")
-        (repo / "SKILL.md").write_text("---\nname: x\n---\nregras\n")
-        (repo / "app.py").write_text("print('código não entra')\n")
+        (repo / "README.md").write_text("# Projeto\nfaz uma coisa útil\n", encoding="utf-8")
+        (repo / "docs" / "guia.md").write_text("# Guia\npasso a passo\n", encoding="utf-8")
+        (repo / "SKILL.md").write_text("---\nname: x\n---\nregras\n", encoding="utf-8")
+        (repo / "app.py").write_text("print('código não entra')\n", encoding="utf-8")
         for cmd in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "a"]):
             subprocess.run(["git", "-C", str(repo), *cmd], check=True, capture_output=True)
         before = set(Path(tempfile.gettempdir()).iterdir())
@@ -1143,27 +1143,27 @@ class TestDepth(unittest.TestCase):
         self.assertNotIn("t.co/m", md)
 
     def test_124_query_commit_takes_only_its_files(self):
-        (self.root / "raw" / "articles" / "outra-conversa.md").write_text("baixado por outra conversa\n")
-        with (self.root / "log.md").open("a") as f:
+        (self.root / "raw" / "articles" / "outra-conversa.md").write_text("baixado por outra conversa\n", encoding="utf-8")
+        with (self.root / "log.md").open("a", encoding="utf-8") as f:
             f.write("\n## [2026-12-17] query | teste\n")
         r = run("wiki_commit.py", "query: teste", "--wiki", str(self.root), "--so", "log.md", check=True)
         self.assertIn("salvo no histórico", r.stdout)
         shown = subprocess.run(["git", "-C", str(self.root), "show", "--name-only", "--format=", "HEAD"],
-                               capture_output=True, text=True).stdout.split()
+                               capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.split()
         self.assertEqual(shown, ["log.md"])
-        status = subprocess.run(["git", "-C", str(self.root), "status", "--short"], capture_output=True, text=True).stdout
+        status = subprocess.run(["git", "-C", str(self.root), "status", "--short"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
         self.assertIn("outra-conversa.md", status)
         self.assertEqual(run("wiki_commit.py", "x", "--wiki", str(self.root), "--so", "../fora").returncode, 1)
 
     def test_125_lint_counts_citations_without_lines(self):
         for n in ("a", "b", "c"):
-            (self.root / "raw" / "articles" / f"{n}.md").write_text(f"fonte {n}\nlinha dois\n")
+            (self.root / "raw" / "articles" / f"{n}.md").write_text(f"fonte {n}\nlinha dois\n", encoding="utf-8")
         page = self.root / "concepts" / "tema.md"
         page.write_text("---\ntitle: Tema\ncreated: 2026-12-17\nupdated: 2026-12-17\ntype: concept\ntags: [ia]\n"
                         "sources: [raw/articles/a.md, raw/articles/b.md, raw/articles/c.md]\nsummary: Tema.\n---\n"
                         "Primeira afirmação longa o bastante. ^[raw/articles/a.md:1-2]\n\n"
                         "Segunda afirmação longa o bastante. ^[raw/articles/b.md]\n\n"
-                        "Terceira afirmação longa o bastante. ^[raw/articles/c.md]\n")
+                        "Terceira afirmação longa o bastante. ^[raw/articles/c.md]\n", encoding="utf-8")
         d = json.loads(run("wiki_lint.py", "--wiki", str(self.root), "--json").stdout)
         hits = [f for f in d["findings"] if f["check"] == "citation-lines"]
         self.assertEqual(len(hits), 1)
@@ -1175,7 +1175,7 @@ class TestDepth(unittest.TestCase):
                                 ("readme-html", '<div align="center"><img src="x.png"></div>\n# Projeto\n' + "texto " * 20, ".txt"),
                                 ("wiki", "{{Infobox|nome=Ana}}\nTexto do verbete com conteúdo suficiente para guardar.\n", ".txt")):
             src = self.t / f"{name}.md"
-            src.write_text(body)
+            src.write_text(body, encoding="utf-8")
             d = json.loads(run("fetch_source.py", f"file://{src}", "--wiki", str(self.root), check=True).stdout)
             self.assertTrue(d["path"].endswith(ext), (name, d["path"]))
         d = json.loads(run("wiki_lint.py", "--wiki", str(self.root), "--json").stdout)
@@ -1191,9 +1191,9 @@ class TestDepthCheck(unittest.TestCase):
         self.root = Path(self.tmp.name)
         run("wiki_init.py", "--wiki", str(self.root), "--domain", "Estudos", "--tags", TAGS, "--today", TODAY, check=True)
         art = self.root / "raw" / "articles"
-        (art / "longa.md").write_text("---\nsource_url: https://example.com/l\n---\n" + "linha de conteúdo\n" * 300)
-        (art / "curta.md").write_text("---\nsource_url: https://example.com/c\n---\nfato curto\noutro fato\n")
-        (art / "listada.md").write_text("---\nsource_url: https://example.com/x\n---\nnada citado daqui\n")
+        (art / "longa.md").write_text("---\nsource_url: https://example.com/l\n---\n" + "linha de conteúdo\n" * 300, encoding="utf-8")
+        (art / "curta.md").write_text("---\nsource_url: https://example.com/c\n---\nfato curto\noutro fato\n", encoding="utf-8")
+        (art / "listada.md").write_text("---\nsource_url: https://example.com/x\n---\nnada citado daqui\n", encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -1204,7 +1204,7 @@ class TestDepthCheck(unittest.TestCase):
             "sources: [raw/articles/longa.md, raw/articles/curta.md, raw/articles/listada.md]\n"
             f"summary: Tema.\n{extra}---\n"
             "Uma afirmação tirada da fonte longa. ^[raw/articles/longa.md:4-5]\n\n"
-            "Uma afirmação tirada da fonte curta. ^[raw/articles/curta.md:4]\n")
+            "Uma afirmação tirada da fonte curta. ^[raw/articles/curta.md:4]\n", encoding="utf-8")
 
     def checks(self):
         d = json.loads(run("wiki_lint.py", "--wiki", str(self.root), "--json").stdout)
@@ -1257,7 +1257,7 @@ class TestStudyPage(unittest.TestCase):
 
     def test_142_completar_refuses_a_folder_that_is_not_a_wiki(self):
         with tempfile.TemporaryDirectory() as t:
-            (Path(t) / "nota.txt").write_text("x")
+            (Path(t) / "nota.txt").write_text("x", encoding="utf-8")
             r = run("wiki_init.py", "--completar", "--wiki", t)
             self.assertEqual(r.returncode, 1)
             self.assertFalse((Path(t) / "sources").exists())
@@ -1268,7 +1268,7 @@ class TestStudyPage(unittest.TestCase):
             w.page("sources/src.md", "Estudo da fonte", "summary", ["rag"],
                    "## Para você\nLiga [[alpha]] e [[beta]].\n\nUma linha da fonte. ^[raw/articles/src.md:1-1]")
             w.reindex()
-            idx = (w.root / "index.md").read_text()
+            idx = (w.root / "index.md").read_text(encoding="utf-8")
             self.assertIn("[[src|Estudo da fonte]]", idx)
             self.assertFalse([c for c in w.checks() if c[1] == "error"])
         finally:
@@ -1458,7 +1458,7 @@ class TestRevisao(unittest.TestCase):
         self.w.page(f"sources/{slug}.md", slug.title(), "summary", list(tags), "Liga [[alpha]] e [[beta]].",
                     extra=extra)
         p = self.w.root / "sources" / f"{slug}.md"
-        p.write_text(p.read_text().replace("created: 2026-12-01", f"created: {created}"), encoding="utf-8")
+        p.write_text(p.read_text(encoding="utf-8").replace("created: 2026-12-01", f"created: {created}"), encoding="utf-8")
 
     def rev(self, *args):
         return json.loads(run("wiki_revisao.py", "--wiki", str(self.w.root), "--today", self.HOJE, "--json", *args,
@@ -1484,7 +1484,7 @@ class TestRevisao(unittest.TestCase):
         self.assertNotIn("segredo", txt)
         self.assertIn("Decida você primeiro", txt)
         self.assertTrue((self.w.root / ".wiki" / f"revisao-{self.HOJE}.json").exists())
-        self.assertIn(".wiki/", (self.w.root / ".gitignore").read_text())
+        self.assertIn(".wiki/", (self.w.root / ".gitignore").read_text(encoding="utf-8"))
 
     def test_170b_prova_de_conceito_aparece_no_teste_em_aberto(self):
         base = ("status: revisada\ndecisao: testar\ndecidido_em: 2026-12-17\n"
@@ -1513,7 +1513,7 @@ class TestRevisao(unittest.TestCase):
         self.assertEqual(r["auto_guardadas"], ["parada"])
         fm = self.fm("parada")
         self.assertEqual((fm["decisao"], fm["decisao_auto"], fm["proxima_revisao"]), ("guardar", True, "2026-12-25"))
-        self.assertIn("decide | 1 fonte(s) guardada(s) sozinha(s)", (self.w.root / "log.md").read_text())
+        self.assertIn("decide | 1 fonte(s) guardada(s) sozinha(s)", (self.w.root / "log.md").read_text(encoding="utf-8"))
 
     def test_173_sem_gravar_changes_nothing(self):
         self.fonte("parada", "2026-12-01", "status: nova\n")
@@ -1533,7 +1533,7 @@ class TestRevisao(unittest.TestCase):
         self.assertEqual(self.fm("a")["decisao"], "guardar")
         self.assertEqual(self.fm("b")["teste"]["data"], "2027-01-01")
         self.assertEqual((self.fm("c")["decisao"], self.fm("c")["destino"]), ("aplicar", "Turma X"))
-        self.assertIn("decide | 3 decisão(ões)", (self.w.root / "log.md").read_text())
+        self.assertIn("decide | 3 decisão(ões)", (self.w.root / "log.md").read_text(encoding="utf-8"))
         self.assertFalse([c for c in self.w.checks() if c[0] == "fila"])
 
     def test_175_bad_batch_writes_nothing(self):
@@ -1695,7 +1695,7 @@ class TestExaCorte(unittest.TestCase):
         self.pages = {0: um + _exa_marca(0, len(um)), len(um): dois}
         code, out = self._fetch_html_with()
         self.assertEqual(code, 0, out)
-        body = Path(out["path"]).read_text()
+        body = Path(out["path"]).read_text(encoding="utf-8")
         self.assertIn("parte um, parte dois e fim.", body)
         self.assertEqual(body.count("URL: https://site.test/artigo"), 1)
         self.assertNotIn("Showing characters", body)
@@ -1721,13 +1721,13 @@ class TestRepoClone(unittest.TestCase):
         repo = self.t / "projeto"
         for d in ("docs/changelog", "docs/v1", "releases"):
             (repo / d).mkdir(parents=True)
-        (repo / "README.md").write_text("# Projeto\nfaz uma coisa útil\n")
-        (repo / "CHANGELOG.md").write_text("# Changelog\n" + "- versão antiga corrigiu um detalhe\n" * 5000)
-        (repo / "LICENSE").write_text("MIT License\nPermission is hereby granted\n")
-        (repo / "docs" / "guia.md").write_text("# Guia\npasso a passo\n")
-        (repo / "docs" / "changelog" / "0.1.0.md").write_text("# 0.1.0\nprimeira versão\n")
-        (repo / "docs" / "v1" / "antigo.md").write_text("# Docs da v1\njeito antigo\n")
-        (repo / "releases" / "notas.md").write_text("# Notas\nlançamento\n")
+        (repo / "README.md").write_text("# Projeto\nfaz uma coisa útil\n", encoding="utf-8")
+        (repo / "CHANGELOG.md").write_text("# Changelog\n" + "- versão antiga corrigiu um detalhe\n" * 5000, encoding="utf-8")
+        (repo / "LICENSE").write_text("MIT License\nPermission is hereby granted\n", encoding="utf-8")
+        (repo / "docs" / "guia.md").write_text("# Guia\npasso a passo\n", encoding="utf-8")
+        (repo / "docs" / "changelog" / "0.1.0.md").write_text("# 0.1.0\nprimeira versão\n", encoding="utf-8")
+        (repo / "docs" / "v1" / "antigo.md").write_text("# Docs da v1\njeito antigo\n", encoding="utf-8")
+        (repo / "releases" / "notas.md").write_text("# Notas\nlançamento\n", encoding="utf-8")
         for cmd in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "a"]):
             subprocess.run(["git", "-C", str(repo), *cmd], check=True, capture_output=True)
         return repo
@@ -1740,7 +1740,7 @@ class TestRepoClone(unittest.TestCase):
         for rel in ("README.ja.md", "README_CN.md", "docs/README_DE.md", "README.pt-BR.md",
                     "docs/pages/zh-cn/guia.md", "docs/zh/intro.md", "README.zh-TW.md"):
             (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-            (repo / rel).write_text("# tradução\ntexto traduzido\n")
+            (repo / rel).write_text("# tradução\ntexto traduzido\n", encoding="utf-8")
         for cmd in (["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "b"]):
             subprocess.run(["git", "-C", str(repo), *cmd], check=True, capture_output=True)
         text, _ = F.via_repo(str(repo), "https://github.com/ana/projeto")
@@ -1809,7 +1809,7 @@ class TestRepoClone(unittest.TestCase):
         F.via_repo = lambda clone, url: real(str(repo), url)
         code, d = F.fetch_one("https://github.com/ana/projeto", self.root)
         self.assertEqual((code, d["method"]), (0, "git-clone"), d)
-        body = Path(d["path"]).read_text()
+        body = Path(d["path"]).read_text(encoding="utf-8")
         self.assertNotIn("You must be signed in", body)
         self.assertIn("## Ficou de fora", body)
 
@@ -1857,7 +1857,7 @@ class TestGithubPaginas(unittest.TestCase):
         code, d = F.fetch_one(url, self.root)
         self.assertEqual(code, 0, d)
         self.assertTrue(d["ok"], d)
-        body = Path(d["path"]).read_text()
+        body = Path(d["path"]).read_text(encoding="utf-8")
         self.assertNotIn("Sign in", body)
         self.assertIn(f"source_url: {url}", body)
         return d, body
@@ -1922,8 +1922,8 @@ class TestGithubPaginas(unittest.TestCase):
         def fake_clone(clone, dest):
             cloned.append(clone)
             dest.mkdir(parents=True)
-            (dest / "Home.md").write_text("# Início\n\nBem-vindo à wiki do projeto, com o guia e as dúvidas comuns.\n")
-            (dest / "Guia-de-uso.md").write_text("# Guia de uso\n\nInstale, rode o script e confira a pasta raw.\n")
+            (dest / "Home.md").write_text("# Início\n\nBem-vindo à wiki do projeto, com o guia e as dúvidas comuns.\n", encoding="utf-8")
+            (dest / "Guia-de-uso.md").write_text("# Guia de uso\n\nInstale, rode o script e confira a pasta raw.\n", encoding="utf-8")
             return True
         F._clonar = fake_clone
         d, body = self._ok("https://github.com/ana/projeto/wiki/Guia-de-uso")
@@ -2007,7 +2007,7 @@ class TestTcoXDrive(unittest.TestCase):
         code, out = F.fetch_one("https://t.co/Abc", self.root)
         self.assertEqual(code, 0, out)
         self.assertEqual(out["url"], "https://example.com/guia.md")
-        self.assertIn("source_url: https://example.com/guia.md", Path(out["path"]).read_text())
+        self.assertIn("source_url: https://example.com/guia.md", Path(out["path"]).read_text(encoding="utf-8"))
 
     def test_502_fetch_tco_to_internal_address_is_refused(self):
         self.tco = {"https://t.co/Lan": "http://127.0.0.1:8080/"}
@@ -2022,7 +2022,7 @@ class TestTcoXDrive(unittest.TestCase):
         self.pages = {"https://example.com/p.md": (body, "text/markdown")}
         code, out = F.fetch_one("https://example.com/p.md", self.root)
         self.assertEqual(code, 0, out)
-        text = Path(out["path"]).read_text()
+        text = Path(out["path"]).read_text(encoding="utf-8")
         self.assertIn("veja https://octoways.io/secondbrain e https://t.co/X2", text)
 
     def test_510_tco_expansion_has_a_total_time_limit(self):
@@ -2082,7 +2082,7 @@ class TestTcoXDrive(unittest.TestCase):
         self.assertTrue(one["ok"], one)
         self.assertEqual(one["veio_de"], folder)
         self.assertEqual(Path(one["path"]).name, "fabrica-de-ofertas-franklim.md")
-        ficha, _, _ = W.parse_frontmatter(Path(one["path"]).read_text())
+        ficha, _, _ = W.parse_frontmatter(Path(one["path"]).read_text(encoding="utf-8"))
         self.assertEqual(ficha["veio_de"], folder)  # tarefa 06: the ficha says where it came from
 
     def test_507_drive_answering_a_page_instead_of_the_file_is_refused(self):
@@ -2195,7 +2195,7 @@ class TestFichaDaFonte(unittest.TestCase):
     def stamp(self, *args):
         self.w.write("raw/articles/nova.md", self.CORPO)
         run("raw_hash.py", "stamp", str(self.p), "--url", "https://x.test/n", "--date", "2026-12-15", *args, check=True)
-        data, body, _ = W.parse_frontmatter(self.p.read_text())
+        data, body, _ = W.parse_frontmatter(self.p.read_text(encoding="utf-8"))
         return data, body
 
     def test_600_stamp_writes_the_ficha_without_touching_the_hash(self):
@@ -2219,14 +2219,14 @@ class TestFichaDaFonte(unittest.TestCase):
 
     def test_602_restamp_keeps_the_ficha(self):
         self.stamp("--tipo", "post", "--autor", "Ana", "--completa", "sim")
-        before = self.p.read_text()
+        before = self.p.read_text(encoding="utf-8")
         run("raw_hash.py", "stamp", str(self.p), check=True)
-        self.assertEqual(before, self.p.read_text())
+        self.assertEqual(before, self.p.read_text(encoding="utf-8"))
 
     def test_603_old_source_without_ficha_is_untouched_and_hinted(self):
-        before = (self.w.root / "raw/articles/src.md").read_text()
+        before = (self.w.root / "raw/articles/src.md").read_text(encoding="utf-8")
         run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/src.md"), check=True)
-        self.assertEqual(before, (self.w.root / "raw/articles/src.md").read_text())  # no line moves: citations stay
+        self.assertEqual(before, (self.w.root / "raw/articles/src.md").read_text(encoding="utf-8"))  # no line moves: citations stay
         found = [f for f in self.w.lint()["findings"] if f["check"] == "raw-ficha"]
         self.assertEqual([(f["severity"], f["path"]) for f in found], [("info", "raw/articles/src.md")])
         self.assertEqual(self.w.lint()["counts"]["warn"], 0)
@@ -2243,7 +2243,7 @@ class TestFichaDaFonte(unittest.TestCase):
         for args in (("--tipo", "video-qualquer"), ("--completa", "talvez"), ("--publicado", "ontem")):
             r = run("raw_hash.py", "stamp", str(self.p), *args)
             self.assertNotEqual(r.returncode, 0, args)
-        self.assertEqual(self.p.read_text(), self.CORPO)
+        self.assertEqual(self.p.read_text(encoding="utf-8"), self.CORPO)
 
     def test_606_fetch_saves_the_ficha(self):
         names = ("http_get", "via_context_dev", "via_firecrawl", "via_exa_keyless", "via_scrapecreators")
@@ -2258,7 +2258,7 @@ class TestFichaDaFonte(unittest.TestCase):
             for n, f in saved.items():
                 setattr(_dono(n), n, f)
         self.assertEqual(code, 0, out)
-        data, body, _ = W.parse_frontmatter(Path(out["path"]).read_text())
+        data, body, _ = W.parse_frontmatter(Path(out["path"]).read_text(encoding="utf-8"))
         self.assertEqual((data["tipo"], data["completa"]), ("pagina", "nao"))
         self.assertIn("%", data["motivo_incompleta"])
         self.assertEqual(data["tamanho"], len(body.splitlines()))
@@ -2309,7 +2309,7 @@ class TestDocsEspelho(unittest.TestCase):
         code, out = F.fetch_one(self.URL, self.root)
         self.assertEqual(code, 0, out)
         self.assertEqual(out["method"], "espelho-md")
-        body = Path(out["path"]).read_text()
+        body = Path(out["path"]).read_text(encoding="utf-8")
         self.assertIn("instalar a ferramenta", body)
         self.assertNotIn("Seção 3", body)
 
@@ -2321,7 +2321,7 @@ class TestDocsEspelho(unittest.TestCase):
         code, out = F.fetch_one(self.URL, self.root)
         self.assertEqual(code, 0, out)
         self.assertEqual(out["method"], "espelho-md")
-        body = Path(out["path"]).read_text()
+        body = Path(out["path"]).read_text(encoding="utf-8")
         self.assertIn("instalar a ferramenta", body)
         self.assertNotIn("Ex Docs", body)  # the index itself is never saved
         self.assertNotIn("https://docs.ex.com/inicio.md", self.got)
@@ -2442,7 +2442,7 @@ class TestDestinos(unittest.TestCase):
         lista = self.w.root / "lista.txt"
         texto = destinos(self.w, rel, "--lista", str(lista)).stdout
         self.assertIn("3 a baixar", texto)
-        self.assertEqual(F.urls_in(lista.read_text()), links)
+        self.assertEqual(F.urls_in(lista.read_text(encoding="utf-8")), links)
         # o que o fetch_source.py imprimiria: um baixado, um que já estava, uma falha
         self.w.write("raw/articles/b.md", "o repositório\n")
         run("raw_hash.py", "stamp", str(self.w.root / "raw/articles/b.md"), "--url", links[0], check=True)
@@ -2451,12 +2451,12 @@ class TestDestinos(unittest.TestCase):
             {"ok": True, "url": links[1], "path": str(self.w.root / "raw/articles/src.md"), "ja_existia": True},
             {"ok": False, "url": links[2], "error": "página de login"}]}
         rj = self.w.root / "res.json"
-        rj.write_text(json.dumps(res))
+        rj.write_text(json.dumps(res), encoding="utf-8")
         r = destinos(self.w, "--carimbar", str(rj), check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("Destinos: 1 baixado, 1 já estava, 1 falhou, 0 fora do teto", r.stdout)
         self.assertIn("página de login", r.stdout)
-        ficha, _, _ = W.parse_frontmatter((self.w.root / "raw/articles/b.md").read_text())
+        ficha, _, _ = W.parse_frontmatter((self.w.root / "raw/articles/b.md").read_text(encoding="utf-8"))
         self.assertEqual(ficha["veio_de"], "https://x.com/o/status/5")
 
     def test_d06_tco_de_captura_antiga_e_aberto(self):

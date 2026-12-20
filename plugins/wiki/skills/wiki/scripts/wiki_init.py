@@ -50,7 +50,7 @@ def missing_structure(root: Path) -> list[str]:
 
 
 def run(script: str, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(HERE / script), *args], capture_output=True, text=True)
+    return subprocess.run([sys.executable, str(HERE / script), *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 def main() -> int:

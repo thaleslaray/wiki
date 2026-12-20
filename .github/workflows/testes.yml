@@ -1,4 +1,4 @@
-# Prova nos três sistemas: a suíte (sem rede) e uma captura de verdade numa máquina sem nada instalado.
+# Prova em Mac e Windows: a suíte (sem rede) e uma captura de verdade numa máquina sem nada instalado.
 # Roda só quando alguém manda (Actions > Testes > Run workflow).
 name: Testes
 
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: "1"

@@ -177,7 +177,7 @@ def _transcrever(arq: Path, td: Path) -> Path | None:
         try:
             wav = td / "a.wav"
             r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(arq), "-ar", "16000", "-ac", "1", str(wav)],
-                               timeout=300, capture_output=True, text=True)
+                               timeout=300, capture_output=True, text=True, encoding="utf-8", errors="replace")
             if r.returncode != 0 or not wav.exists():
                 if "does not contain any stream" in (r.stderr or ""):
                     return None  # vídeo sem trilha de som

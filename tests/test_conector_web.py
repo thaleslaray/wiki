@@ -110,7 +110,7 @@ class TestManifesto(unittest.TestCase):
             self.assertFalse(hasattr(F, nome), f"{nome} voltou para o fetch_source.py")
         self.assertEqual({p.name for p in (S / "conectores" / "web").glob("*.cjs")}, {"defuddle_extrair.cjs"})
         self.assertEqual(list(S.glob("*.cjs")), [])
-        self.assertNotIn("fetch_source", (S / "conectores" / "web" / "leitores.py").read_text().split('"""', 2)[2])
+        self.assertNotIn("fetch_source", (S / "conectores" / "web" / "leitores.py").read_text(encoding="utf-8").split('"""', 2)[2])
         self.assertIs(F.exa_cortado, LW.exa_cortado)  # a captura usa a régua do corte daqui
 
     def test_06_a_apresentacao_diz_o_que_esta_pronto_e_o_que_da_para_ligar(self):
@@ -356,9 +356,9 @@ class TestViaDefuddle(unittest.TestCase):
         raiz = Path(self.tmp.name)
         pacote = raiz / "lib" / "node_modules" / "defuddle"
         (pacote / "dist").mkdir(parents=True)
-        (pacote / "package.json").write_text('{"name": "defuddle"}')
-        (pacote / "dist" / "node.js").write_text("")
-        (pacote / "dist" / "cli.js").write_text("")
+        (pacote / "package.json").write_text('{"name": "defuddle"}', encoding="utf-8")
+        (pacote / "dist" / "node.js").write_text("", encoding="utf-8")
+        (pacote / "dist" / "cli.js").write_text("", encoding="utf-8")
         (raiz / "bin").mkdir()
         self.prog = raiz / "bin" / "defuddle"
         self.prog.symlink_to(pacote / "dist" / "cli.js")  # como o npm instala no Mac
@@ -405,10 +405,10 @@ class TestViaDefuddle(unittest.TestCase):
     def test_53_no_windows_o_comando_fica_ao_lado_da_pasta_do_pacote(self):
         raiz = Path(self.tmp.name) / "Roaming" / "x" / "npm"
         (raiz / "node_modules" / "defuddle" / "dist").mkdir(parents=True)
-        (raiz / "node_modules" / "defuddle" / "package.json").write_text("{}")
-        (raiz / "node_modules" / "defuddle" / "dist" / "node.js").write_text("")
+        (raiz / "node_modules" / "defuddle" / "package.json").write_text("{}", encoding="utf-8")
+        (raiz / "node_modules" / "defuddle" / "dist" / "node.js").write_text("", encoding="utf-8")
         cmd = raiz / "defuddle.cmd"
-        cmd.write_text("@echo off")
+        cmd.write_text("@echo off", encoding="utf-8")
         F.shutil.which = lambda nome: {"defuddle": str(cmd), "node": str(self.node)}.get(nome)
         self.assertEqual(LW._defuddle()[1], str(raiz / "node_modules" / "defuddle"))
         (raiz / "node_modules" / "defuddle" / "dist" / "node.js").unlink()  # pacote de outra forma: não arrisca
@@ -678,7 +678,7 @@ class TestNaCaptura(unittest.TestCase):
         texto = Path(out["path"]).read_text(encoding="utf-8")
         self.assertIn("palavra599", texto)
         self.assertIn("completa: sim", texto)
-        linha = json.loads((self.root / ".wiki" / "capturas.jsonl").read_text().splitlines()[0])
+        linha = json.loads((self.root / ".wiki" / "capturas.jsonl").read_text(encoding="utf-8").splitlines()[0])
         self.assertEqual((linha["conector"], linha["de_onde"]), ("web", "crw"))
         self.assertEqual(N.acertos(self.root)["web/texto/crw"], {"ok": 1, "total": 1})
 
