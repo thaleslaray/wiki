@@ -1,5 +1,5 @@
 {
- "sobre": "Resposta do ScrapeCreators montada no formato real de /v1/instagram/post, com dados inventados (os salvos do dono são dados pessoais e não vão para os testes). 'pular': ao vivo gasta crédito e depende de post público.",
+ "sobre": "Reserva do texto: resposta do ScrapeCreators montada no formato real de /v1/instagram/post, com dados inventados (os salvos do dono são dados pessoais e não vão para os testes). 'pular': ao vivo gasta crédito e depende de post público.",
  "casos": [
   {
    "nome": "post com legenda",

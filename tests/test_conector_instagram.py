@@ -83,33 +83,63 @@ class TestPost(unittest.TestCase):
         for u in ("https://www.instagram.com/ana/", "https://www.instagram.com/ana/saved/"):
             self.assertIsNone(N.escolher(u), u)
 
-    def test_03_post_pelo_scrapecreators(self):
-        corpo = json.loads((PASTA / "testes" / "sc-post.json").read_text(encoding="utf-8"))
-        antes = (F.sc_get, N.segredo)
-        F.sc_get = lambda caminho, **p: corpo if caminho == "/v1/instagram/post" else None
-        N.segredo = lambda nome: "chave-de-teste"
-        try:
-            res = L.ler(MAN["exemplo"])
-        finally:
-            F.sc_get, N.segredo = antes
+    INFO_REEL = {"_type": "video", "description": "Três jeitos de organizar o que você salva.", "uploader": "Ana Exemplo",
+                 "channel": "ana.exemplo", "timestamp": 1796594405, "like_count": 340, "comment_count": 12}
+    INFO_CARROSSEL = {"_type": "playlist", "entries": None, "playlist_count": 6, "description": "Salve este carrossel.",
+                      "uploader": "Bia", "channel": "bia", "timestamp": 1796594405}
+
+    def trocar(self, info=None, fala=None, sc=None, chave=None):
+        antes = (L._ytdlp_info, L.fala_por_whisper, F.sc_get, N.segredo, N.shutil.which)
+        L._ytdlp_info = lambda url: info
+        L.fala_por_whisper = lambda url: fala
+        F.sc_get = lambda caminho, **p: sc if caminho == "/v1/instagram/post" else None
+        N.segredo = lambda nome: chave
+        N.shutil.which = lambda prog: "/falso/" + prog  # yt-dlp e whisper "instalados"
+        self.addCleanup(lambda: setattr(L, "_ytdlp_info", antes[0]) or setattr(L, "fala_por_whisper", antes[1])
+                        or setattr(F, "sc_get", antes[2]) or setattr(N, "segredo", antes[3]) or setattr(N.shutil, "which", antes[4]))
+
+    def test_03_reel_de_graca_pelo_ytdlp_e_whisper(self):
+        self.trocar(info=self.INFO_REEL, fala="[0:00] Primeiro, crie uma coleção.")
+        res = L.ler("https://www.instagram.com/reel/ABC123/")
         self.assertTrue(res["ok"], res)
+        md = L.para_markdown(res)
+        self.assertIn("Três jeitos de organizar", md)
+        self.assertIn("## Transcrição", md)
+        self.assertIn("Ana Exemplo (@ana.exemplo)", md)
+        self.assertEqual((res["etapas"]["texto"]["caminho"], res["etapas"]["fala"]["caminho"]), ("yt-dlp", "yt-dlp+whisper"))
+        self.assertEqual((L.subpasta(res), L.nome_do_arquivo(res)), ("transcripts", "instagram-ana-exemplo-abc123"))
+
+    def test_04_carrossel_nao_tem_fala_e_diz_isso(self):
+        self.trocar(info=self.INFO_CARROSSEL)
+        res = L.ler("https://www.instagram.com/p/XYZ789/")
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["etapas"]["fala"]["estado"], "pulou")
+        self.assertIn("6 imagem", res["etapas"]["fala"]["motivo"])
+        self.assertEqual(L.subpasta(res), "articles")
+
+    def test_05_scrapecreators_so_de_reserva(self):
+        corpo = json.loads((PASTA / "testes" / "sc-post.json").read_text(encoding="utf-8"))
+        self.trocar(info=None, sc=corpo, chave="chave-de-teste")
+        res = L.ler(MAN["exemplo"])
+        self.assertTrue(res["ok"], res)
+        self.assertEqual([(t["caminho"], t["resultado"]) for t in res["tentativas"]],
+                         [("yt-dlp", "falhou"), ("scrapecreators", "ok")])
         md = L.para_markdown(res)
         for trecho in json.loads((PASTA / "testes" / "casos.json").read_text(encoding="utf-8"))["casos"][0]["contem"]:
             self.assertIn(trecho, md)
-        self.assertIn("## Captura", md)
-        self.assertEqual(L.nome_do_arquivo(res), "instagram-ana-exemplo-dslhwp5djm8")
-        self.assertEqual(L.subpasta(res), "articles")
 
-    def test_04_sem_chave_pula_e_nao_inventa(self):
-        antes = N.segredo
-        N.segredo = lambda nome: None
-        try:
-            res = L.ler(MAN["exemplo"])
-        finally:
-            N.segredo = antes
+    def test_06_fala_que_falha_fica_parcial_sem_inventar(self):
+        self.trocar(info=self.INFO_REEL, fala=None)
+        res = L.ler("https://www.instagram.com/reel/ABC123/")
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["etapas"]["fala"]["estado"], "falhou")
+        self.assertNotIn("## Transcrição", L.para_markdown(res))
+
+    def test_07_nada_veio_falha_com_motivo(self):
+        self.trocar(info=None, chave=None)
+        res = L.ler(MAN["exemplo"])
         self.assertFalse(res["ok"])
         self.assertEqual(res["texto"], "")
-        self.assertEqual(res["tentativas"][0]["resultado"], "pulou")
 
 
 class TestSalvos(unittest.TestCase):
@@ -259,6 +289,7 @@ class TestRotina(unittest.TestCase):
             p.write_text("x", encoding="utf-8")
             return {"ok": True, "path": str(p), "ja_existia": False}
         R.capturar = cap
+        R._dormir = lambda s: None
         with Chrome([pagina(["n2", "n1", "velho"])]):
             resumo = R.rodar(self.root)
         self.assertEqual((resumo["novos"], resumo["capturados"]), (2, 2))

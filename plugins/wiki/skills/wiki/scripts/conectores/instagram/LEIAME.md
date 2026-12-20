@@ -6,13 +6,19 @@ de 3 deles lido).
 
 ## Ler um post (`ler.py`)
 
-| Etapa | Caminho | Deu certo quando | Custo |
+| Etapa | Caminho, em ordem | Deu certo quando | Custo |
 |---|---|---|---|
-| texto | scrapecreators | veio o post (legenda, autor, data, números; transcrição se for vídeo) | 1 crédito, 2 com transcrição |
+| texto | yt-dlp → scrapecreators | veio a página do post (legenda, autor, data, números) | grátis / 1 crédito |
+| fala (só vídeo) | yt-dlp+whisper → scrapecreators | veio a transcrição | grátis / 1 crédito |
 
-Sem a chave `SCRAPECREATORS_API_KEY`, o caminho é pulado e a captura recusa o link pedindo o texto colado.
-A leitura mora na captura (`fetch_source._sc_instagram`), que também atende TikTok e YouTube; trazer o
-ScrapeCreators para a pasta do conector é a próxima etapa da padronização.
+- **yt-dlp:** lê a página pública do post sem login (`yt-dlp -J`). Em carrossel sem vídeo ele termina com erro
+  ("no video"), mas a legenda vem na resposta e é aproveitada.
+- **yt-dlp+whisper:** a mesma função do conector do X (`x/ler.fala_por_whisper`): baixa o vídeo sem login e
+  transcreve neste computador (whisper-cli quando há; senão o whisper comum).
+- Foto e carrossel não têm fala; o texto escrito nas imagens não vem (a etapa fala sai como "pulou", com o motivo).
+- O ScrapeCreators (`fetch_source._sc_instagram`) só entra quando o yt-dlp não lê o post.
+
+Medido em 20/12/2026: reel de 2.700 caracteres de fala em uns 50 s; carrosséis de 6 e 13 imagens em uns 20 s, de graça.
 
 ## Os salvos (`entrada.py`, `rotina.py`)
 
@@ -72,6 +78,7 @@ e `fetch_source.py --lista /tmp/salvos.txt`. Lê os dois formatos conhecidos (an
 
 ## O que foi provado e o que não foi
 
+- 20/12/2026, Mac: um reel lido e transcrito de graça (yt-dlp e whisper) e dois carrosséis lidos de graça.
 - 20/12/2026, Mac: uma página dos salvos lida pelo Chrome de verdade, pelo `opencli browser eval` (21 posts,
   com código, autor e tipo); a lista de coleções respondeu 404.
 - Testes sem internet (`tests/test_conector_instagram.py`): post, sem chave, desligado, primeira rodada,

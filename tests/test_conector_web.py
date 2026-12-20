@@ -137,8 +137,9 @@ class TestManifesto(unittest.TestCase):
             self.assertIn("- Páginas comuns da web: texto por exa (grátis)", texto)
             self.assertIn("video por legenda-do-x", texto)
             nomes = [" e ".join(i["nomes"]) for i in a["da_para_ligar"]]
-            self.assertEqual(nomes[:4], ["gh", "crw", "defuddle", "yt-dlp e whisper"])  # grátis antes de pago
-            self.assertEqual(set(nomes[4:]), {"SCRAPECREATORS_API_KEY", "X_CLIENT_ID"})
+            pagos = {"SCRAPECREATORS_API_KEY", "X_CLIENT_ID"}
+            self.assertEqual(set(nomes[-len(pagos):]), pagos)  # grátis antes de pago
+            self.assertEqual(set(nomes[:-len(pagos)]), {"gh", "yt-dlp", "yt-dlp e whisper", "crw", "defuddle"})
             self.assertNotIn("firecrawl", texto)  # caminho sem `ganho` escrito não entra na lista
             N.shutil.which = lambda prog: "/falso/" + prog  # tudo instalado: some da lista
             a = D.apresentacao()

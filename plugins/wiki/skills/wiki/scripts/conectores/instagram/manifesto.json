@@ -1,6 +1,6 @@
 {
   "nome": "instagram",
-  "descricao": "Posts e reels do Instagram: o post pelo ScrapeCreators e, como entrada, os posts que o dono salva, lidos pelo Chrome dele (os novos, toda noite) ou pela exportação oficial da Meta (os antigos, uma vez).",
+  "descricao": "Posts, reels e carrosséis do Instagram: o post pelo yt-dlp e a fala pelo whisper, de graça e sem conta (ScrapeCreators de reserva), e, como entrada, os posts que o dono salva, lidos pelo Chrome dele (os novos, toda noite) ou pela exportação oficial da Meta (os antigos, uma vez).",
   "aceita": [
     "^https?://(www\\.|m\\.)?instagram\\.com/(p|reel|reels|tv)/[A-Za-z0-9_-]+"
   ],
@@ -18,9 +18,18 @@
   },
   "etapas": {
     "texto": [
+      {"caminho": "yt-dlp", "custo": "grátis", "exige_programas": ["yt-dlp"],
+       "nota": "lê a página pública do post sem login: legenda, autor, data e números (reel, foto e carrossel)",
+       "ganho": "lê o post do Instagram de graça, sem conta"},
       {"caminho": "scrapecreators", "custo": "1 crédito (2 com a transcrição do vídeo)", "exige_chaves": ["SCRAPECREATORS_API_KEY"],
-       "nota": "legenda, autor, data, números e a transcrição de reels; sem a chave, a captura recusa e pede para colar o texto",
-       "ganho": "traz o post do Instagram inteiro, com a transcrição do reel"}
+       "nota": "reserva: quando o yt-dlp não lê o post"}
+    ],
+    "fala": [
+      {"caminho": "yt-dlp+whisper", "custo": "grátis", "exige_programas": ["yt-dlp", "whisper"],
+       "nota": "baixa o vídeo sem login e transcreve neste computador (reel de 2.700 caracteres de fala em 30 s, medido em 20/12/2026); usa o whisper-cli quando houver",
+       "ganho": "transcreve a fala dos reels de graça, neste computador"},
+      {"caminho": "scrapecreators", "custo": "1 crédito", "exige_chaves": ["SCRAPECREATORS_API_KEY"],
+       "nota": "reserva: quando a transcrição local falha"}
     ]
   },
   "entrada": {

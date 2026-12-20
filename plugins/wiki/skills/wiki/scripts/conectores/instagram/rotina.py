@@ -13,6 +13,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import random
 import subprocess
 import sys
 import time
@@ -28,6 +29,10 @@ FAZER = {"login": "O Chrome saiu da conta do Instagram. Entre no Instagram no Ch
          "confirmar": "O Instagram pediu para confirmar que é você. Abra o Instagram no Chrome e confirme; "
                       "a rodada fica parada até a pausa acabar.",
          "programa": "Falta o opencli neste computador (é ele que usa o Chrome)."}
+
+
+def _dormir(segundos: float) -> None:
+    time.sleep(segundos)
 
 
 def _arquivo(root: Path) -> Path:
@@ -52,7 +57,7 @@ def _agora() -> str:
 
 
 def capturar(root: Path, url: str) -> dict:
-    """Guarda um post em raw/ pelo caminho normal de captura (o conector lê pelo ScrapeCreators)."""
+    """Guarda um post em raw/ pelo caminho normal de captura (yt-dlp e whisper; ScrapeCreators de reserva)."""
     import fetch_source as F
     try:
         code, out = F.fetch_one(url, Path(root))
@@ -71,7 +76,9 @@ def rodar(root: Path) -> dict:
     for p in r["novos"]:
         fila.setdefault(p["url"], {"url": p["url"], "tentativas": 0})
     capturados, falhas = [], {}
-    for item in fila.values():  # um por vez: cada post é um pedido ao ScrapeCreators, não ao Instagram
+    for i, item in enumerate(fila.values()):  # um por vez, com pausa: o yt-dlp lê a página pública do Instagram
+        if i:
+            _dormir(random.uniform(2, 4))
         c = capturar(root, item["url"])
         if c["ok"]:
             if not c["ja_existia"]:
