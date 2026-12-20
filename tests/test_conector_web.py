@@ -45,6 +45,20 @@ def crw(texto: str, status: int = 200, avisos=(), renderizado: str = "http") -> 
     return {"texto": texto, "status": status, "avisos": list(avisos), "renderizado": renderizado, "titulo": "Artigo"}
 
 
+def programa(pasta: Path, nome: str, fonte: str) -> Path:
+    """Um programa de mentira (script em Python) que o sistema consegue rodar pelo nome.
+    No Mac basta a primeira linha e a permissão; no Windows vai um `.cmd` que chama o Python."""
+    if os.name == "nt":
+        (pasta / f"{nome}.py").write_text(fonte, encoding="utf-8")
+        cmd = pasta / f"{nome}.cmd"
+        cmd.write_text(f'@"{sys.executable}" "%~dp0{nome}.py" %*\r\n', encoding="utf-8")
+        return cmd
+    prog = pasta / nome
+    prog.write_text(fonte, encoding="utf-8")
+    prog.chmod(0o755)
+    return prog
+
+
 class Leitores:
     """Troca os leitores da captura; anota quem foi chamado, na ordem. Nada vai à rede."""
 
@@ -277,9 +291,7 @@ class TestViaCrwLeituras(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        prog = Path(self.tmp.name) / "crw"
-        prog.write_text(FALSO_CRW, encoding="utf-8")
-        prog.chmod(0o755)
+        prog = programa(Path(self.tmp.name), "crw", FALSO_CRW)
         self.antes = (F.shutil.which, os.environ.pop("LLM_WIKI_SEM_CRW", None))
         F.shutil.which = lambda nome: str(prog) if nome == "crw" else None
 
@@ -362,9 +374,7 @@ class TestViaDefuddle(unittest.TestCase):
         (raiz / "bin").mkdir()
         self.prog = raiz / "bin" / "defuddle"
         self.prog.symlink_to(pacote / "dist" / "cli.js")  # como o npm instala no Mac
-        self.node = raiz / "bin" / "node"
-        self.node.write_text(FALSO_NODE, encoding="utf-8")
-        self.node.chmod(0o755)
+        self.node = programa(raiz / "bin", "node", FALSO_NODE)
         self.pacote = pacote
         self.antes = F.shutil.which
         os.environ.pop("LLM_WIKI_SEM_DEFUDDLE", None)

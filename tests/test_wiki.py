@@ -588,7 +588,7 @@ class TestParserParity(unittest.TestCase):
 
 def snapshot(root: Path) -> dict[str, bytes]:
     """Every file of a wiki except git's own folder, by path."""
-    return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*"))
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*"))
             if p.is_file() and ".git" not in p.relative_to(root).parts}
 
 
@@ -962,7 +962,7 @@ class TestBatchFetch(unittest.TestCase):
                 (src / d).mkdir(parents=True)
                 (src / d / "nota.md").write_text(f"# Nota {d}\n" + "conteúdo de teste com texto suficiente. " * 5, encoding="utf-8")
             lista = Path(t) / "lista.txt"
-            lista.write_text(f"- file://{src}/a/nota.md\n- file://{src}/b/nota.md\n- file://{src}/nao-existe.md\n", encoding="utf-8")
+            lista.write_text(f"- {(Path(src) / 'a' / 'nota.md').as_uri()}\n- {(Path(src) / 'b' / 'nota.md').as_uri()}\n- {(Path(src) / 'nao-existe.md').as_uri()}\n", encoding="utf-8")
             r = run("wiki_tags.py", "list", "--wiki", str(root))  # wiki is pending: fetch still works
             r = subprocess.run([sys.executable, "-I", str(S / "fetch_source.py"), "--lista", str(lista),
                                 "--wiki", str(root)], capture_output=True, text=True,
@@ -989,7 +989,7 @@ class TestBatchFetch(unittest.TestCase):
             run("wiki_init.py", "--wiki", str(root), "--today", TODAY, check=True)
             src = Path(t) / "nota.md"
             src.write_text("# Nota\n" + "conteúdo de teste com texto suficiente. " * 5, encoding="utf-8")
-            url = f"file://{src}"
+            url = Path(src).as_uri()
             first = json.loads(run("fetch_source.py", url, "--wiki", str(root), check=True).stdout)
             again = json.loads(run("fetch_source.py", url, "--wiki", str(root), check=True).stdout)
             self.assertTrue(again.get("ja_existia"))
@@ -1022,8 +1022,8 @@ class TestDuplicataPorConteudo(unittest.TestCase):
         for f in (a, b):
             f.parent.mkdir()
             f.write_text(texto, encoding="utf-8")
-        first = json.loads(run("fetch_source.py", f"file://{a}", "--wiki", str(self.root), check=True).stdout)
-        second = json.loads(run("fetch_source.py", f"file://{b}", "--wiki", str(self.root), check=True).stdout)
+        first = json.loads(run("fetch_source.py", Path(a).as_uri(), "--wiki", str(self.root), check=True).stdout)
+        second = json.loads(run("fetch_source.py", Path(b).as_uri(), "--wiki", str(self.root), check=True).stdout)
         self.assertTrue(second.get("ja_existia"))
         self.assertEqual(second["path"], first["path"])
         self.assertEqual(second["duplicata_de"], first["path"])
@@ -1033,12 +1033,12 @@ class TestDuplicataPorConteudo(unittest.TestCase):
         a, b = self.t / "a.md", self.t / "b.md"
         a.write_text("# Nota A\n" + "um texto sobre a primeira coisa, longo o bastante. " * 5, encoding="utf-8")
         b.write_text("# Nota B\n" + "um texto sobre a segunda coisa, longo o bastante. " * 5, encoding="utf-8")
-        run("fetch_source.py", f"file://{a}", "--wiki", str(self.root), check=True)
-        other = json.loads(run("fetch_source.py", f"file://{b}", "--wiki", str(self.root), check=True).stdout)
+        run("fetch_source.py", Path(a).as_uri(), "--wiki", str(self.root), check=True)
+        other = json.loads(run("fetch_source.py", Path(b).as_uri(), "--wiki", str(self.root), check=True).stdout)
         self.assertNotIn("ja_existia", other)
         c = self.t / "c.md"
         c.write_text(a.read_text(encoding="utf-8"), encoding="utf-8")
-        forced = json.loads(run("fetch_source.py", f"file://{c}", "--wiki", str(self.root), "--de-novo",
+        forced = json.loads(run("fetch_source.py", Path(c).as_uri(), "--wiki", str(self.root), "--de-novo",
                                 check=True).stdout)
         self.assertNotIn("ja_existia", forced)
         self.assertEqual(len(self.fontes()), 3)
@@ -1115,7 +1115,7 @@ class TestDepth(unittest.TestCase):
     def test_122_image_goes_to_assets(self):
         img = self.t / "grafico.png"
         img.write_bytes(PNG_1PX)
-        d = json.loads(run("fetch_source.py", f"file://{img}", "--wiki", str(self.root), check=True).stdout)
+        d = json.loads(run("fetch_source.py", Path(img).as_uri(), "--wiki", str(self.root), check=True).stdout)
         self.assertEqual((d["method"], d["tipo"]), ("imagem", "imagem"))
         self.assertTrue(d["path"].endswith(".png") and "/raw/assets/" in d["path"])
         self.assertEqual(Path(d["path"]).read_bytes(), PNG_1PX)
@@ -1176,7 +1176,7 @@ class TestDepth(unittest.TestCase):
                                 ("wiki", "{{Infobox|nome=Ana}}\nTexto do verbete com conteúdo suficiente para guardar.\n", ".txt")):
             src = self.t / f"{name}.md"
             src.write_text(body, encoding="utf-8")
-            d = json.loads(run("fetch_source.py", f"file://{src}", "--wiki", str(self.root), check=True).stdout)
+            d = json.loads(run("fetch_source.py", Path(src).as_uri(), "--wiki", str(self.root), check=True).stdout)
             self.assertTrue(d["path"].endswith(ext), (name, d["path"]))
         d = json.loads(run("wiki_lint.py", "--wiki", str(self.root), "--json").stdout)
         self.assertFalse([f for f in d["findings"] if f["check"] == "raw-format"], d["findings"])
@@ -1245,11 +1245,11 @@ class TestStudyPage(unittest.TestCase):
         w = Wiki()
         try:
             (w.root / "sources").rmdir()
-            antes = sorted(str(p.relative_to(w.root)) for p in w.root.rglob("*") if p.is_file())
+            antes = sorted(p.relative_to(w.root).as_posix() for p in w.root.rglob("*") if p.is_file())
             out = run("wiki_init.py", "--completar", "--wiki", str(w.root), check=True).stdout
             self.assertIn("sources/", out)
             self.assertTrue((w.root / "sources").is_dir())
-            depois = sorted(str(p.relative_to(w.root)) for p in w.root.rglob("*") if p.is_file())
+            depois = sorted(p.relative_to(w.root).as_posix() for p in w.root.rglob("*") if p.is_file())
             self.assertEqual(sorted(set(depois) - set(antes)), ["sources/.gitkeep"])
             self.assertIn("nada faltava", run("wiki_init.py", "--completar", "--wiki", str(w.root), check=True).stdout)
         finally:

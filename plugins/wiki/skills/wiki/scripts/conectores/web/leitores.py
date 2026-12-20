@@ -289,20 +289,22 @@ def via_defuddle(html: str, url: str, espera: int = 60) -> dict | None:
 
 def via_context_dev(url: str) -> str | None:
     chave = SEG.segredo("CONTEXT_DEV_API_KEY")
-    if not (chave and shutil.which("context-dev")):
+    prog = shutil.which("context-dev")  # no Windows é um .cmd: só roda pelo caminho inteiro
+    if not (chave and prog):
         return None
-    r = subprocess.run(["context-dev", "web", "web-crawl-md", "--url", url, "--max-depth", "0", "--max-pages", "1",
+    r = subprocess.run([prog, "web", "web-crawl-md", "--url", url, "--max-depth", "0", "--max-pages", "1",
                         "--use-main-content-only", "--transform", "results.0.markdown", "-r"],
                        capture_output=True, text=True, timeout=180, env=dict(os.environ, CONTEXT_DEV_API_KEY=chave), encoding="utf-8", errors="replace")
     return r.stdout if r.returncode == 0 and len(r.stdout.strip()) > 200 else None
 
 
 def via_firecrawl(url: str) -> str | None:
-    if not shutil.which("firecrawl"):
+    prog = shutil.which("firecrawl")  # no Windows é um .cmd: só roda pelo caminho inteiro
+    if not prog:
         return None
     with tempfile.TemporaryDirectory() as td:
         out = Path(td) / "page.md"
-        r = subprocess.run(["firecrawl", "scrape", url, "--format", "markdown", "--only-main-content", "-o", str(out)],
+        r = subprocess.run([prog, "scrape", url, "--format", "markdown", "--only-main-content", "-o", str(out)],
                            capture_output=True, text=True, timeout=180, encoding="utf-8", errors="replace")
         if r.returncode == 0 and out.exists() and len(out.read_text(errors="replace", encoding="utf-8").strip()) > 200:
             return out.read_text(errors="replace", encoding="utf-8")
