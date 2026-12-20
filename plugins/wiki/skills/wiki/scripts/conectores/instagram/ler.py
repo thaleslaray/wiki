@@ -5,7 +5,8 @@ Grátis primeiro, sem conta nenhuma:
 - texto: o yt-dlp lê a página pública do post (legenda, autor, data, números), sem login;
 - fala (só vídeo): o yt-dlp baixa e o whisper transcreve neste computador (a mesma função do conector do X).
 O ScrapeCreators (pago) fica de reserva para cada etapa. Medido em 20/12/2026: reel de 2.700 caracteres de fala
-em 30 s; carrossel de 6 imagens com a legenda inteira. Carrossel e foto não têm fala: o texto das imagens não vem.
+em 30 s; carrossel de 6 imagens com a legenda inteira. Carrossel e foto: as imagens vêm pela página pública de incorporação e o texto delas é lido pelo
+tesseract neste computador (6 slides em 3,6 s).
 Os salvos do dono entram por `entrada.py` (Chrome dele) e `exportacao.py` (exportação oficial).
 
   ler(url), para_markdown(res), nome_do_arquivo(res), subpasta(res)
@@ -97,9 +98,71 @@ def fala_por_scrapecreators(url: str) -> str | None:
     return t.strip() or None
 
 
+# ---------------------------------------------------------------- caminhos das imagens (carrossel e foto)
+INCORPORACAO = "https://www.instagram.com/p/{}/embed/captioned/"
+_URL_IMAGEM = re.compile(r'\\?"display_url\\?"\s*:\s*\\?"(.*?)\\?"')
+
+
+def _desescapar(u: str) -> str:
+    """O endereço como o navegador usa: a página traz barras e caracteres escapados (às vezes duas vezes)."""
+    for _ in range(3):
+        u = u.replace("\\/", "/")
+        u = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), u)
+    return u.replace("\\", "")
+
+
+def imagens_por_incorporacao(url: str) -> list[str] | None:
+    """Os endereços das imagens do post, pela página pública de incorporação (a que os sites usam para mostrar um
+    post), sem login. Carrossel: um por slide, em ordem; foto: um. Vídeo dentro do carrossel fica de fora."""
+    html_ = N.abrir(INCORPORACAO.format(codigo(url)), {"User-Agent": "Mozilla/5.0 (Macintosh)"}, timeout=40)
+    t = html_.decode("utf-8", errors="replace")
+    i = t.find("edge_sidecar_to_children")
+    trecho = t[i:] if i >= 0 else t
+    urls = []
+    for bloco in (re.split(r'\\?"node\\?"\s*:', trecho)[1:] if i >= 0 else [trecho]):
+        if re.search(r'\\?"is_video\\?"\s*:\s*true', bloco[:2000]):
+            continue
+        m = _URL_IMAGEM.search(bloco)
+        if m:
+            u = _desescapar(m.group(1))
+            if u.startswith("https://") and u not in urls:
+                urls.append(u)
+        if i < 0:
+            break
+    return urls or None
+
+
+def imagens_por_scrapecreators(url: str) -> list[str] | None:
+    d = _F().sc_get("/v1/instagram/post", url=url)
+    m = ((d or {}).get("data") or {}).get("xdt_shortcode_media") or {}
+    kids = [(e.get("node") or {}) for e in (m.get("edge_sidecar_to_children") or {}).get("edges") or []]
+    urls = [k.get("display_url") for k in kids if k.get("display_url") and not k.get("is_video")] or \
+        ([m.get("display_url")] if m.get("display_url") and not m.get("is_video") else [])
+    return urls or None
+
+
+def baixar_imagem(u: str) -> bytes:
+    return N.abrir(u, {"User-Agent": "Mozilla/5.0 (Macintosh)"}, timeout=60)
+
+
+def ler_texto_da_imagem(dados: bytes, idiomas: str) -> str | None:
+    """O texto escrito na imagem, pelo tesseract neste computador; None sem o tesseract."""
+    prog = shutil.which("tesseract")
+    if not prog:
+        return None
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        arq = Path(td) / "i.jpg"
+        arq.write_bytes(dados)
+        r = subprocess.run([prog, str(arq), "-", "-l", idiomas], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=120)
+    return " ".join((r.stdout or "").split()) if r.returncode == 0 else None
+
+
 # pelo nome, na hora: os testes trocam as funções do módulo
 TEXTO = {"yt-dlp": lambda u: texto_por_ytdlp(u), "scrapecreators": lambda u: texto_por_scrapecreators(u)}
 FALA = {"yt-dlp+whisper": lambda u: fala_por_whisper(u), "scrapecreators": lambda u: fala_por_scrapecreators(u)}
+IMAGENS = {"incorporacao": lambda u: imagens_por_incorporacao(u), "scrapecreators": lambda u: imagens_por_scrapecreators(u)}
 
 
 # ---------------------------------------------------------------- ler
@@ -155,12 +218,50 @@ def ler(url: str) -> dict:
         else:
             N.etapa(res, "fala", "falhou", cf, "a fala do vídeo não veio")
     else:
-        N.etapa(res, "fala", "pulou", motivo=f"não é vídeo ({g['itens']} imagem(ns)); o texto das imagens não vem")
+        N.etapa(res, "fala", "pulou", motivo="não é vídeo")
+        _imagens(res, man, url, g)
     autor = f"{g['nome']} (@{g['autor']})" if g["autor"] and g["nome"] != g["autor"] else (g["nome"] or g["autor"])
     md = _F()._post_md(f"Post de @{g['autor'] or '?'} no Instagram", url, autor, g["data"], g["numeros"], g["texto"],
-                       g["fala"])
+                       g["fala"], images=g.get("imagens"))
+    lidas = [(i, t) for i, t in enumerate(g.get("textos_das_imagens") or [], 1) if t]
+    if lidas:
+        md = md.rstrip() + ("\n\n## Texto das imagens\n\nLido nas imagens pelo tesseract, neste computador: pode trocar "
+                            "uma letra ou outra. As imagens estão listadas acima (os endereços do Instagram expiram em uns dias).\n")
+        for i, t in lidas:
+            md += f"\n### Imagem {i} de {len(g['textos_das_imagens'])}\n\n{t}\n"
     res.update(ok=True, de_onde=caminho, texto=md, titulo=f"Post do Instagram {cod}", autor=g["autor"], data=g["data"])
     return res
+
+
+def _imagens(res: dict, man: dict, url: str, g: dict) -> None:
+    """Etapa imagens (carrossel e foto): os endereços de cada slide e o texto escrito nele."""
+    regras = man.get("regras", {})
+    caminho, urls = _primeiro(res, man, "imagens", IMAGENS, url)
+    if not urls:
+        N.etapa(res, "imagens", "falhou", caminho, "as imagens do post não vieram")
+        return
+    urls = urls[: int(regras.get("imagens_maximo", 20))]
+    g["imagens"], textos, falhas = urls, [], 0
+    tem_ocr = bool(shutil.which("tesseract"))
+    for u in urls:
+        if not tem_ocr:
+            textos.append("")
+            continue
+        try:
+            textos.append(ler_texto_da_imagem(baixar_imagem(u), regras.get("ocr_idiomas", "por+eng")) or "")
+        except Exception:
+            textos.append("")
+            falhas += 1
+    g["textos_das_imagens"] = textos
+    lidas = sum(1 for t in textos if t)
+    if not tem_ocr:
+        N.etapa(res, "imagens", "parcial", caminho, "imagens listadas; o texto delas não foi lido (falta o tesseract)",
+                imagens=len(urls))
+    elif falhas:
+        N.etapa(res, "imagens", "parcial", caminho, f"{falhas} de {len(urls)} imagens não baixaram", imagens=len(urls),
+                com_texto=lidas)
+    else:
+        N.etapa(res, "imagens", "ok", caminho, imagens=len(urls), com_texto=lidas)
 
 
 def para_markdown(res: dict) -> str:

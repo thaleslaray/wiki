@@ -88,13 +88,20 @@ class TestPost(unittest.TestCase):
     INFO_CARROSSEL = {"_type": "playlist", "entries": None, "playlist_count": 6, "description": "Salve este carrossel.",
                       "uploader": "Bia", "channel": "bia", "timestamp": 1796594405}
 
-    def trocar(self, info=None, fala=None, sc=None, chave=None):
-        antes = (L._ytdlp_info, L.fala_por_whisper, F.sc_get, N.segredo, N.shutil.which)
+    def trocar(self, info=None, fala=None, sc=None, chave=None, imagens=None, textos=None, ocr=True):
+        antes = (L._ytdlp_info, L.fala_por_whisper, F.sc_get, N.segredo, N.shutil.which,
+                 L.imagens_por_incorporacao, L.baixar_imagem, L.ler_texto_da_imagem)
         L._ytdlp_info = lambda url: info
         L.fala_por_whisper = lambda url: fala
+        L.imagens_por_incorporacao = lambda url: imagens
+        L.baixar_imagem = lambda u: u.encode()
+        L.ler_texto_da_imagem = lambda dados, idiomas: (textos or {}).get(dados.decode())
+        self.addCleanup(lambda: setattr(L, "imagens_por_incorporacao", antes[5]) or setattr(L, "baixar_imagem", antes[6])
+                        or setattr(L, "ler_texto_da_imagem", antes[7]))
         F.sc_get = lambda caminho, **p: sc if caminho == "/v1/instagram/post" else None
         N.segredo = lambda nome: chave
-        N.shutil.which = lambda prog: "/falso/" + prog  # yt-dlp e whisper "instalados"
+        N.shutil.which = L.shutil.which = (lambda prog: "/falso/" + prog) if ocr else \
+            (lambda prog: None if prog == "tesseract" else "/falso/" + prog)  # yt-dlp, whisper e tesseract "instalados"
         self.addCleanup(lambda: setattr(L, "_ytdlp_info", antes[0]) or setattr(L, "fala_por_whisper", antes[1])
                         or setattr(F, "sc_get", antes[2]) or setattr(N, "segredo", antes[3]) or setattr(N.shutil, "which", antes[4]))
 
@@ -109,13 +116,44 @@ class TestPost(unittest.TestCase):
         self.assertEqual((res["etapas"]["texto"]["caminho"], res["etapas"]["fala"]["caminho"]), ("yt-dlp", "yt-dlp+whisper"))
         self.assertEqual((L.subpasta(res), L.nome_do_arquivo(res)), ("transcripts", "instagram-ana-exemplo-abc123"))
 
-    def test_04_carrossel_nao_tem_fala_e_diz_isso(self):
-        self.trocar(info=self.INFO_CARROSSEL)
+    def test_04_carrossel_traz_as_imagens_e_o_texto_de_cada_uma(self):
+        self.trocar(info=self.INFO_CARROSSEL, imagens=["https://cdn/1.jpg", "https://cdn/2.jpg", "https://cdn/3.jpg"],
+                    textos={"https://cdn/1.jpg": "1/3 COMO ORGANIZAR", "https://cdn/3.jpg": "3/3 COMENTE EU QUERO"})
         res = L.ler("https://www.instagram.com/p/XYZ789/")
         self.assertTrue(res["ok"])
         self.assertEqual(res["etapas"]["fala"]["estado"], "pulou")
-        self.assertIn("6 imagem", res["etapas"]["fala"]["motivo"])
+        self.assertEqual((res["etapas"]["imagens"]["estado"], res["etapas"]["imagens"]["numeros"]),
+                         ("ok", {"imagens": 3, "com_texto": 2}))
+        md = L.para_markdown(res)
+        self.assertIn("## Imagens", md)
+        self.assertIn("## Texto das imagens", md)
+        self.assertIn("### Imagem 1 de 3\n\n1/3 COMO ORGANIZAR", md)
+        self.assertIn("### Imagem 3 de 3\n\n3/3 COMENTE EU QUERO", md)
+        self.assertNotIn("### Imagem 2 de 3", md)  # sem texto na imagem: não inventa
         self.assertEqual(L.subpasta(res), "articles")
+
+    def test_04b_sem_tesseract_lista_as_imagens_e_diz_o_que_falta(self):
+        self.trocar(info=self.INFO_CARROSSEL, imagens=["https://cdn/1.jpg"], ocr=False)
+        res = L.ler("https://www.instagram.com/p/XYZ789/")
+        self.assertEqual(res["etapas"]["imagens"]["estado"], "parcial")
+        self.assertIn("tesseract", res["etapas"]["imagens"]["motivo"])
+        self.assertNotIn("## Texto das imagens", L.para_markdown(res))
+
+    def test_04c_imagens_da_pagina_de_incorporacao(self):
+        # trecho no formato da página real: JSON escapado dentro do HTML, um slide de vídeo no meio
+        html_ = ('<script>{\\"edge_sidecar_to_children\\":{\\"edges\\":['
+                 '{\\"node\\":{\\"is_video\\":false,\\"display_url\\":\\"https:\\\\/\\\\/cdn.net\\\\/a.jpg?k=A\\\\u00253D\\"}},'
+                 '{\\"node\\":{\\"is_video\\":true,\\"display_url\\":\\"https:\\\\/\\\\/cdn.net\\\\/v.jpg\\"}},'
+                 '{\\"node\\":{\\"is_video\\":false,\\"display_url\\":\\"https:\\\\/\\\\/cdn.net\\\\/b.jpg\\"}}]}}</script>')
+        antes = N.abrir
+        pedidos = []
+        N.abrir = lambda url, *a, **k: (pedidos.append(url), html_.encode())[1]
+        try:
+            urls = L.imagens_por_incorporacao("https://www.instagram.com/p/XYZ789/")
+        finally:
+            N.abrir = antes
+        self.assertEqual(pedidos, ["https://www.instagram.com/p/XYZ789/embed/captioned/"])
+        self.assertEqual(urls, ["https://cdn.net/a.jpg?k=A%3D", "https://cdn.net/b.jpg"])
 
     def test_05_scrapecreators_so_de_reserva(self):
         corpo = json.loads((PASTA / "testes" / "sc-post.json").read_text(encoding="utf-8"))

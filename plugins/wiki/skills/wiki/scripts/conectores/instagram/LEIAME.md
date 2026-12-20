@@ -10,15 +10,20 @@ de 3 deles lido).
 |---|---|---|---|
 | texto | yt-dlp → scrapecreators | veio a página do post (legenda, autor, data, números) | grátis / 1 crédito |
 | fala (só vídeo) | yt-dlp+whisper → scrapecreators | veio a transcrição | grátis / 1 crédito |
+| imagens (carrossel e foto) | incorporacao → scrapecreators | vieram os endereços dos slides; com o tesseract, o texto de cada um | grátis / 1 crédito |
 
 - **yt-dlp:** lê a página pública do post sem login (`yt-dlp -J`). Em carrossel sem vídeo ele termina com erro
   ("no video"), mas a legenda vem na resposta e é aproveitada.
 - **yt-dlp+whisper:** a mesma função do conector do X (`x/ler.fala_por_whisper`): baixa o vídeo sem login e
   transcreve neste computador (whisper-cli quando há; senão o whisper comum).
-- Foto e carrossel não têm fala; o texto escrito nas imagens não vem (a etapa fala sai como "pulou", com o motivo).
+- **incorporacao:** a página pública que os sites usam para mostrar um post (`/p/<código>/embed/captioned/`) traz,
+  sem login, o endereço de cada slide (os de vídeo ficam de fora). O `tesseract` lê o texto de cada imagem neste
+  computador (`por+eng`). Sem o tesseract, as imagens ficam listadas e a etapa sai "parcial". Imagem sem texto não
+  ganha trecho. Os endereços do Instagram expiram em uns dias: o texto lido é o que fica.
 - O ScrapeCreators (`fetch_source._sc_instagram`) só entra quando o yt-dlp não lê o post.
 
-Medido em 20/12/2026: reel de 2.700 caracteres de fala em uns 50 s; carrosséis de 6 e 13 imagens em uns 20 s, de graça.
+Medido em 20/12/2026: reel de 2.700 caracteres de fala em uns 50 s; carrossel de 6 slides com o texto dos 6 lido em
+uns 20 s (o tesseract leva 3,6 s), de graça. O tesseract troca uma letra ou outra ("vocé", "Al" por "AI").
 
 ## Os salvos (`entrada.py`, `rotina.py`)
 

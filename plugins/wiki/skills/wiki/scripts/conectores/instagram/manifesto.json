@@ -14,7 +14,9 @@
     "posts_por_rodada": 60,
     "pausa_depois_de_bloqueio_horas": 12,
     "pausa_maxima_horas": 72,
-    "vistos_guardados": 2000
+    "vistos_guardados": 2000,
+    "imagens_maximo": 20,
+    "ocr_idiomas": "por+eng"
   },
   "etapas": {
     "texto": [
@@ -23,6 +25,13 @@
        "ganho": "lê o post do Instagram de graça, sem conta"},
       {"caminho": "scrapecreators", "custo": "1 crédito (2 com a transcrição do vídeo)", "exige_chaves": ["SCRAPECREATORS_API_KEY"],
        "nota": "reserva: quando o yt-dlp não lê o post"}
+    ],
+    "imagens": [
+      {"caminho": "incorporacao", "custo": "grátis", "melhora_com_programas": ["tesseract"],
+       "nota": "carrossel e foto: as imagens pela página pública de incorporação do post, sem login, e o texto escrito nelas lido pelo tesseract neste computador (6 slides em 3,6 s, medido em 20/12/2026)",
+       "ganho_com": {"tesseract": "lê o texto escrito nos slides do carrossel, neste computador"}},
+      {"caminho": "scrapecreators", "custo": "1 crédito", "exige_chaves": ["SCRAPECREATORS_API_KEY"],
+       "nota": "reserva: quando a página de incorporação não traz as imagens"}
     ],
     "fala": [
       {"caminho": "yt-dlp+whisper", "custo": "grátis", "exige_programas": ["yt-dlp", "whisper"],
