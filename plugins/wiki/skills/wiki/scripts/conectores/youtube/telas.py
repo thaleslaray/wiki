@@ -69,6 +69,45 @@ def quadros(video: Path, pasta: Path, limiar: float = 0.3, largura: int = 960) -
     return list(zip(tempos, arqs))
 
 
+# Na fala, as frases que apontam para a tela: é ali que o quadro mostra o que a fala não diz.
+APONTA = re.compile(
+    r"\b(clica\w*|clique\w*|digit\w*|escrev\w*|cola\w*|copi\w*|abr[ea]\w*|aqui|olha\w*|vej[ao]\w*|"
+    r"aparec\w*|tela|comando|c[oó]digo|link|bot[aã]o|campo|menu|aba|pasta|arquivo|configura\w*|instal\w*|"
+    r"click\w*|type|typ(ed|ing)|paste|copy|open|here|this|see|look|screen|command|code|button|field|tab|"
+    r"folder|file|settings?|install\w*|select\w*|drag\w*|scroll\w*)\b", re.I)
+
+
+def momentos(fala: list[tuple[float, str]], intervalo: float = 8.0, maximo: int = 40) -> list[float]:
+    """Os segundos em que a fala aponta para a tela, com `intervalo` entre eles e no máximo `maximo`.
+    O quadro sai 1,5 s depois do começo da frase: a tela costuma mostrar logo depois de a pessoa dizer."""
+    out: list[float] = []
+    for t, txt in fala:
+        if APONTA.search(txt) and (not out or t - out[-1] >= intervalo):
+            out.append(t)
+    if len(out) > maximo:  # espalha pelo vídeo inteiro em vez de pegar só o começo
+        passo = len(out) / maximo
+        out = [out[int(i * passo)] for i in range(maximo)]
+    return [t + 1.5 for t in out]
+
+
+def quadros_em(video: Path, tempos: list[float], pasta: Path, largura: int = 960) -> list[tuple[float, Path]]:
+    """Um quadro em cada segundo pedido. Os testes trocam esta função."""
+    saida = pasta / "m"
+    saida.mkdir(exist_ok=True)
+    out = []
+    for i, t in enumerate(tempos):
+        arq = saida / f"{i:04d}.jpg"
+        try:
+            subprocess.run([shutil.which("ffmpeg") or "ffmpeg", "-v", "error", "-y", "-ss", f"{t:.2f}", "-i", str(video),
+                            "-frames:v", "1", "-vf", f"scale={largura}:-2", "-q:v", "5", str(arq)],
+                           capture_output=True, timeout=120)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if arq.exists():
+            out.append((t, arq))
+    return out
+
+
 def ler(arq: Path) -> str:
     return C.ler_texto_da_imagem(arq.read_bytes(), "por+eng") or ""
 
@@ -76,14 +115,14 @@ def ler(arq: Path) -> str:
 def escolher(lidos: list[tuple[float, Path, str]], parecido: float = 0.85,
              intervalo: float = 2.0) -> list[tuple[float, Path, str]]:
     """Tira as telas que sobram: a que vem a menos de `intervalo` segundos da anterior é transição, e fica a
-    mais nova (a tela já assentada); a de texto quase igual ao da última guardada é a mesma tela."""
+    mais nova (a tela já assentada); a de texto quase igual ao de uma das 3 últimas guardadas é a mesma tela."""
     ficam: list[tuple[float, Path, str]] = []
     for t, arq, txt in lidos:
         if ficam and t - ficam[-1][0] < intervalo:
             ficam[-1] = (ficam[-1][0], arq, txt)
             continue
-        if ficam and difflib.SequenceMatcher(None, ficam[-1][2], txt).ratio() >= parecido:
-            continue
+        if any(difflib.SequenceMatcher(None, k[2], txt).ratio() >= parecido for k in ficam[-3:]):
+            continue  # a mesma tela de pouco antes (voltou depois de um quadro da fala ou de uma transição)
         ficam.append((t, arq, txt))
     return ficam
 
@@ -176,10 +215,21 @@ def gerar(url: str, root: Path, info: dict | None = None) -> dict:
         if not video:
             return {"ok": False, "erro": "o download do vídeo falhou"}
         qs = quadros(video, pasta)
-        video.unlink(missing_ok=True)
         if not qs:
+            video.unlink(missing_ok=True)
             return {"ok": False, "erro": "o ffmpeg não tirou quadros"}
-        ficam = escolher([(t, a, ler(a)) for t, a in qs])
+        lidos = [(t, a, ler(a)) for t, a in qs]
+        minimo = int(_regras().get("telas_com_texto_minimo", 2))
+        tutorial = sum(com_texto(x) for _, _, x in lidos) >= minimo
+        fala = falas(info)
+        extras = []
+        if tutorial and fala:  # é tela: a fala diz onde olhar
+            vistos = {round(t) for t, _ in qs}
+            tempos = [t for t in momentos(fala, maximo=int(_regras().get("telas_momentos_maximo", 40)))
+                      if round(t) not in vistos]
+            extras = [(t, a, ler(a)) for t, a in quadros_em(video, tempos, pasta)]
+        video.unlink(missing_ok=True)
+        ficam = escolher(sorted(lidos + extras, key=lambda x: x[0]))
         assets = root / "raw" / "assets"
         assets.mkdir(parents=True, exist_ok=True)
         telas = []
@@ -187,18 +237,18 @@ def gerar(url: str, root: Path, info: dict | None = None) -> dict:
             nome = f"youtube-{vid}-tela-{len(telas) + 1:03d}.jpg"
             shutil.copyfile(a, assets / nome)
             telas.append((t, nome, txt))
-        minimo = int(_regras().get("telas_com_texto_minimo", 2))
         folhas = []
-        if sum(com_texto(x) for _, _, x in ficam) >= minimo:
+        if tutorial:
             for g, arq in enumerate(grades([a for _, a, _ in ficam], pasta)):
                 nome = f"youtube-{vid}-grade-{g + 1:02d}.jpg"
                 shutil.copyfile(arq, assets / nome)
                 folhas.append(nome)
-    md = montar(info, url, telas, falas(info), folhas)
+    md = montar(info, url, telas, fala, folhas)
     import fetch_source as F
     code, out = F._save(root, url + "#telas", md, f"youtube-{vid}-telas", "transcripts", ".md",
                         "conector-youtube-telas", None, False)
-    return {"ok": code == 0, "path": out.get("path"), "telas": len(telas), "quadros": len(qs), "grades": len(folhas)}
+    return {"ok": code == 0, "path": out.get("path"), "telas": len(telas), "quadros": len(qs), "pela_fala": len(extras),
+            "grades": len(folhas)}
 
 
 def main() -> int:
