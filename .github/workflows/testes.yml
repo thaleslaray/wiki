@@ -25,7 +25,7 @@ jobs:
           python-version: "3.12"
       - name: Suíte (sem rede)
         run: python -I -m unittest discover -s tests -p "test_*.py"
-      - name: Captura de verdade (wiki novo, página da web e post do X)
+      - name: Captura de verdade (wiki novo, página da web, post do X e repositório do GitHub)
         if: always()
         shell: bash
         run: |
@@ -37,3 +37,6 @@ jobs:
           python $S/fetch_source.py --wiki "$W" https://simonwillison.net/2024/Dec/19/one-shot-python-tools/
           python $S/fetch_source.py --wiki "$W" https://x.com/javilopen/status/2133707253085536534
           python $S/fetch_source.py --wiki "$W" https://en.wikipedia.org/wiki/Markdown
+          python $S/fetch_source.py --wiki "$W" https://github.com/thaleslaray/mcp-creator
+          python $S/fetch_source.py --wiki "$W" https://github.com/thaleslaray/mcp-creator --arquivos "SKILL.md,references/revisao.md"
+          grep -l "tipo: repositorio" "$W"/raw/articles/repo-thaleslaray-mcp-creator*
