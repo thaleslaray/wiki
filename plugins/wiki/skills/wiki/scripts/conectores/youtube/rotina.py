@@ -68,11 +68,15 @@ def capturar(root: Path, url: str) -> dict:
 
 
 def fazer_telas(root: Path, capturados: list[dict]) -> dict:
-    """As telas dos vídeos que entraram nesta rodada (até `telas_por_rodada`): baixa na maior resolução, tira os
-    quadros, lê o texto e apaga o vídeo. Falha aqui não derruba a rodada."""
+    """As telas dos vídeos que entraram nesta rodada (até `telas_por_rodada`), só num Mac com Apple Intelligence:
+    baixa na maior resolução, tira os quadros, os modelos da Apple descrevem as telas e o vídeo é apagado.
+    Falha aqui não derruba a rodada."""
     from conectores.youtube import telas as T
     limite = int((N.carregar_manifesto("youtube").get("regras") or {}).get("telas_por_rodada", 5))
     feitas, falhas = 0, []
+    pronto = T.apple()
+    if pronto != "sim":  # Windows ou Mac sem Apple Intelligence: só legenda, nada é baixado
+        return {"feitas": 0, "so_legenda": pronto}
     if T.falta():
         return {"feitas": 0, "falta": T.falta()}
     for c in capturados[:limite]:

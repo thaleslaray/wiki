@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""As telas de um vídeo do YouTube: o que aparece escrito na tela, alinhado com a fala pelo tempo.
+"""As telas de um vídeo do YouTube, só num Mac com Apple Intelligence: o que a tela mostra, junto da fala.
 
-Baixa o vídeo na maior resolução (só a imagem, sem o som), tira um quadro a cada mudança de tela (ffmpeg),
-lê o texto de cada quadro (tesseract), descarta os quadros de texto repetido, guarda os que ficam pequenos em
-raw/assets/ e grava uma fonte "<vídeo> · telas" em raw/transcripts/. O vídeo é apagado no fim, sempre.
+Sem os modelos da Apple (Windows, Mac antigo), o vídeo fica só com a legenda e nada é baixado.
+Com eles: baixa o vídeo na maior resolução (só a imagem), tira um quadro a cada mudança de tela e onde a fala
+aponta para a tela ("clica aqui", "digita"), lê o texto de cada quadro (Vision da Apple) para tirar os
+repetidos, e o modelo do Apple Intelligence descreve cada tela que fica. Tudo neste Mac, de graça. Os quadros
+pequenos vão para raw/assets/, a fonte "<vídeo> · telas" para raw/transcripts/, e o vídeo é apagado, sempre.
 
   python3 telas.py URL --wiki CAMINHO
 """
@@ -20,11 +22,12 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-from conectores import comum as C  # noqa: E402
 from conectores import nucleo as N  # noqa: E402
 from conectores.youtube import leitores as L  # noqa: E402
 
-PROGRAMAS = ("yt-dlp", "ffmpeg", "tesseract")
+PROGRAMAS = ("yt-dlp", "ffmpeg", "swift")
+APPLE = Path(__file__).with_name("apple.swift")
+_PRONTO: list[str] = []
 
 
 def _regras() -> dict:
@@ -33,6 +36,33 @@ def _regras() -> dict:
 
 def falta() -> list[str]:
     return [p for p in PROGRAMAS if not shutil.which(p)]
+
+
+def apple() -> str:
+    """"sim" quando este Mac tem os modelos da Apple prontos; senão, o motivo. Pergunta uma vez por execução."""
+    if not _PRONTO:
+        if sys.platform != "darwin" or not shutil.which("swift"):
+            _PRONTO.append("não: só no Mac com Apple Intelligence")
+        else:
+            try:
+                r = subprocess.run([shutil.which("swift"), str(APPLE), "pronto"], capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", timeout=180)
+                _PRONTO.append((r.stdout or "").strip().splitlines()[-1] if r.stdout.strip() else "não: o Swift falhou")
+            except (OSError, subprocess.TimeoutExpired):
+                _PRONTO.append("não: o Swift não respondeu")
+    return _PRONTO[0]
+
+
+def _apple(modo: str, arqs: list[Path], tempo: int) -> dict[str, str]:
+    if not arqs:
+        return {}
+    try:
+        r = subprocess.run([shutil.which("swift") or "swift", str(APPLE), modo, *map(str, arqs)], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=tempo)
+        saida = r.stdout or ""
+        return json.loads(saida[saida.index("{"):]) if "{" in saida else {}
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return {}
 
 
 def baixar(url: str, pasta: Path) -> Path | None:
@@ -108,8 +138,19 @@ def quadros_em(video: Path, tempos: list[float], pasta: Path, largura: int = 960
     return out
 
 
-def ler(arq: Path) -> str:
-    return C.ler_texto_da_imagem(arq.read_bytes(), "por+eng") or ""
+def ler_lote(arqs: list[Path]) -> dict[str, str]:
+    """O texto de cada quadro, pelo Vision da Apple. Os testes trocam esta função."""
+    return _apple("ocr", arqs, 60 + 5 * len(arqs))
+
+
+def descrever_lote(arqs: list[Path]) -> dict[str, str]:
+    """O que cada tela mostra, pelo modelo do Apple Intelligence. Os testes trocam esta função."""
+    return _apple("descrever", arqs, 120 + 30 * len(arqs))
+
+
+def _lidos(qs: list[tuple[float, Path]]) -> list[tuple[float, Path, str]]:
+    textos = ler_lote([a for _, a in qs])
+    return [(t, a, textos.get(str(a), "")) for t, a in qs]
 
 
 def escolher(lidos: list[tuple[float, Path, str]], parecido: float = 0.85,
@@ -130,21 +171,6 @@ def escolher(lidos: list[tuple[float, Path, str]], parecido: float = 0.85,
 def com_texto(txt: str, minimo: int = 20) -> bool:
     """Triagem: a tela tem texto de verdade (slide, código, página), não só ruído do OCR."""
     return len(re.findall(r"[A-Za-zÀ-ÿ0-9]{3,}", txt or "")) >= minimo // 4 and len(txt or "") >= minimo
-
-
-def grades(arqs: list[Path], pasta: Path, lado: int = 3) -> list[Path]:
-    """Folhas de lado×lado telas, na ordem, para o Claude ler poucas imagens. Os testes trocam esta função."""
-    seq = pasta / "seq"
-    seq.mkdir(exist_ok=True)
-    for i, a in enumerate(arqs):
-        shutil.copyfile(a, seq / f"{i:04d}.jpg")
-    try:
-        subprocess.run([shutil.which("ffmpeg") or "ffmpeg", "-v", "error", "-y", "-i", str(seq / "%04d.jpg"),
-                        "-vf", f"scale=640:-2,tile={lado}x{lado}:padding=6:color=white", "-q:v", "4",
-                        str(pasta / "grade-%02d.jpg")], capture_output=True, timeout=600)
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    return sorted(pasta.glob("grade-*.jpg"))
 
 
 def _mmss(s: float) -> str:
@@ -169,37 +195,31 @@ def falas(info: dict) -> list[tuple[float, str]]:
     return out
 
 
-def montar(info: dict, url: str, telas: list[tuple[float, str, str]], fala: list[tuple[float, str]],
-           folhas: list[str], lado: int = 3) -> str:
-    """O markdown: as grades para o Claude ler e, por tela, onde ela está na grade, a fala do trecho e a
-    triagem do OCR (nunca fonte de verdade)."""
-    n_texto = sum(com_texto(t) for _, _, t in telas)
-    tem = bool(folhas)
+def montar(info: dict, url: str, telas: list[tuple[float, str, str]], fala: list[tuple[float, str]]) -> str:
+    """O markdown: por tela, a imagem, o que ela mostra (modelo da Apple) e a fala do trecho."""
     linhas = [f"# {info.get('title', '')} · telas", "",
               f"- Vídeo: {url}", f"- Canal: {info.get('channel') or info.get('uploader') or ''}",
-              f"- Telas guardadas: {len(telas)} ({n_texto} com texto)",
-              f"- Conteúdo de tela: {'sim' if tem else 'não (pessoa falando, sem slide nem código: não precisa ler)'}",
-              "- De onde veio: quadros do vídeo onde a tela muda (ffmpeg); fala da legenda do YouTube. O texto"
-              " do OCR (tesseract) é só triagem e erra: o que a tela mostra se lê nas grades.", ""]
-    if tem:
-        linhas += ["## Grades", "", f"Cada grade tem até {lado * lado} telas, da esquerda para a direita e de cima"
-                   " para baixo, na ordem da lista abaixo.", ""]
-        for g, nome in enumerate(folhas):
-            linhas += [f"### Grade {g + 1}", "", f"![[{nome}]]", ""]
-    for i, (t, nome, txt) in enumerate(telas):
+              f"- Telas guardadas: {len(telas)}",
+              "- De onde veio: quadros do vídeo onde a tela muda ou onde a fala aponta para a tela (ffmpeg); o que"
+              " cada tela mostra foi escrito pelo modelo do Apple Intelligence neste Mac e pode errar; a fala é a"
+              " legenda do YouTube. Se a tela e a fala divergem, vale a fala; na dúvida, abra a imagem.", ""]
+    for i, (t, nome, desc) in enumerate(telas):
         fim = telas[i + 1][0] if i + 1 < len(telas) else float("inf")
         dito = " ".join(f for s, f in fala if t <= s < fim)
-        onde = f" · grade {i // (lado * lado) + 1}, posição {i % (lado * lado) + 1}" if tem else ""
-        linhas += [f"## [{_mmss(t)}] tela {i + 1}{onde}", "", f"![[{nome}]]", ""]
+        linhas += [f"## [{_mmss(t)}] tela {i + 1}", "", f"![[{nome}]]", "",
+                   "**Na tela (modelo da Apple):**", "", desc.strip() or "(sem descrição)", ""]
         if dito:
             linhas += ["**Fala:**", "", dito, ""]
-        linhas += [f"**OCR (triagem):** {txt or '(sem texto)'}", ""]
     return "\n".join(linhas).rstrip() + "\n"
 
 
 def gerar(url: str, root: Path, info: dict | None = None) -> dict:
-    """Faz as telas de um vídeo e grava em raw/. Nunca levanta erro; o vídeo é apagado em qualquer caso."""
+    """Faz as telas de um vídeo e grava em raw/. Nunca levanta erro; o vídeo é apagado em qualquer caso.
+    Sem os modelos da Apple, não baixa nada: o vídeo fica só com a legenda (`pulou`)."""
     root = Path(root)
+    pronto = apple()
+    if pronto != "sim":
+        return {"ok": False, "pulou": True, "erro": f"só legenda ({pronto})"}
     if falta():
         return {"ok": False, "erro": "falta instalar: " + ", ".join(falta())}
     info = info or L._ytdlp_info(url)
@@ -209,6 +229,7 @@ def gerar(url: str, root: Path, info: dict | None = None) -> dict:
     dur_max = int(_regras().get("telas_duracao_maxima_segundos", 7200))
     if (info.get("duration") or 0) > dur_max:
         return {"ok": False, "erro": f"vídeo maior que {dur_max // 60} min"}
+    fala = falas(info)
     with tempfile.TemporaryDirectory() as td:  # o vídeo vive só aqui e some ao sair
         pasta = Path(td)
         video = baixar(url, pasta)
@@ -218,37 +239,38 @@ def gerar(url: str, root: Path, info: dict | None = None) -> dict:
         if not qs:
             video.unlink(missing_ok=True)
             return {"ok": False, "erro": "o ffmpeg não tirou quadros"}
-        lidos = [(t, a, ler(a)) for t, a in qs]
+        lidos = _lidos(qs)
         minimo = int(_regras().get("telas_com_texto_minimo", 2))
         tutorial = sum(com_texto(x) for _, _, x in lidos) >= minimo
-        fala = falas(info)
         extras = []
         if tutorial and fala:  # é tela: a fala diz onde olhar
             vistos = {round(t) for t, _ in qs}
             tempos = [t for t in momentos(fala, maximo=int(_regras().get("telas_momentos_maximo", 40)))
                       if round(t) not in vistos]
-            extras = [(t, a, ler(a)) for t, a in quadros_em(video, tempos, pasta)]
+            extras = _lidos(quadros_em(video, tempos, pasta))
         video.unlink(missing_ok=True)
         ficam = escolher(sorted(lidos + extras, key=lambda x: x[0]))
+        if not tutorial:
+            ficam = []  # pessoa falando: a legenda já tem tudo
+        descr = descrever_lote([a for _, a, _ in ficam])
         assets = root / "raw" / "assets"
-        assets.mkdir(parents=True, exist_ok=True)
         telas = []
-        for t, a, txt in ficam:
+        for t, a, _ in ficam:
+            d = descr.get(str(a), "")
+            if d.strip().lower().startswith("pessoa falando"):
+                continue
             nome = f"youtube-{vid}-tela-{len(telas) + 1:03d}.jpg"
+            assets.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(a, assets / nome)
-            telas.append((t, nome, txt))
-        folhas = []
-        if tutorial:
-            for g, arq in enumerate(grades([a for _, a, _ in ficam], pasta)):
-                nome = f"youtube-{vid}-grade-{g + 1:02d}.jpg"
-                shutil.copyfile(arq, assets / nome)
-                folhas.append(nome)
-    md = montar(info, url, telas, fala, folhas)
+            telas.append((t, nome, d))
+    if not telas:
+        return {"ok": True, "telas": 0, "quadros": len(qs), "pela_fala": len(extras), "path": None,
+                "nota": "sem conteúdo de tela: o vídeo fica só com a legenda"}
+    md = montar(info, url, telas, fala)
     import fetch_source as F
     code, out = F._save(root, url + "#telas", md, f"youtube-{vid}-telas", "transcripts", ".md",
                         "conector-youtube-telas", None, False)
-    return {"ok": code == 0, "path": out.get("path"), "telas": len(telas), "quadros": len(qs), "pela_fala": len(extras),
-            "grades": len(folhas)}
+    return {"ok": code == 0, "path": out.get("path"), "telas": len(telas), "quadros": len(qs), "pela_fala": len(extras)}
 
 
 def main() -> int:

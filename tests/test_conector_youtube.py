@@ -215,35 +215,17 @@ class TestCurtidos(unittest.TestCase):
 
 
 class TestTelas(unittest.TestCase):
-    """As telas: quadros onde a tela muda, texto lido, alinhado com a fala; o vídeo nunca fica."""
+    """As telas: só num Mac com os modelos da Apple; fora dele, só legenda. O vídeo nunca fica."""
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
-        self.pasta = Path(tempfile.mkdtemp())
-        antes = (T.falta, T.baixar, T.quadros, T.ler, T.falas, T.grades, T.quadros_em)
-        self.addCleanup(lambda: setattr_all(antes))
+        antes = (T.apple, T.falta, T.baixar, T.quadros, T.ler_lote, T.descrever_lote, T.falas, T.quadros_em)
 
-        def setattr_all(a):
-            T.falta, T.baixar, T.quadros, T.ler, T.falas, T.grades, T.quadros_em = a
-
-        def grades(arqs, pasta):
-            g = pasta / "grade-01.jpg"
-            g.write_bytes(b"grade")
-            self.grade_de = len(arqs)
-            return [g]
-        T.grades = grades
-        self.pedidos = []
-
-        def quadros_em(video, tempos, pasta):
-            self.pedidos += tempos
-            out = []
-            for i, t in enumerate(tempos):
-                a = pasta / f"m{i}.jpg"
-                a.write_bytes(b"fala%d" % i)
-                out.append((t, a))
-            return out
-        T.quadros_em = quadros_em
-        self.baixados = []
+        def volta():
+            T.apple, T.falta, T.baixar, T.quadros, T.ler_lote, T.descrever_lote, T.falas, T.quadros_em = antes
+        self.addCleanup(volta)
+        T.apple = lambda: "sim"
         T.falta = lambda: []
+        self.baixados, self.pedidos, self.descritos = [], [], []
 
         def baixar(url, pasta):
             v = pasta / "v.webm"
@@ -260,26 +242,38 @@ class TestTelas(unittest.TestCase):
                 out.append((t, a))
             return out
         T.quadros = quadros
-        textos = {b"jpg0": "Titulo do curso", b"jpg1": "def soma(primeiro, segundo): return primeiro + segundo",
-                  b"jpg2": "def soma(primeiro, segundo): return primeiro + segundo ",
-                  b"jpg3": "Terminal: python soma.py rodando com sucesso agora"}
-        T.ler = lambda a: textos.get(a.read_bytes(), "Terminal: comando novo digitado na linha de baixo agora")
+
+        def quadros_em(video, tempos, pasta):
+            self.pedidos += tempos
+            out = []
+            for i, t in enumerate(tempos):
+                a = pasta / f"m{i}.jpg"
+                a.write_bytes(b"fala%d" % i)
+                out.append((t, a))
+            return out
+        T.quadros_em = quadros_em
+        self.textos = {b"jpg0": "", b"jpg1": "def soma(primeiro, segundo): return primeiro + segundo",
+                       b"jpg2": "def soma(primeiro, segundo): return primeiro + segundo ",
+                       b"jpg3": "Terminal: python soma.py rodando com sucesso agora"}
+        T.ler_lote = lambda arqs: {str(a): self.textos.get(a.read_bytes(), "Terminal: comando novo digitado na linha de baixo agora") for a in arqs}
+
+        def descrever(arqs):
+            self.descritos += arqs
+            return {str(a): ("pessoa falando" if a.read_bytes() == b"jpg0" else f"Código: {a.name}") for a in arqs}
+        T.descrever_lote = descrever
         T.falas = lambda info: [(1.0, "oi pessoal"), (13.0, "olha a funcao"), (62.0, "agora roda")]
 
-    def test_16_tela_repetida_sai(self):
+    def test_16_tutorial_vira_telas_descritas(self):
         r = T.gerar("https://www.youtube.com/watch?v=abc123", self.root, info={"id": "abc123", "title": "Aula", "duration": 90})
         self.assertTrue(r["ok"], r)
         self.assertEqual(self.pedidos, [14.5])  # "olha a funcao" aponta para a tela; "oi pessoal" não
-        self.assertEqual((r["quadros"], r["pela_fala"], r["telas"]), (4, 1, 4))
+        self.assertEqual((r["quadros"], r["pela_fala"], r["telas"]), (4, 1, 3))  # repetida e "pessoa falando" saem
         md = Path(r["path"]).read_text(encoding="utf-8")
-        self.assertIn("![[youtube-abc123-tela-002.jpg]]", md)
-        self.assertIn("## [1:01] tela 4", md)
-        self.assertIn("## [0:14] tela 3", md)
-        self.assertEqual(len(list((self.root / "raw" / "assets").glob("*-tela-*.jpg"))), 4)
-        self.assertEqual((r["grades"], self.grade_de), (1, 4))
-        self.assertIn("![[youtube-abc123-grade-01.jpg]]", md)
-        self.assertIn("grade 1, posição 4", md)
-        self.assertIn("Conteúdo de tela: sim", md)
+        self.assertIn("![[youtube-abc123-tela-001.jpg]]", md)
+        self.assertIn("**Na tela (modelo da Apple):**", md)
+        self.assertIn("## [0:14] tela 2", md)
+        self.assertIn("## [1:01] tela 3", md)
+        self.assertEqual(len(list((self.root / "raw" / "assets").glob("*-tela-*.jpg"))), 3)
         self.assertFalse(any(v.exists() for v in self.baixados))  # o vídeo foi apagado
 
     def test_16b_transicao_fica_a_tela_assentada(self):
@@ -287,11 +281,18 @@ class TestTelas(unittest.TestCase):
         ficam = T.escolher([(0.0, a, "x"), (0.5, b, "slide um completo"), (10.0, c, "slide dois diferente aqui")])
         self.assertEqual([(t, p) for t, p, _ in ficam], [(0.0, b), (10.0, c)])
 
-    def test_16c_pessoa_falando_nao_gera_grade(self):
-        T.ler = lambda a: ""
+    def test_16c_pessoa_falando_fica_so_com_a_legenda(self):
+        T.ler_lote = lambda arqs: {str(a): "" for a in arqs}
         r = T.gerar("https://youtu.be/abc123", self.root, info={"id": "abc123", "title": "Vlog", "duration": 90})
-        self.assertEqual((r["grades"], self.pedidos), (0, []))  # pessoa falando: a fala não pede quadro
-        self.assertIn("Conteúdo de tela: não", Path(r["path"]).read_text(encoding="utf-8"))
+        self.assertEqual((r["telas"], r["path"], self.pedidos, self.descritos), (0, None, [], []))
+
+    def test_16d_sem_apple_nao_baixa_nada(self):
+        T.apple = lambda: "não: só no Mac com Apple Intelligence"
+        r = T.gerar("https://youtu.be/abc123", self.root, info={"id": "abc123", "duration": 90})
+        self.assertTrue(r["pulou"])
+        self.assertEqual(self.baixados, [])
+        self.assertEqual(R.fazer_telas(self.root, [{"url": "u", "path": "p"}])["so_legenda"],
+                         "não: só no Mac com Apple Intelligence")
 
     def test_17_video_longo_nao_baixa(self):
         r = T.gerar("https://youtu.be/abc123", self.root, info={"id": "abc123", "title": "x", "duration": 99999})
@@ -302,7 +303,6 @@ class TestTelas(unittest.TestCase):
         T.falta = lambda: ["ffmpeg"]
         r = T.gerar("https://youtu.be/abc123", self.root, info={"id": "abc123"})
         self.assertIn("ffmpeg", r["erro"])
-
 
 if __name__ == "__main__":
     unittest.main()

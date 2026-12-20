@@ -41,23 +41,25 @@ vai para o cofre (`YOUTUBE_OAUTH_TOKEN`). Nunca passa pela conversa.
 Comandos: `entrada.py curtidos [--lista ARQ]`, `entrada.py estado`, `rotina.py rodar`, `rotina.py avisos --texto`,
 `rotina.py agendar [--hora 1 --minuto 45]`, `rotina.py desagendar`.
 
-## As telas (`telas.py`)
+## As telas (`telas.py`, `apple.swift`)
 
-Para tutorial, onde o que importa está na tela. Na rodada da noite, até `telas_por_rodada` (5) vídeos novos:
+**Só num Mac com Apple Intelligence** (macOS 27.2 ou mais novo). No Windows e em Mac sem os modelos da Apple, o vídeo
+fica só com a legenda e nada é baixado (`rotina` registra `so_legenda`). Na rodada da noite, até `telas_por_rodada` (5)
+vídeos novos:
 
-1. `yt-dlp -f "bv*/b"`: o vídeo na maior resolução, só a imagem, numa pasta temporária.
-2. `ffmpeg` com `select='eq(n,0)+gt(scene,0.3)'`: um quadro a cada mudança de tela, reduzido a 960 px.
-3. Telas a menos de 2 s da anterior são transição: fica a mais nova. `tesseract -l por+eng` lê cada uma só para **triagem**: tela com texto 85% igual ao da anterior sai, e com menos de 2 telas de texto o vídeo é "pessoa falando" (sem grade).
-4. **Se é tutorial, a fala escolhe onde olhar:** nas frases da legenda que apontam para a tela ("clica", "digita", "aqui", "olha", "click", "type", "here", "this"...), um quadro 1,5 s depois, no máximo 40 por vídeo e com 8 s entre eles. Junta-se aos de mudança de cena e passa pela mesma limpeza (repetida comparada com as 3 últimas telas). Ideia tirada do `curso2skill`/`claude-real-video` (âncoras na legenda), sem o quadro fixo por segundo dele.
-5. Grades de 3×3 telas (`ffmpeg tile`), para o Claude ler poucas imagens.
-6. Fonte `raw/transcripts/youtube-<id>-telas.md`: as grades e, por tela, a posição na grade, a fala do trecho (legenda json3) e o OCR marcado como triagem. **Quem lê o que a tela mostra é o Claude, nas grades, ao escrever a página** (regras no `SKILL.md`: a fala vence, só o que dá para apontar). Modelo: o `curso2skill` (OCR só triagem, visão ancorada na fala).
-7. O vídeo é apagado, sempre. O download tenta 3 vezes (o YouTube às vezes devolve 403 e aceita logo depois). Vídeo acima de `telas_duracao_maxima_segundos` (2 h) não é baixado.
+1. `yt-dlp -f "bv*/b"`: o vídeo na maior resolução, só a imagem, numa pasta temporária (3 tentativas: o YouTube às vezes devolve 403 e aceita logo depois).
+2. `ffmpeg`: um quadro a cada mudança de tela (`gt(scene,0.3)`), reduzido a 960 px.
+3. **Vision da Apple** (`apple.swift ocr`) lê o texto de cada quadro, só para triagem: com menos de 2 telas de texto, é "pessoa falando" e o vídeo fica só com a legenda.
+4. Se é tutorial, **a fala escolhe onde olhar**: nas frases da legenda que apontam para a tela ("clica", "digita", "aqui", "olha", "click", "type", "here", "this"...), um quadro 1,5 s depois, até 40, com 8 s entre eles. Ideia do `curso2skill`/`claude-real-video` (âncoras na legenda) e dos artigos VSI e Chapter-Llama.
+5. Tira a transição (menos de 2 s da anterior; fica a mais nova) e a repetida (texto 85% igual a uma das 3 últimas).
+6. **Modelo do Apple Intelligence** (`apple.swift descrever`, Foundation Models com imagem) escreve o que cada tela mostra; "pessoa falando" sai.
+7. Fonte `raw/transcripts/youtube-<id>-telas.md`: por tela, a imagem (em `raw/assets/`), a descrição e a fala do trecho. O vídeo é apagado, sempre.
 
-Custo: grátis; o download em 4K pesa cerca de 15 MB por minuto (só durante a rodada). Sem `ffmpeg` ou `tesseract`, a rodada segue sem telas e diz o que falta.
+Custo: zero; tudo no Mac. O Claude não precisa olhar imagem; só confere uma tela quando o que ela diz vai virar afirmação.
 
 À mão: `python3 telas.py URL --wiki CAMINHO`.
 
-Provado no Mac (20/12/2026): vídeo de 12 min em 4K, 27 quadros de cena + 39 pela fala, 53 telas, 6 grades, 3 MB, 2 min (o `claude-real-video` do curso2skill, no mesmo vídeo: 324 quadros, 36 grades, 9,5 min); os quadros pela fala pegaram o passo a passo do Zapier MCP (conectar, lista de ferramentas do Gmail, busca de apps) que a mudança de cena perdia; a grade 1 lida pelo Claude trouxe o diagrama inteiro (10 áreas do "AI Knowledge Map") que o OCR tinha embaralhado. **Sem prova no Windows.** O baixo nível (`-f` de 480p) deu 403 do YouTube; a maior resolução não.
+Provado no Mac (20/12/2026), vídeo de 12 min em 4K: 27 quadros de cena + 39 pela fala, 46 telas descritas, 1,7 MB, 11 min (cerca de 10 s por tela no modelo da Apple). O diagrama "AI Knowledge Map" saiu com os 10 itens certos. **O modelo local inventa às vezes:** numa tela de terminal escreveu títulos que não estão nela, e 2 telas saíram sem descrição. Por isso a regra no `SKILL.md`: a fala vence, e o que vira afirmação se confere na imagem. Pesquisa: `~/pesquisas/pesquisa-telas-de-video-tutorial-2026-12-20.md`.
 
 ## Riscos
 

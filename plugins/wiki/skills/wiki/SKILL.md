@@ -643,14 +643,13 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
      para o Obsidian não criar links falsos), começando por "Texto extraído da imagem raw/assets/<nome>
      pelo modelo; pode ter erro de leitura.", e carimbe com `raw_hash.py stamp`.
    - **Vídeo:** a transcrição vem junto quando o ScrapeCreators está ligado.
-   - **Telas de um vídeo do YouTube** (fonte `raw/transcripts/youtube-<id>-telas.md`, feita na rodada da noite ou
-     com `conectores/youtube/telas.py URL --wiki "$W"`): se ela diz "Conteúdo de tela: não", ignore as imagens.
-     Se diz "sim", abra com o Read **as grades** (não as telas uma a uma) e, na página de estudo, escreva o que a
-     tela mostra e a fala não diz (código, URL, número, campo, passo), citando `tela N` e o tempo. Regras:
-     - a fala de cada tela está na fonte: leia junto; se a imagem e a fala divergem, vale a fala;
-     - só escreva o que dá para apontar na imagem; ilegível é "ilegível", nunca adivinhado;
-     - o "OCR (triagem)" erra: não cite como texto da tela sem conferir na imagem;
-     - tela que não acrescenta nada à fala fica de fora.
+   - **Telas de um vídeo do YouTube** (fonte `raw/transcripts/youtube-<id>-telas.md`; só existe num Mac com Apple
+     Intelligence, feita na rodada da noite ou com `conectores/youtube/telas.py URL --wiki "$W"`; fora disso o vídeo
+     fica só com a legenda): cada tela traz o que ela mostra, escrito pelo modelo local da Apple, e a fala do trecho.
+     Na página de estudo, use o que a tela mostra e a fala não diz (código, URL, número, passo), citando `tela N` e o
+     tempo. O modelo da Apple **inventa às vezes**: se a tela e a fala divergem, vale a fala; um título, comando ou
+     número que vai virar afirmação na página precisa ser conferido abrindo a imagem da tela com o Read; tela "(sem
+     descrição)" ou que não acrescenta nada fica de fora.
    - **Material fechado** (login, drive privado, curso pago): não insista; diga no resumo final o que ficou
      de fora e por quê.
    Faça tudo isso sem perguntar: aprofundar é o padrão.
