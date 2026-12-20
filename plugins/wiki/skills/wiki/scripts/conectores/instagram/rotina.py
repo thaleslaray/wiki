@@ -29,7 +29,9 @@ ROTULO = "com.wiki.rotina-instagram"
 FAZER = {"login": "O Chrome saiu da conta do Instagram. Entre no Instagram no Chrome; a próxima noite tenta de novo.",
          "confirmar": "O Instagram pediu para confirmar que é você. Abra o Instagram no Chrome e confirme; "
                       "a rodada fica parada até a pausa acabar.",
-         "programa": "Falta o opencli neste computador (é ele que usa o Chrome)."}
+         "programa": "Falta o opencli neste computador (é ele que usa o Chrome): npm install -g @jackwener/opencli.",
+         "extensao": "O Chrome não estava pronto na hora da rodada: deixe o Chrome aberto e a extensão OpenCLI ligada "
+                     "(chrome://extensions). A próxima noite tenta de novo."}
 
 
 def _dormir(segundos: float) -> None:

@@ -109,6 +109,24 @@ def _opencli(*args: str, timeout: int = 90) -> dict:
     return d
 
 
+EXTENSAO = "https://chromewebstore.google.com/detail/opencli/ildkmabpimmkaediidaifkhjpohdnifk"
+
+
+def ponte() -> dict:
+    """Se o Chrome está pronto para o opencli: o programa dele rodando e a extensão OpenCLI ligada no Chrome.
+    {"ok": bool, "motivo": str}. Os testes trocam esta função."""
+    try:
+        d = _opencli("doctor", timeout=60).get("data") or {}
+    except Bloqueio as b:
+        return {"ok": False, "motivo": b.motivo}
+    if not d.get("daemonRunning"):
+        return {"ok": False, "motivo": "o programa do opencli não está rodando"}
+    if not d.get("extensionConnected"):
+        return {"ok": False, "motivo": "a extensão OpenCLI não está ligada no Chrome (o Chrome está fechado, ou a extensão "
+                                      f"está desligada ou não instalada: {EXTENSAO})"}
+    return {"ok": True, "motivo": ""}
+
+
 def abrir() -> None:
     _opencli("browser", "open", INICIO, "--session", SESSAO, "--window", "background")
 
@@ -184,6 +202,9 @@ def listar(root: Path, tipo: str = "salvos", maximo: int | None = None, marcar: 
     colecao = (N.config(NOME).get("salvos") or {}).get("colecao_id") or None
     novos, todos, max_id, parou, paginas = [], [], None, None, 0
     try:
+        p0 = ponte()
+        if not p0["ok"]:
+            raise Bloqueio("extensao", p0["motivo"])
         abrir()
         _dormir(random.uniform(1.5, 3))
         chegou = False

@@ -58,11 +58,13 @@ def pagina(codigos: list[str], mais: bool = True, proximo: str | None = "cursor"
 class Chrome:
     """Troca o Chrome: cada chamada de pedir_pagina devolve a próxima resposta da lista."""
 
-    def __init__(self, respostas: list[dict]):
+    def __init__(self, respostas: list[dict], ponte_ok: bool = True):
         self.respostas, self.pedidos, self.abriu, self.fechou, self.pausas = list(respostas), [], 0, 0, []
+        self.ponte_ok = ponte_ok
 
     def __enter__(self):
-        self.antes = (E.pedir_pagina, E.abrir, E.fechar, E._dormir, E.shutil.which)
+        self.antes = (E.pedir_pagina, E.abrir, E.fechar, E._dormir, E.shutil.which, E.ponte)
+        E.ponte = lambda: {"ok": self.ponte_ok, "motivo": "a extensão OpenCLI não está ligada no Chrome"}
         E.pedir_pagina = lambda col, max_id: (self.pedidos.append((col, max_id)), self.respostas.pop(0))[1]
         E.abrir = lambda: setattr(self, "abriu", self.abriu + 1)
         E.fechar = lambda: setattr(self, "fechou", self.fechou + 1)
@@ -71,7 +73,7 @@ class Chrome:
         return self
 
     def __exit__(self, *a):
-        E.pedir_pagina, E.abrir, E.fechar, E._dormir, E.shutil.which = self.antes
+        E.pedir_pagina, E.abrir, E.fechar, E._dormir, E.shutil.which, E.ponte = self.antes
 
 
 class TestPost(unittest.TestCase):
@@ -292,6 +294,14 @@ class TestSalvos(unittest.TestCase):
         self.assertIn('"/api/v1/feed/collection/18012345678901234/posts/"', js)
         self.assertIn('"abc"', js)
         self.assertIn('"/api/v1/feed/saved/posts/"', E._js_pagina(None, None))
+
+    def test_16b_sem_a_extensao_nao_abre_e_avisa_sem_pausar(self):
+        E.marcar_vistos(self.root, ["velho"])
+        with Chrome([pagina(["novo"])], ponte_ok=False) as c:
+            r = E.listar(self.root)
+        self.assertEqual((r["parou"]["tipo"], c.abriu, c.pedidos), ("extensao", 0, []))
+        self.assertIsNone(E.estado(self.root).get("pausado_ate"))  # não é aviso do Instagram: não pausa
+        self.assertIn("OpenCLI", r["parou"]["motivo"])
 
     def test_17_o_js_so_le(self):
         js = E._js_pagina(None, None)

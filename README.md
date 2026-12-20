@@ -222,7 +222,7 @@ Manual: [`conectores/github/LEIAME.md`](plugins/wiki/skills/wiki/scripts/conecto
 
 **Por que assim.** Não existe API oficial para os salvos. Dos projetos que fazem isso, o mais cuidadoso (instagram-mcp) usa o mesmo pedido que a página de salvos faz, com pausas e parada no primeiro aviso; daqui vieram os números. Ler pelo seu Chrome é o jeito que mais parece você usando o Instagram.
 
-**O que precisa.** Para o post, o `yt-dlp`; para a fala, o `whisper`; para o texto dos slides, o `tesseract` (a chave do ScrapeCreators só como reserva). Para os salvos, o `opencli` e o Chrome aberto e logado na hora da rodada. A leitura pelo Chrome **nasce desligada**: você liga (`instagram.salvos.ler_pelo_chrome`).
+**O que precisa.** Para o post, o `yt-dlp`; para a fala, o `whisper`; para o texto dos slides, o `tesseract` (a chave do ScrapeCreators só como reserva). Para os salvos: o `opencli` (`npm install -g @jackwener/opencli`), a **extensão OpenCLI** ligada no Chrome e o Chrome aberto e logado no Instagram na hora da rodada. A rodada confere isso antes; faltando algo, avisa na revisão da manhã. A leitura pelo Chrome **nasce desligada**: você liga (`instagram.salvos.ler_pelo_chrome`).
 
 **Risco.** Ler os salvos de forma automática vai contra os termos do Instagram. O risco é a conta ser limitada por um tempo. Por isso: poucos pedidos, nada de curtir, seguir, comentar ou tirar dos salvos, e parada no primeiro aviso.
 

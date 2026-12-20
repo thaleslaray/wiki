@@ -53,6 +53,19 @@ Comandos:
 - `rotina.py avisos --texto`: a seção "Do Instagram" da revisão da manhã.
 - `rotina.py agendar [--hora 1 --minuto 30]`: todo dia neste Mac (precisa do Chrome aberto e logado na hora).
 
+### Pré-requisitos
+
+| O quê | Para quê | Como |
+|---|---|---|
+| Node 20 ou mais novo | roda o opencli | `node --version` |
+| `opencli` | é quem fala com o Chrome | `npm install -g @jackwener/opencli` |
+| extensão **OpenCLI** no Chrome | abre a aba do Instagram logada | [Chrome Web Store](https://chromewebstore.google.com/detail/opencli/ildkmabpimmkaediidaifkhjpohdnifk), ligada em `chrome://extensions` |
+| Chrome **aberto** e **logado no Instagram** na hora da rodada | a leitura usa a sua sessão | pode ficar minimizado |
+
+`opencli doctor` diz se está tudo de pé (`daemonRunning` e `extensionConnected`). A rodada confere isso antes de
+abrir o Instagram: faltando algo, não abre nada, não pausa (não é aviso do Instagram) e a revisão da manhã diz o que fazer.
+Para o post, o reel e o carrossel: `yt-dlp`, `whisper` (ou `whisper-cli`) e `tesseract` (`brew install yt-dlp tesseract`).
+
 ### Ligar
 
 Nasce desligado. O dono liga em `~/.config/wiki/conectores.json`:
