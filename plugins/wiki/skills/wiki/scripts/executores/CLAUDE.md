@@ -95,7 +95,7 @@ Conferido por `E.validar_manifesto(nome)`. Campo fora desta tabela é erro.
 | Comando | Faz | Grava |
 |---|---|---|
 | `lancar --fonte N` | `E.exigir_decisao`; faz o pedido lá fora | `<campo>: {estado: rodando, lancada_em, ...}`; `log.md` |
-| `acompanhar [--fonte N]` | para cada `E.abertas`: pergunta lá fora | terminou: `E.gravar_secao`, `E.guardar_fonte`, `estado: pronta`, `veredito`, `terminou_em`; falhou: `estado: falhou`, `veredito` = motivo |
+| `acompanhar [--fonte N]` | para cada `E.abertas` (só os rodando; pronto ou que falhou não é refeito): pergunta lá fora | terminou: `E.gravar_secao`, `E.guardar_fonte`, `estado: pronta`, `veredito`, `terminou_em`; falhou: `estado: falhou`, `veredito` = motivo |
 | `estado` | lista os pedidos | nada |
 | `fechar --fonte N` (opcional) | arruma o lado de fora depois que o dono disse se serviu | o que for dele; nunca `resultado` |
 

@@ -226,11 +226,11 @@ def exigir_decisao(p: Path, manifesto: dict) -> dict:
 
 
 def abertas(root: Path, campo: str, so: str | None = None) -> list[Path]:
-    """As páginas com pedido rodando neste campo (ou só a da fonte dada)."""
-    if so:
-        return [pagina(root, so)]
+    """As páginas com pedido rodando neste campo. Com `so`, só a da fonte dada, e só se estiver rodando:
+    pedido pronto ou que falhou não é refeito (refazer duplicaria a fonte guardada em raw/)."""
+    paginas = [pagina(root, so)] if so else sorted((Path(root) / "sources").glob("*.md"))
     out = []
-    for p in sorted((Path(root) / "sources").glob("*.md")):
+    for p in paginas:
         dados = cabecalho(p).get(campo)
         if isinstance(dados, dict) and dados.get("estado") == "rodando":
             out.append(p)

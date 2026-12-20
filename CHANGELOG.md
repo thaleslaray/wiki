@@ -2,6 +2,11 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.12.1 (20/12/2026)
+Correção nos executores.
+
+- **`E.abertas` com `--fonte` só devolve pedido rodando.** Antes, acompanhar de novo uma fonte com pedido já pronto refazia tudo e guardava o resultado duas vezes em `raw/`. Achado no executor de prova, que agora usa o núcleo do padrão em vez de ter a própria versão de cada função.
+
 ## 1.12.0 (20/12/2026)
 Repositório do GitHub vira catálogo: o que é, para que serve e o que tem dentro, sem ler o repositório inteiro. Ler mais é decisão do dono (aprofundar); rodar é do executor de prova. Medido por benchmark de 5 jeitos de ler em 3 repositórios, com páginas julgadas às cegas (registro de 20/12).
 
