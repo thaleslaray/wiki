@@ -1,0 +1,81 @@
+# Conector instagram
+
+Lê um post ou reel do Instagram e traz os posts que o dono **salva**. Pesquisa que embasou:
+`~/pesquisas/pesquisa-instagram-salvos-2026-12-20.md` (API oficial, exportação, 40 projetos do GitHub, código
+de 3 deles lido).
+
+## Ler um post (`ler.py`)
+
+| Etapa | Caminho | Deu certo quando | Custo |
+|---|---|---|---|
+| texto | scrapecreators | veio o post (legenda, autor, data, números; transcrição se for vídeo) | 1 crédito, 2 com transcrição |
+
+Sem a chave `SCRAPECREATORS_API_KEY`, o caminho é pulado e a captura recusa o link pedindo o texto colado.
+A leitura mora na captura (`fetch_source._sc_instagram`), que também atende TikTok e YouTube; trazer o
+ScrapeCreators para a pasta do conector é a próxima etapa da padronização.
+
+## Os salvos (`entrada.py`, `rotina.py`)
+
+Não existe API oficial para os salvos. O conector faz o mesmo pedido que a página "Salvos" faz
+(`/api/v1/feed/saved/posts/`, ou `/api/v1/feed/collection/<id>/posts/` para uma coleção), **de dentro da aba
+do Instagram no Chrome do dono**, pelo `opencli browser eval`. Ideias e números do instagram-mcp (YoppaV).
+
+| Regra | Valor (em `regras` no manifesto) |
+|---|---|
+| páginas por rodada | até 3 (21 posts cada) |
+| pausa entre páginas | 3 a 6,5 s, ao acaso |
+| posts novos por rodada | até 60 |
+| para quando | acha o primeiro post já visto |
+| primeira rodada | não traz nada: marca o que já está salvo como visto |
+| aviso do Instagram (429, "espere", login, confirmar) | para; pausa de 12 h, dobrando a cada aviso seguido até 72 h |
+
+O que ele lembra fica em `<wiki>/.wiki/instagram-entrada.json` (os últimos 2.000 códigos vistos, a pausa, a
+última rodada); a rodada guarda o resumo em `<wiki>/.wiki/instagram-rotina.json`.
+
+Comandos:
+
+- `entrada.py salvos [--lista ARQ]`: lista os novos (e marca como vistos).
+- `entrada.py colecao <link da coleção>`: passa a ler só essa coleção; `colecao --todos` volta para todos.
+- `entrada.py estado`: o que ele lembra.
+- `rotina.py rodar`: lista os novos e guarda cada post em `raw/` pela captura normal.
+- `rotina.py avisos --texto`: a seção "Do Instagram" da revisão da manhã.
+- `rotina.py agendar [--hora 1 --minuto 30]`: todo dia neste Mac (precisa do Chrome aberto e logado na hora).
+
+### Ligar
+
+Nasce desligado. O dono liga em `~/.config/wiki/conectores.json`:
+
+```json
+{"instagram": {"salvos": {"ler_pelo_chrome": true}}}
+```
+
+## Os salvos antigos (`exportacao.py`)
+
+Central de Contas > Suas informações e permissões > Exportar suas informações > Instagram > Personalizar: só
+**Salvos**, formato **JSON**. Chega um ZIP (de minutos a dias). Depois:
+
+`exportacao.py importar <ZIP ou pasta ou saved_posts.json> --lista /tmp/salvos.txt --marcar`
+
+e `fetch_source.py --lista /tmp/salvos.txt`. Lê os dois formatos conhecidos (antigo, `saved_saved_media`; novo,
+`label_values`), em qualquer idioma, sem repetir post, do mais recente ao mais antigo, com a data em que foi salvo
+(só a exportação tem essa data). `--marcar` faz a rodada da noite não trazer de novo.
+
+## Riscos
+
+- **Termos do Instagram:** leitura automática vai contra eles. O risco é a conta ser limitada por um tempo
+  (já aconteceu com quem baixou os próprios salvos por outras ferramentas). Por isso: pouco pedido, só leitura,
+  parada no primeiro aviso, nasce desligado.
+- **O pedido interno pode mudar:** o endereço não é público. Quando mudar, a rodada para com o erro na revisão.
+- **A lista de coleções** (`/api/v1/collections/list/`) já não responde (404 em 20/12/2026); por isso a coleção
+  é escolhida pelo link dela.
+- **Chrome fechado ou deslogado na hora da rodada:** ela não lê nada e a revisão avisa.
+
+## O que foi provado e o que não foi
+
+- 20/12/2026, Mac: uma página dos salvos lida pelo Chrome de verdade, pelo `opencli browser eval` (21 posts,
+  com código, autor e tipo); a lista de coleções respondeu 404.
+- Testes sem internet (`tests/test_conector_instagram.py`): post, sem chave, desligado, primeira rodada,
+  só os novos, teto de páginas e pausas, aviso e pausa dobrando, login, coleção, exportação nos dois formatos e
+  em ZIP, rodada e avisos.
+- **Sem prova:** a rodada inteira com a conta real e o agendamento; a exportação com um arquivo de verdade;
+  ler uma coleção específica; o Windows (o agendamento é só do Mac).

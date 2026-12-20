@@ -1,0 +1,20 @@
+{
+ "sobre": "Resposta do ScrapeCreators montada no formato real de /v1/instagram/post, com dados inventados (os salvos do dono são dados pessoais e não vão para os testes). 'pular': ao vivo gasta crédito e depende de post público.",
+ "casos": [
+  {
+   "nome": "post com legenda",
+   "url": "https://www.instagram.com/p/DSLHwP5DJm8/",
+   "gravado": {
+    "https://api.scrapecreators.com/v1/instagram/post": "sc-post.json"
+   },
+   "contem": [
+    "@ana.exemplo",
+    "Três jeitos de organizar"
+   ],
+   "etapas": {
+    "texto": "ok"
+   },
+   "pular": "ao vivo gasta crédito do ScrapeCreators"
+  }
+ ]
+}

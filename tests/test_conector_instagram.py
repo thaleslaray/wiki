@@ -1,0 +1,294 @@
+"""Conector instagram: o post (ScrapeCreators), os salvos pelo Chrome do dono e a exportação oficial.
+Sem internet e sem Chrome: o pedido de página, o opencli, a pausa e o ScrapeCreators são trocados aqui."""
+from __future__ import annotations
+
+import datetime as dt
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+S = HERE.parent / "plugins" / "wiki" / "skills" / "wiki" / "scripts"
+sys.path.insert(0, str(S))
+os.environ.setdefault("WIKI_CONECTORES_CONFIG", str(HERE / "nao-existe.json"))
+os.environ["WIKI_SEGREDOS_COFRE"] = "arquivo"
+os.environ.setdefault("WIKI_SEGREDOS_DIR", tempfile.mkdtemp())
+import fetch_source as F  # noqa: E402
+from conectores import nucleo as N  # noqa: E402
+from conectores.instagram import entrada as E  # noqa: E402
+from conectores.instagram import exportacao as X  # noqa: E402
+from conectores.instagram import ler as L  # noqa: E402
+from conectores.instagram import rotina as R  # noqa: E402
+
+PASTA = S / "conectores" / "instagram"
+MAN = N.carregar_manifesto("instagram")
+CONFIG = Path(tempfile.mkdtemp()) / "conectores.json"  # o núcleo lê este durante os testes daqui
+
+
+def usar_config():
+    """Aponta o núcleo para a configuração destes testes (outro módulo de teste pode ter carregado outra)."""
+    antes = N.CONFIG
+    N.CONFIG = CONFIG
+    return antes
+
+
+def ligar(colecao: str | None = None):
+    cfg = {"instagram": {"salvos": {"ler_pelo_chrome": True, **({"colecao_id": colecao} if colecao else {})}}}
+    CONFIG.write_text(json.dumps(cfg), encoding="utf-8")
+
+
+def desligar():
+    CONFIG.unlink(missing_ok=True)
+
+
+def item(cod: str, autor: str = "ana") -> dict:
+    return {"codigo": cod, "autor": autor, "tipo": 1, "publicado": 1796594405, "legenda": f"legenda {cod}"}
+
+
+def pagina(codigos: list[str], mais: bool = True, proximo: str | None = "cursor") -> dict:
+    return {"status": 200, "mais": mais, "proximo": proximo if mais else None, "itens": [item(c) for c in codigos]}
+
+
+class Chrome:
+    """Troca o Chrome: cada chamada de pedir_pagina devolve a próxima resposta da lista."""
+
+    def __init__(self, respostas: list[dict]):
+        self.respostas, self.pedidos, self.abriu, self.fechou, self.pausas = list(respostas), [], 0, 0, []
+
+    def __enter__(self):
+        self.antes = (E.pedir_pagina, E.abrir, E.fechar, E._dormir, E.shutil.which)
+        E.pedir_pagina = lambda col, max_id: (self.pedidos.append((col, max_id)), self.respostas.pop(0))[1]
+        E.abrir = lambda: setattr(self, "abriu", self.abriu + 1)
+        E.fechar = lambda: setattr(self, "fechou", self.fechou + 1)
+        E._dormir = lambda s: self.pausas.append(s)
+        E.shutil.which = lambda prog: "/falso/" + prog  # o opencli "instalado"
+        return self
+
+    def __exit__(self, *a):
+        E.pedir_pagina, E.abrir, E.fechar, E._dormir, E.shutil.which = self.antes
+
+
+class TestPost(unittest.TestCase):
+    def test_01_manifesto_segue_o_padrao(self):
+        self.assertEqual(N.validar_manifesto("instagram"), [])
+
+    def test_02_links_de_post_e_reel_sao_dele(self):
+        for u in (MAN["exemplo"], "https://instagram.com/reel/ABC123/", "https://www.instagram.com/tv/X_1-a/?igsh=1"):
+            self.assertEqual(N.escolher(u), "instagram", u)
+        for u in ("https://www.instagram.com/ana/", "https://www.instagram.com/ana/saved/"):
+            self.assertIsNone(N.escolher(u), u)
+
+    def test_03_post_pelo_scrapecreators(self):
+        corpo = json.loads((PASTA / "testes" / "sc-post.json").read_text(encoding="utf-8"))
+        antes = (F.sc_get, N.segredo)
+        F.sc_get = lambda caminho, **p: corpo if caminho == "/v1/instagram/post" else None
+        N.segredo = lambda nome: "chave-de-teste"
+        try:
+            res = L.ler(MAN["exemplo"])
+        finally:
+            F.sc_get, N.segredo = antes
+        self.assertTrue(res["ok"], res)
+        md = L.para_markdown(res)
+        for trecho in json.loads((PASTA / "testes" / "casos.json").read_text(encoding="utf-8"))["casos"][0]["contem"]:
+            self.assertIn(trecho, md)
+        self.assertIn("## Captura", md)
+        self.assertEqual(L.nome_do_arquivo(res), "instagram-ana-exemplo-dslhwp5djm8")
+        self.assertEqual(L.subpasta(res), "articles")
+
+    def test_04_sem_chave_pula_e_nao_inventa(self):
+        antes = N.segredo
+        N.segredo = lambda nome: None
+        try:
+            res = L.ler(MAN["exemplo"])
+        finally:
+            N.segredo = antes
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["texto"], "")
+        self.assertEqual(res["tentativas"][0]["resultado"], "pulou")
+
+
+class TestSalvos(unittest.TestCase):
+    def setUp(self):
+        self.config_antes = usar_config()
+        self.root = Path(tempfile.mkdtemp())
+        ligar()
+
+    def tearDown(self):
+        desligar()
+        N.CONFIG = self.config_antes
+
+    def test_10_desligado_nao_abre_o_chrome(self):
+        desligar()
+        with Chrome([pagina(["a"])]) as c:
+            r = E.listar(self.root)
+        self.assertEqual((r["parou"]["tipo"], c.abriu, c.pedidos), ("desligado", 0, []))
+        self.assertFalse((self.root / ".wiki" / "instagram-entrada.json").exists())
+
+    def test_11_primeira_rodada_so_marca_o_que_ja_esta_salvo(self):
+        with Chrome([pagina(["c3", "c2", "c1"])]) as c:
+            r = E.listar(self.root)
+        self.assertEqual((r["quantos"], r["primeira"], len(c.pedidos)), (0, True, 1))
+        self.assertEqual(E.estado(self.root)["vistos"], ["c3", "c2", "c1"])
+        self.assertEqual(c.fechou, 1)
+
+    def test_12_traz_so_os_novos_e_para_no_primeiro_visto(self):
+        E.marcar_vistos(self.root, ["c2", "c1"])
+        with Chrome([pagina(["c5", "c4", "c3", "c2", "c1"])]) as c:
+            r = E.listar(self.root)
+        self.assertEqual([n["codigo"] for n in r["novos"]], ["c5", "c4", "c3"])
+        self.assertEqual(r["novos"][0]["url"], "https://www.instagram.com/p/c5/")
+        self.assertEqual(len(c.pedidos), 1)  # achou um visto: não pede a próxima página
+        self.assertEqual(E.estado(self.root)["vistos"][:3], ["c5", "c4", "c3"])
+
+    def test_13_no_maximo_3_paginas_com_pausa_entre_elas(self):
+        E.marcar_vistos(self.root, ["velho"])
+        paginas = [pagina([f"p{i}a", f"p{i}b"]) for i in range(5)]
+        with Chrome(paginas) as c:
+            r = E.listar(self.root)
+        self.assertEqual(len(c.pedidos), 3)
+        self.assertEqual(c.pedidos[1][1], "cursor")
+        pausas = c.pausas[1:]  # a primeira é a espera depois de abrir a página
+        self.assertEqual(len(pausas), 2)
+        self.assertTrue(all(3 <= p <= 6.5 for p in pausas), pausas)
+        self.assertEqual(r["quantos"], 6)
+
+    def test_14_aviso_do_instagram_para_e_pausa_dobrando(self):
+        E.marcar_vistos(self.root, ["velho"])
+        with Chrome([{"status": 429, "erro": "Please wait a few minutes before you try again."}]):
+            r = E.listar(self.root)
+        self.assertEqual((r["parou"]["tipo"], r["parou"]["pausa_horas"]), ("limite", 12))
+        with Chrome([pagina(["novo"])]) as c:  # ainda em pausa: nem abre o Chrome
+            r2 = E.listar(self.root)
+        self.assertEqual((r2["parou"]["tipo"], c.abriu), ("pausa", 0))
+        e = E.estado(self.root)
+        e["pausado_ate"] = "2000-01-01T00:00:00"
+        E._gravar(self.root, e)
+        with Chrome([{"status": 200, "status_ig": "fail", "erro": "checkpoint_required"}]):
+            r3 = E.listar(self.root)
+        self.assertEqual((r3["parou"]["tipo"], r3["parou"]["pausa_horas"]), ("confirmar", 24))
+        self.assertEqual(E.estado(self.root)["vistos"], ["velho"])  # nada novo marcado num bloqueio
+
+    def test_15_login_e_pausa_maxima(self):
+        E.marcar_vistos(self.root, ["velho"])
+        e = E.estado(self.root)
+        e["avisos_seguidos"] = 5
+        E._gravar(self.root, e)
+        with Chrome([{"status": 200, "erro": "", "final": "https://www.instagram.com/accounts/login/"}]):
+            r = E.listar(self.root)
+        self.assertEqual((r["parou"]["tipo"], r["parou"]["pausa_horas"]), ("login", 72))
+
+    def test_16_colecao_vem_da_configuracao_e_do_link(self):
+        self.assertEqual(E.colecao_da_url("https://www.instagram.com/thales/saved/wiki/18012345678901234/"),
+                         "18012345678901234")
+        self.assertIsNone(E.colecao_da_url("https://www.instagram.com/thales/saved/"))
+        ligar("18012345678901234")
+        with Chrome([pagina(["x"])]) as c:
+            E.listar(self.root)
+        self.assertEqual(c.pedidos[0], ("18012345678901234", None))
+        js = E._js_pagina("18012345678901234", "abc")
+        self.assertIn('"/api/v1/feed/collection/18012345678901234/posts/"', js)
+        self.assertIn('"abc"', js)
+        self.assertIn('"/api/v1/feed/saved/posts/"', E._js_pagina(None, None))
+
+    def test_17_o_js_so_le(self):
+        js = E._js_pagina(None, None)
+        self.assertNotIn("POST", js.upper().replace("POSTS", ""))
+        for proibido in ("unsave", "like", "follow", "comment"):
+            self.assertNotIn(proibido, js.lower())
+
+
+class TestExportacao(unittest.TestCase):
+    ANTIGO = {"saved_saved_media": [
+        {"title": "ana", "string_map_data": {"Saved on": {"href": "https://www.instagram.com/p/AAA111/", "timestamp": 1700000000}}},
+        {"title": "bia", "string_map_data": {"Salvo em": {"href": "https://www.instagram.com/reel/BBB222/", "timestamp": 1790000000}}},
+        {"title": "ana", "string_map_data": {"Saved on": {"href": "https://www.instagram.com/p/AAA111/", "timestamp": 1700000000}}}]}
+    NOVO = [{"timestamp": 1795000000, "label_values": [{"label": "URL", "href": "https://www.instagram.com/p/CCC333/"},
+                                                       {"label": "Username", "value": "caio"}]}]
+
+    def test_20_formato_antigo_em_qualquer_idioma_sem_repetir(self):
+        arq = Path(tempfile.mkdtemp()) / "saved_posts.json"
+        arq.write_text(json.dumps(self.ANTIGO), encoding="utf-8")
+        posts = X.ler(arq)
+        self.assertEqual([p["codigo"] for p in posts], ["BBB222", "AAA111"])  # o salvo mais recente primeiro
+        self.assertEqual(posts[0]["autor"], "bia")
+        self.assertRegex(posts[0]["salvo_em"], r"^\d{4}-\d{2}-\d{2}$")
+
+    def test_21_formato_novo_e_zip(self):
+        zbuf = io.BytesIO()
+        with zipfile.ZipFile(zbuf, "w") as z:
+            z.writestr("your_instagram_activity/saved/saved_posts.json", json.dumps(self.NOVO))
+        arq = Path(tempfile.mkdtemp()) / "instagram.zip"
+        arq.write_bytes(zbuf.getvalue())
+        posts = X.ler(arq)
+        self.assertEqual([(p["codigo"], p["autor"]) for p in posts], [("CCC333", "caio")])
+
+    def test_22_zip_sem_salvos_explica(self):
+        arq = Path(tempfile.mkdtemp()) / "x.zip"
+        with zipfile.ZipFile(arq, "w") as z:
+            z.writestr("outra/coisa.json", "{}")
+        with self.assertRaises(FileNotFoundError) as e:
+            X.ler(arq)
+        self.assertIn("Salvos", str(e.exception))
+
+
+class TestRotina(unittest.TestCase):
+    def setUp(self):
+        self.config_antes = usar_config()
+        self.root = Path(tempfile.mkdtemp())
+        (self.root / "raw" / "articles").mkdir(parents=True)
+        ligar()
+        self.antes = R.capturar
+
+    def tearDown(self):
+        R.capturar = self.antes
+        desligar()
+        N.CONFIG = self.config_antes
+
+    def test_30_rodada_captura_os_novos_e_avisa(self):
+        E.marcar_vistos(self.root, ["velho"])
+        capturados = []
+
+        def cap(root, url):
+            capturados.append(url)
+            p = self.root / "raw" / "articles" / f"{url.rstrip('/').rsplit('/', 1)[-1]}.md"
+            p.write_text("x", encoding="utf-8")
+            return {"ok": True, "path": str(p), "ja_existia": False}
+        R.capturar = cap
+        with Chrome([pagina(["n2", "n1", "velho"])]):
+            resumo = R.rodar(self.root)
+        self.assertEqual((resumo["novos"], resumo["capturados"]), (2, 2))
+        self.assertEqual(capturados, ["https://www.instagram.com/p/n2/", "https://www.instagram.com/p/n1/"])
+        texto = "\n".join(R.texto_dos_avisos(R.avisos(self.root)))
+        self.assertIn("## Do Instagram", texto)
+        self.assertIn("2 salvo(s) do Instagram esperando virar página", texto)
+
+    def test_31_aviso_de_confirmar_vira_tarefa_do_dono(self):
+        E.marcar_vistos(self.root, ["velho"])
+        R.capturar = lambda root, url: self.fail("bloqueado: não captura nada")
+        with Chrome([{"status": 400, "erro": "challenge_required"}]):
+            R.rodar(self.root)
+        a = R.avisos(self.root)
+        self.assertEqual(a["fazer"][0]["tipo"], "confirmar")
+        self.assertIn("confirme", "\n".join(R.texto_dos_avisos(a)))
+
+    def test_32_revisao_so_mostra_quando_ja_rodou(self):
+        self.assertFalse(N.em_uso(self.root, "instagram"))
+        with Chrome([pagina(["a"])]):
+            R.rodar(self.root)
+        self.assertTrue(N.em_uso(self.root, "instagram"))
+        self.assertIn("Primeira rodada", "\n".join(R.texto_dos_avisos(R.avisos(self.root))))
+
+    def test_33_parada_ha_mais_de_36_horas(self):
+        with Chrome([pagina(["a"])]):
+            R.rodar(self.root)
+        depois = dt.datetime.now() + dt.timedelta(hours=40)
+        self.assertTrue(any(s["tipo"] == "parada" for s in R.avisos(self.root, depois)["saber"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -133,6 +133,7 @@ Conector é **o que entra**: lê uma fonte e entrega o texto inteiro para `raw/`
 | [`web`](#conector-web) | artigo, blog, documentação, notícia, discussão | sim, com o `crw` instalado; sem ele, pelo Exa grátis |
 | [`x`](#conector-x) | post, artigo longo, comentários, imagens, vídeo; seus salvos e curtidas | o post sim; salvos e curtidas pedem autorizar o seu app do X |
 | [`github`](#conector-github) | o que um repositório é e o que tem dentro, sem baixá-lo | sim; com o `gh` conectado, abre também os privados |
+| [`instagram`](#conector-instagram) | post e reel, com a transcrição; os seus salvos | o post pede a chave do ScrapeCreators; os salvos pedem ligar a leitura pelo seu Chrome |
 
 Para ver o que está pronto no seu computador, pergunte `o que meus conectores têm pronto?`. Um conector novo parte da pasta [`conectores/_modelo/`](plugins/wiki/skills/wiki/scripts/conectores/_modelo/).
 
@@ -206,6 +207,30 @@ Manual: [`conectores/x/LEIAME.md`](plugins/wiki/skills/wiki/scripts/conectores/x
 **Provado.** No Mac e no Windows, numa máquina sem nada instalado. **Sem prova:** repositório privado com o `gh` conectado.
 
 Manual: [`conectores/github/LEIAME.md`](plugins/wiki/skills/wiki/scripts/conectores/github/LEIAME.md).
+
+### Conector `instagram`
+
+**O que faz.** Lê um post ou reel do Instagram (legenda, autor, data, números e a transcrição do vídeo) e traz os posts que você **salva**, para virarem fonte do wiki.
+
+**Como funciona.**
+
+1. **O post:** pelo ScrapeCreators (1 crédito; 2 com a transcrição do reel). Sem a chave, a captura recusa e pede para colar o texto.
+2. **Os salvos novos, toda noite:** o seu Chrome, já logado no Instagram, abre a página de salvos e pega só o que é novo. Para no primeiro post já visto. Até 3 páginas por noite, com 3 a 6,5 segundos entre elas.
+3. **No primeiro aviso do Instagram, para.** Espera 12 horas (dobra a cada aviso seguido, até 72) e a revisão da manhã diz o que fazer, como "entre no Instagram no Chrome" ou "confirme que é você".
+4. **Só uma coleção, se você quiser:** mande o link dela (`instagram.com/voce/saved/nome/numero/`) e ele lê só ela.
+5. **Os salvos antigos, uma vez:** pela exportação oficial da Meta (Central de Contas > Exportar suas informações > Salvos, em JSON). Nenhum pedido ao Instagram.
+
+**Por que assim.** Não existe API oficial para os salvos. Dos projetos que fazem isso, o mais cuidadoso (instagram-mcp) usa o mesmo pedido que a página de salvos faz, com pausas e parada no primeiro aviso; daqui vieram os números. Ler pelo seu Chrome é o jeito que mais parece você usando o Instagram.
+
+**O que precisa.** Para o post, a chave do ScrapeCreators. Para os salvos, o `opencli` e o Chrome aberto e logado na hora da rodada. A leitura pelo Chrome **nasce desligada**: você liga (`instagram.salvos.ler_pelo_chrome`).
+
+**Risco.** Ler os salvos de forma automática vai contra os termos do Instagram. O risco é a conta ser limitada por um tempo. Por isso: poucos pedidos, nada de curtir, seguir, comentar ou tirar dos salvos, e parada no primeiro aviso.
+
+**Fora do seu computador.** O ScrapeCreators recebe o endereço do post. O Instagram recebe os pedidos do seu próprio Chrome.
+
+**Provado.** No Mac, uma página dos salvos lida pelo Chrome de verdade (21 posts). **Sem prova:** a rodada da noite inteira com a conta real, a exportação oficial com um arquivo de verdade e o Windows.
+
+Manual: [`conectores/instagram/LEIAME.md`](plugins/wiki/skills/wiki/scripts/conectores/instagram/LEIAME.md).
 
 ## Executores
 

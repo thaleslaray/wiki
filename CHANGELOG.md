@@ -2,6 +2,14 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.13.0 (20/12/2026)
+Conector do Instagram, com os posts que o dono salva. Não existe API oficial para os salvos; o jeito veio da leitura de 40 projetos do GitHub e do código de 3 deles (pesquisa de 20/12).
+
+- **Conector `instagram`** (`scripts/conectores/instagram/`): o post ou reel pelo ScrapeCreators, como antes, agora no padrão dos conectores.
+- **Salvos pelo Chrome do dono** (`entrada.py`, `rotina.py`): o mesmo pedido que a página "Salvos" faz, de dentro da aba logada, pelo `opencli`. Só o que é novo (para no primeiro já visto), até 3 páginas por noite com 3 a 6,5 s entre elas, parada no primeiro aviso do Instagram com pausa de 12 a 72 h, e a seção "Do Instagram" na revisão da manhã. A primeira rodada só marca o que já estava salvo. Uma coleção só, pelo link dela. **Nasce desligado** (`instagram.salvos.ler_pelo_chrome`): ler os salvos de forma automática vai contra os termos do Instagram.
+- **Salvos antigos pela exportação oficial** (`exportacao.py`): lê o ZIP, a pasta ou o `saved_posts.json`, nos dois formatos conhecidos e em qualquer idioma, com a data em que o post foi salvo. Nenhum pedido ao Instagram.
+- **Testes:** 19 novos. A suíte (396) passa, também simulando o Windows. Provado no Mac com o Chrome de verdade: a primeira rodada marcou 21 salvos e a segunda trouxe só os 3 novos, com 1 pedido cada. **Sem prova:** a rodada agendada com a conta real, a exportação com um arquivo de verdade, uma coleção específica e o Windows.
+
 ## 1.12.1 (20/12/2026)
 Correção nos executores.
 

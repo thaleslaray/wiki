@@ -104,6 +104,11 @@ ambiente → cofre → arquivo.
   e rode `python3 "$S/conectores/x/entrada.py" concluir`.
 - **Autorizar o Gmail:** rode em segundo plano `python3 "$S/conectores/x/isca.py" --autorizar-gmail` e peça ao dono
   para autorizar no navegador que abriu.
+- **Salvos do Instagram:** leitura pelo Chrome do dono, desligada até ele ligar (`instagram.salvos.ler_pelo_chrome` em
+  `~/.config/wiki/conectores.json`; só com o sim dele, porque vai contra os termos do Instagram). Os salvos antigos vêm
+  pela exportação oficial: `python3 "$S/conectores/instagram/exportacao.py" importar ARQUIVO --lista L --marcar` e
+  `fetch_source.py --lista L`. Uma coleção só: `conectores/instagram/entrada.py colecao <link da coleção>`. O resto
+  está no `conectores/instagram/LEIAME.md`.
 - Para saber o que existe: `wiki_segredos.py listar` (só nomes) e `conectores/doctor.py`.
 
 Nunca calcule hash, contagem de linhas ou lista de links "de cabeça": rode o script.

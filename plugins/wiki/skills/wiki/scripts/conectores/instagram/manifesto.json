@@ -1,0 +1,37 @@
+{
+  "nome": "instagram",
+  "descricao": "Posts e reels do Instagram: o post pelo ScrapeCreators e, como entrada, os posts que o dono salva, lidos pelo Chrome dele (os novos, toda noite) ou pela exportação oficial da Meta (os antigos, uma vez).",
+  "aceita": [
+    "^https?://(www\\.|m\\.)?instagram\\.com/(p|reel|reels|tv)/[A-Za-z0-9_-]+"
+  ],
+  "exemplo": "https://www.instagram.com/p/DSLHwP5DJm8/",
+  "quebrado": null,
+  "regras": {
+    "texto_minimo_caracteres": 1,
+    "paginas_por_rodada": 3,
+    "pausa_min_segundos": 3,
+    "pausa_max_segundos": 6.5,
+    "posts_por_rodada": 60,
+    "pausa_depois_de_bloqueio_horas": 12,
+    "pausa_maxima_horas": 72,
+    "vistos_guardados": 2000
+  },
+  "etapas": {
+    "texto": [
+      {"caminho": "scrapecreators", "custo": "1 crédito (2 com a transcrição do vídeo)", "exige_chaves": ["SCRAPECREATORS_API_KEY"],
+       "nota": "legenda, autor, data, números e a transcrição de reels; sem a chave, a captura recusa e pede para colar o texto",
+       "ganho": "traz o post do Instagram inteiro, com a transcrição do reel"}
+    ]
+  },
+  "entrada": {
+    "salvos": {"caminho": "chrome-do-dono", "custo": "grátis", "exige_programas": ["opencli"],
+               "exige_opcao": ["instagram:salvos.ler_pelo_chrome"],
+               "nota": "abre os salvos no Chrome em que o dono já está logado e pede só as páginas novas (até 3 por noite, com pausa de 3 a 6,5 s); para no primeiro post já visto e no primeiro aviso do Instagram"},
+    "exportacao": {"caminho": "exportacao-da-meta", "custo": "grátis",
+                   "nota": "o saved_posts.json da exportação oficial (Central de Contas > Exportar suas informações > Salvos, em JSON): os salvos antigos, de uma vez, sem nenhum pedido ao Instagram"}
+  },
+  "acoes_em_nome_do_dono": {
+    "salvos.ler_pelo_chrome": "abrir a página de salvos do Instagram no Chrome do dono, logado na conta dele, e ler a lista (só lê: não curte, não segue, não comenta, não tira dos salvos). Vai contra os termos do Instagram; o risco é a conta ser limitada por um tempo"
+  },
+  "testes": "testes/casos.json"
+}
