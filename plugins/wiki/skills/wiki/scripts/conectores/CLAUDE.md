@@ -39,6 +39,7 @@ Vêm de decisões do dono. Não mude sem ele pedir.
 conectores/
   nucleo.py        o código comum (manifesto, etapas, requisitos, resultado, rede, registro)
   doctor.py        o que cada conector tem pronto, o que falta e quanto cada caminho acertou
+  comum.py         o que mais de um conector usa e não é do núcleo: transcrever vídeo, saber se a fonte já virou página
   CLAUDE.md        este arquivo
   _modelo/         ponto de partida; pasta que começa com "_" não é conector
   <nome>/
@@ -55,7 +56,9 @@ conectores/
 **Tudo o que é de um conector mora na pasta dele:** quem vai à rede ou roda um programa por essa fonte
 (leitor, API, extrator, script de apoio) fica aqui, não no `fetch_source.py`. Da captura o conector só usa
 o que é comum a todos: as réguas de julgamento (`nao_leitura`, `conferir_tamanho`, `termina_no_meio`), o
-conversor de HTML, o `http_get` e as recusas de URL. Se a captura precisar de um leitor do conector, ela
+conversor de HTML, o `http_get`, o cliente do ScrapeCreators (`sc_get`), a montagem do texto de post (`_post_md`)
+e as recusas de URL. O que serve a mais de um conector e não é da captura (transcrever vídeo, "já virou página")
+mora em `conectores/comum.py`. Se a captura precisar de um leitor do conector, ela
 importa da pasta dele (como faz com `web/leitores.py` no caminho de PDF). Um teste de cada conector confere.
 
 O nome da pasta é o nome do conector: minúsculas, sem acento, sem hífen (vira módulo do Python).

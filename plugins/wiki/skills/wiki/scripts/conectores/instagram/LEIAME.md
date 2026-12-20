@@ -14,13 +14,14 @@ de 3 deles lido).
 
 - **yt-dlp:** lê a página pública do post sem login (`yt-dlp -J`). Em carrossel sem vídeo ele termina com erro
   ("no video"), mas a legenda vem na resposta e é aproveitada.
-- **yt-dlp+whisper:** a mesma função do conector do X (`x/ler.fala_por_whisper`): baixa o vídeo sem login e
+- **yt-dlp+whisper:** a função comum aos conectores (`conectores/comum.py`, que nasceu no X): baixa o vídeo sem login e
   transcreve neste computador (whisper-cli quando há; senão o whisper comum).
 - **incorporacao:** a página pública que os sites usam para mostrar um post (`/p/<código>/embed/captioned/`) traz,
   sem login, o endereço de cada slide (os de vídeo ficam de fora). O `tesseract` lê o texto de cada imagem neste
   computador (`por+eng`). Sem o tesseract, as imagens ficam listadas e a etapa sai "parcial". Imagem sem texto não
   ganha trecho. Os endereços do Instagram expiram em uns dias: o texto lido é o que fica.
-- O ScrapeCreators (`fetch_source._sc_instagram`) só entra quando o yt-dlp não lê o post.
+- O ScrapeCreators só entra quando o caminho grátis falha. Os leitores moram em `leitores.py`, nesta pasta; a
+  captura chama `leitores.via_scrapecreators` para link de Instagram que não passa pelo conector.
 
 Medido em 20/12/2026: reel de 2.700 caracteres de fala em uns 50 s; carrossel de 6 slides com o texto dos 6 lido em
 uns 20 s (o tesseract leva 3,6 s), de graça. O tesseract troca uma letra ou outra ("vocé", "Al" por "AI").
@@ -86,6 +87,8 @@ e `fetch_source.py --lista /tmp/salvos.txt`. Lê os dois formatos conhecidos (an
 - 20/12/2026, Mac: um reel lido e transcrito de graça (yt-dlp e whisper) e dois carrosséis lidos de graça.
 - 20/12/2026, Mac: uma página dos salvos lida pelo Chrome de verdade, pelo `opencli browser eval` (21 posts,
   com código, autor e tipo); a lista de coleções respondeu 404.
+- `doctor.py --conector instagram --ao-vivo` passa no carrossel real (20/12/2026). Respostas reais gravadas em
+  `testes/`: o `yt-dlp -J` e a página de incorporação desse carrossel.
 - Testes sem internet (`tests/test_conector_instagram.py`): post, sem chave, desligado, primeira rodada,
   só os novos, teto de páginas e pausas, aviso e pausa dobrando, login, coleção, exportação nos dois formatos e
   em ZIP, rodada e avisos.
