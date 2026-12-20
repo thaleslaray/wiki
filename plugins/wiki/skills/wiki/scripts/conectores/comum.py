@@ -165,3 +165,23 @@ def ler_texto_da_imagem(dados: bytes, idiomas: str = "por+eng") -> str | None:
         except (OSError, subprocess.TimeoutExpired):
             return None
     return " ".join((r.stdout or "").split()) if r.returncode == 0 else None
+
+
+def ocr_de_pdf(dados: bytes, max_paginas: int = 40, idiomas: str = "por+eng") -> str | None:
+    """O texto de um PDF escaneado (sem camada de texto), lendo cada página como imagem neste computador:
+    pdftoppm (vem com o pdftotext) e Vision da Apple no Mac, tesseract no Windows. None se faltar programa."""
+    if not shutil.which("pdftoppm"):
+        return None
+    with tempfile.TemporaryDirectory() as td:
+        pf = Path(td) / "a.pdf"
+        pf.write_bytes(dados)
+        try:
+            subprocess.run(["pdftoppm", "-r", "150", "-l", str(max_paginas), "-jpeg", str(pf), str(Path(td) / "p")],
+                           capture_output=True, timeout=600)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        paginas = sorted(Path(td).glob("p-*.jpg"))
+        textos = [ler_texto_da_imagem(a.read_bytes(), idiomas) for a in paginas]
+    if not paginas or all(t is None for t in textos):
+        return None
+    return "\n\n".join(f"## Página {i + 1}\n\n{t or '(sem texto)'}" for i, t in enumerate(textos))

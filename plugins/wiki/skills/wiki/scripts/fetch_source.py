@@ -1160,6 +1160,15 @@ def _save_image(root: Path, url: str, body: bytes, ctype: str, name_arg, dry_run
             return 0, summary
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(body)
+    if ext != ".svg":  # imagem de texto: o OCR local escreve o texto como fonte, e o Claude só confere o que citar
+        from conectores import comum as CM
+        lido = CM.ler_texto_da_imagem(body)
+        if lido and len(lido) >= 40:
+            texto = (f"Texto extraído da imagem raw/assets/{target.name} por OCR neste computador (Vision da Apple no Mac,"
+                     f" tesseract no Windows); pode ter erro de leitura.\n\n{lido}\n")
+            code, out = _save(root, url, texto, f"{target.stem}-texto-da-imagem", "articles", ".md", "ocr local", None, False)
+            if code == 0:
+                summary["texto_da_imagem"] = out.get("path")
     return 0, summary
 
 
@@ -1254,6 +1263,12 @@ def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool =
                         subprocess.run(["pdftotext", "-enc", "UTF-8", str(pf), str(pf.with_suffix(".txt"))], check=True)
                         text = pf.with_suffix(".txt").read_text(errors="replace", encoding="utf-8")
                     method = "pdftotext"
+                if not text or len(text.strip()) < 200:  # escaneado: lê as páginas como imagem, neste computador
+                    from conectores import comum as CM
+                    lido = CM.ocr_de_pdf(body)
+                    if lido and len(lido.strip()) >= 200:
+                        text, method = ("Texto lido das páginas do PDF por OCR neste computador (Vision da Apple no Mac,"
+                                        " tesseract no Windows); pode ter erro de leitura.\n\n" + lido), "ocr local (pdf)"
                 if not text or len(text.strip()) < 200:
                     crw = LW.via_crw(url)
                     text, method = (crw["texto"] if crw and crw.get("renderizado") == "pdf" else None), "crw (pdf)"

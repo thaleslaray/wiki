@@ -638,10 +638,14 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
      uma fonte guardada.
    - **Imagem** (seção "Imagens" da fonte, ou link de imagem): baixe; o script guarda em `raw/assets/`.
      Abra com o Read. Gráfico, diagrama ou foto de produto fica como imagem e entra na página com
-     `![[nome.png]]`. **Imagem de texto** (print de prompt, de tela, de slide): escreva o texto que está nela
-     em `raw/articles/<nome>-texto-da-imagem.md` (ou `.txt`, se o texto tiver HTML, `{{...}}` ou `[[Arquivo:...]]`,
-     para o Obsidian não criar links falsos), começando por "Texto extraído da imagem raw/assets/<nome>
-     pelo modelo; pode ter erro de leitura.", e carimbe com `raw_hash.py stamp`.
+     `![[nome.png]]`. **Imagem de texto** (print de prompt, de tela, de slide): o script já lê o texto por OCR neste
+     computador (Vision da Apple no Mac, tesseract no Windows) e grava `raw/articles/<nome>-texto-da-imagem.md`
+     (o JSON traz `texto_da_imagem`). Não transcreva de novo: use esse texto e confira na imagem só o que for citar
+     (o OCR acerta cerca de 83% dos trechos no Mac). Só se o script não gravou o texto (sem OCR, ou texto que
+     precisa sair exato e veio ruim), escreva você o arquivo (ou `.txt`, se o texto tiver HTML, `{{...}}` ou
+     `[[Arquivo:...]]`), começando por "Texto extraído da imagem raw/assets/<nome> pelo modelo; pode ter erro de
+     leitura.", e carimbe com `raw_hash.py stamp`. **PDF escaneado** (sem texto) também é lido por OCR, página por
+     página, antes de recorrer aos leitores pagos.
    - **Vídeo:** a transcrição vem junto quando o ScrapeCreators está ligado.
    - **Telas de um vídeo do YouTube** (fonte `raw/transcripts/youtube-<id>-telas.md`; só existe num Mac com Apple
      Intelligence, feita na rodada da noite ou com `conectores/youtube/telas.py URL --wiki "$W"`; fora disso o vídeo
