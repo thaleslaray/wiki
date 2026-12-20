@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 210" role="img" aria-label="Conectores: você manda um link; a captura escolhe o conector (web, x ou github); ele tenta primeiro o caminho grátis e só depois o pago, de reserva; o texto inteiro vai para raw/ com o estado de cada etapa">
+  <style>
+    .box{fill:#f6f8fa;stroke:#d0d7de}.acc{fill:#ddf4ff;stroke:#54aeff}.ok{fill:#dafbe1;stroke:#4ac26b}.out{fill:#fff8c5;stroke:#d4a72c}.t{fill:#1f2328;font:600 15px system-ui,sans-serif}.s{fill:#59636e;font:12.5px system-ui,sans-serif}.l{stroke:#8c959f;stroke-width:2;fill:none}
+    @media (prefers-color-scheme: dark){.box{fill:#161b22;stroke:#30363d}.acc{fill:#0c2d6b;stroke:#1f6feb}.ok{fill:#0f3d1e;stroke:#2ea043}.out{fill:#3b2e05;stroke:#9e6a03}.t{fill:#e6edf3}.s{fill:#9198a1}.l{stroke:#6e7681}}
+  </style>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8c959f"/></marker></defs>
+
+  <rect class="box" x="10" y="20" width="152" height="100" rx="12"/>
+  <text class="t" x="86" y="54" text-anchor="middle">Você manda</text>
+  <text class="s" x="86" y="78" text-anchor="middle">um link:</text>
+  <text class="s" x="86" y="96" text-anchor="middle">"guarda no wiki"</text>
+  <path class="l" d="M162 70H184" marker-end="url(#a)"/>
+
+  <rect class="acc" x="187" y="20" width="152" height="100" rx="12"/>
+  <text class="t" x="263" y="54" text-anchor="middle">Qual conector</text>
+  <text class="s" x="263" y="78" text-anchor="middle">x.com: x · github.com:</text>
+  <text class="s" x="263" y="96" text-anchor="middle">github · o resto: web</text>
+  <path class="l" d="M339 70H361" marker-end="url(#a)"/>
+
+  <rect class="ok" x="364" y="20" width="152" height="100" rx="12"/>
+  <text class="t" x="440" y="54" text-anchor="middle">Grátis primeiro</text>
+  <text class="s" x="440" y="78" text-anchor="middle">no seu computador ou</text>
+  <text class="s" x="440" y="96" text-anchor="middle">serviço sem custo</text>
+  <path class="l" d="M516 70H538" marker-end="url(#a)"/>
+
+  <rect class="out" x="541" y="20" width="152" height="100" rx="12"/>
+  <text class="t" x="617" y="54" text-anchor="middle">Pago de reserva</text>
+  <text class="s" x="617" y="78" text-anchor="middle">só se o grátis falhou;</text>
+  <text class="s" x="617" y="96" text-anchor="middle">o custo fica escrito</text>
+  <path class="l" d="M693 70H715" marker-end="url(#a)"/>
+
+  <rect class="ok" x="718" y="20" width="152" height="100" rx="12"/>
+  <text class="t" x="794" y="54" text-anchor="middle">raw/</text>
+  <text class="s" x="794" y="78" text-anchor="middle">o texto inteiro e o</text>
+  <text class="s" x="794" y="96" text-anchor="middle">estado de cada etapa</text>
+
+  <text class="s" x="440" y="160" text-anchor="middle">Leitura vazia, de login ou cortada passa para o caminho seguinte · página que não existe para ali</text>
+  <text class="s" x="440" y="184" text-anchor="middle">Nada é inventado: o que não veio fica "parcial" ou "falhou", com o motivo · nunca age em público por você</text>
+</svg>

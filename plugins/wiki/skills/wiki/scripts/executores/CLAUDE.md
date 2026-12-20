@@ -28,6 +28,7 @@ As tarefas dos que faltam estão em `.scratch/executores/`.
 11. **Só a biblioteca padrão do Python.** Programa de fora (git, gh, CLI de um serviço) entra em `exige_programas`.
 12. **Mac e Windows.** O que não tem prova no Windows fica escrito no LEIAME ("sem prova no Windows").
 13. **Testado de verdade.** Respostas de fora gravadas uma vez de um pedido real; os testes rodam sem internet. O que não foi provado fica escrito no LEIAME.
+14. **Ficha no README.** Executor novo, de dentro ou de fora do plugin, e todo executor da tabela acima, até os "a fazer", têm a sua ficha no `README.md` do repositório, no título "### Executor `nome`": o que faz, como funciona (os passos em ordem), um exemplo, o custo, o que faz fora do wiki e o que foi provado. Mudou o executor, mude a ficha. O teste `tests/test_readme_fichas.py` falha sem ela.
 
 ## Onde mora
 

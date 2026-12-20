@@ -28,6 +28,10 @@ Vêm de decisões do dono. Não mude sem ele pedir.
    `LEIAME.md` como "sem prova no Windows".
 9. **Testado de verdade.** Os testes gravados provam o código; a conta real do dono prova o conector. O
    `LEIAME.md` separa o que foi provado do que não foi.
+10. **Ficha no README.** Conector novo só entra com a sua ficha no `README.md` do repositório, no título
+    "### Conector `nome`": o que faz, como funciona (os passos em ordem), um exemplo, o que precisa, o que faz
+    fora do computador, o que foi provado e o link para o `LEIAME.md`. Mudou o conector, mude a ficha. O teste
+    `tests/test_readme_fichas.py` falha sem ela.
 
 ## A pasta
 
@@ -160,7 +164,7 @@ de capturas em `<wiki>/.wiki/capturas.jsonl` (`N.registrar`).
 8. **`entrada.py` e `rotina.py`**, se a fonte tiver o que listar. Os avisos entram sozinhos na revisão.
 9. **Prove de verdade:** `doctor.py --conector <nome> --ao-vivo` e uma captura inteira num wiki de teste, com a
    conta do dono quando houver login.
-10. **Documente:** `LEIAME.md` do conector, `SKILL.md` (o que o dono pode pedir), `CHANGELOG.md` e a versão.
+10. **Documente:** `LEIAME.md` do conector, a ficha no `README.md` do repositório, `SKILL.md` (o que o dono pode pedir), `CHANGELOG.md` e a versão.
 
 ## Como o conector entra na captura e na revisão
 

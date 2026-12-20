@@ -21,8 +21,8 @@
 - [Aviso de risco](#aviso-de-risco)
 - [Instalar com um prompt](#instalar-com-um-prompt)
 - [Uso](#uso)
-- [Conectores e executores](#conectores-e-executores)
-- [Como funciona o executor de prova](#como-funciona-o-executor-de-prova)
+- [Conectores](#conectores): [web](#conector-web), [x](#conector-x), [github](#conector-github)
+- [Executores](#executores): [prova](#executor-prova), [pesquisa](#executor-pesquisa), [pauta](#executor-pauta), [tarefa](#executor-tarefa)
 - [Como é testado](#como-é-testado)
 - [Compatibilidade](#compatibilidade)
 - [Instalação manual](#instalação-manual)
@@ -115,54 +115,162 @@ O wiki já nasce configurado para o [Obsidian](https://obsidian.md): os anexos v
 abre o wiki no Obsidian
 ```
 
-## Conectores e executores
+## Conectores
 
-O wiki tem duas pontas que falam com o mundo de fora. Cada uma segue um padrão escrito, com uma pasta-modelo para criar uma nova.
+<div align="center">
+<img src="docs/conectores.svg" alt="Você manda um link; a captura escolhe o conector; ele tenta o caminho grátis e só depois o pago; o texto inteiro vai para raw/ com o estado de cada etapa" width="760">
+</div>
 
-**Conector: o que entra.** Lê uma fonte e entrega o texto inteiro para `raw/`, sem resumir. O caminho grátis vem antes do pago, e o custo de cada caminho fica escrito. Um conector nunca age em público por você (não comenta, não curte, não posta), e ação em seu nome nasce desligada.
+Conector é **o que entra**: lê uma fonte e entrega o texto inteiro para `raw/`, sem resumir. Todos seguem o mesmo padrão ([`conectores/CLAUDE.md`](plugins/wiki/skills/wiki/scripts/conectores/CLAUDE.md)):
+
+- **Grátis primeiro.** O pago só entra se o grátis falhou, e o custo de cada caminho fica escrito.
+- **Nunca inventa.** Cada etapa sai como ok, parcial ou falhou, com o motivo, na seção "Captura" da fonte.
+- **Nunca age em público por você.** Não comenta, não segue, não curte, não posta. O que age em seu nome (ler DM, cadastrar e-mail) nasce desligado.
+- **Chave nunca passa pela conversa.** Fica no cofre do sistema (Chaves do macOS ou Gerenciador de Credenciais do Windows).
 
 | Conector | Lê | Sem configurar nada |
 |---|---|---|
-| `web` | artigo, blog, documentação, notícia | sim, pelo `crw` no seu computador; leitores de fora ficam de reserva |
-| `x` | post, artigo longo, comentários, imagens, vídeo; seus salvos e curtidas | texto e comentários sim; salvos e curtidas pedem autorizar o app do X |
-| `github` | repositório: o que é, o README, a estrutura e o mapa dos documentos, sem baixar tudo | sim, pela API do GitHub; com o `gh` conectado, abre também os privados |
+| [`web`](#conector-web) | artigo, blog, documentação, notícia, discussão | sim, com o `crw` instalado; sem ele, pelo Exa grátis |
+| [`x`](#conector-x) | post, artigo longo, comentários, imagens, vídeo; seus salvos e curtidas | o post sim; salvos e curtidas pedem autorizar o seu app do X |
+| [`github`](#conector-github) | o que um repositório é e o que tem dentro, sem baixá-lo | sim; com o `gh` conectado, abre também os privados |
 
-O padrão está em [`conectores/CLAUDE.md`](plugins/wiki/skills/wiki/scripts/conectores/CLAUDE.md).
+Para ver o que está pronto no seu computador, pergunte `o que meus conectores têm pronto?`. Um conector novo parte da pasta [`conectores/_modelo/`](plugins/wiki/skills/wiki/scripts/conectores/_modelo/).
 
-**Executor: o que sai.** Age depois que você decide algo na revisão da manhã e devolve o resultado para a página da fonte: uma seção nova e o relatório guardado em `raw/`. Um executor por decisão. Ele nunca decide por você e nunca escreve se serviu. Nasce desligado (só roda com `"ligado": true` em `~/.config/wiki/executores.json`), tem o custo escrito, lista tudo o que faz fora do wiki e tem `--simular` em todo comando.
+### Conector `web`
+
+**O que faz.** Lê páginas comuns (artigo, blog, documentação, notícia, discussão) e guarda o texto em markdown. É o conector geral: pega todo link que não é de outro conector.
+
+**Como funciona.** Tenta, nesta ordem, e para no primeiro que traz uma leitura boa:
+
+1. **`crw`, no seu computador, grátis.** Lê a página de dois jeitos de uma vez: o "conteúdo principal" e a página inteira sem os menus. Fica a inteira quando ela tem 25% mais texto (é assim que vêm os comentários de uma discussão, as respostas de uma pergunta, as notas da Wikipédia). Página que só aparece com JavaScript abre no Chrome do seu computador.
+2. **`defuddle`, opcional, no seu computador.** Limpa o texto que o crw trouxe (sem rodapé nem "assine a newsletter") e traz autor e data. Só fica se não perder texto.
+3. **Exa grátis**, um serviço de fora sem chave.
+4. **context.dev e Firecrawl**, pagos, 1 crédito cada, só se os grátis falharam.
+5. **Conversor próprio**, a partir do HTML já baixado.
+
+Leitura vazia, de login, de erro ou só com o menu passa adiante. Página que não existe (404) para ali, sem gastar nada. Matéria fechada para assinantes fica guardada como parcial, com o motivo.
+
+**Exemplo.** Uma discussão do Hacker News: o corte padrão traria 145 palavras; a página inteira sem os menus traz 4.277, com os comentários.
+
+**O que precisa.** Nada. O `crw` (um programa de 16 MB, código aberto) e o `defuddle` (precisa do Node) melhoram a leitura e deixam tudo no seu computador.
+
+**Fora do seu computador.** Só nos caminhos 3 e 4: o endereço da página passa pelo serviço. O conector não tenta enganar site que barra robô (sem modo furtivo, proxy ou captcha): passa para o leitor seguinte.
+
+**Provado.** No Mac, 14 páginas reais (Wikipédia, Medium, Reddit, Hacker News, Stack Overflow, documentação) sem nenhuma chamada paga. **Sem prova no Windows.**
+
+Manual: [`conectores/web/LEIAME.md`](plugins/wiki/skills/wiki/scripts/conectores/web/LEIAME.md).
+
+### Conector `x`
+
+**O que faz.** Lê posts do X (texto, artigo longo, comentários, imagens e vídeo) e traz os seus salvos e curtidas. Também cuida do "post isca", o post que promete um material para quem comentar uma palavra.
+
+**Como funciona.**
+
+1. **Texto e artigo longo:** pelo fxtwitter, grátis. Se falhar, pelo ScrapeCreators, pago (1 crédito).
+2. **Comentários:** até uns 57. Abaixo de 90% do contador do post, fica "parcial: N de M".
+3. **Imagens:** listadas e baixadas; imagem de texto vira texto.
+4. **Vídeo:** primeiro a legenda automática do X; depois baixa e transcreve no seu computador (whisper); por último o ScrapeCreators.
+5. **Salvos e curtidas:** pela API oficial do X, com o seu próprio app (US$ 0,001 por post). Uma **rodada da noite** guarda os novos em `raw/` (até 30 por tipo) e a revisão da manhã avisa o que entrou.
+6. **Post isca:** você comenta a palavra à mão. O conector espera a DM do autor, abre o link e guarda o material. Se a página pede e-mail, usa um endereço só daquele post, numa caixa própria.
+
+**Exemplo.** Uma DM real de post isca com um boletim: a página mostrava 2 mil caracteres; depois do cadastro, o conector guardou os 17 mil do artigo inteiro.
+
+**O que precisa.** Para ler um post, nada. Para salvos e curtidas, autorizar o seu app do X uma vez. Para ler DMs, destravar o chat com o seu PIN, uma vez. Ler DM e cadastrar e-mail nascem desligados.
+
+**Fora do seu computador.** O fxtwitter e, de reserva, o ScrapeCreators recebem o endereço do post. Comentar, seguir e curtir ficam sempre com você: a própria API do X recusa isso para quem não é empresa.
+
+**Provado.** No Mac, com a conta real: posts, DM de post isca e uma rodada da noite (6 posts novos em 24 s). **No Windows, sem agendamento automático da rodada da noite.**
+
+Manual: [`conectores/x/LEIAME.md`](plugins/wiki/skills/wiki/scripts/conectores/x/LEIAME.md).
+
+### Conector `github`
+
+**O que faz.** **Cataloga** um repositório: o que é, para que serve e o que tem dentro, sem baixá-lo inteiro. Ler mais é decisão sua (aprofundar); rodar o código é do executor de prova.
+
+**Como funciona.**
+
+1. **Três pedidos à API do GitHub** trazem os dados (descrição, estrelas, licença, última atualização), o commit e a árvore de arquivos. Uns 2 segundos.
+2. Guarda o **README**, a **estrutura** (pastas e documentos de cada uma) e o **mapa dos documentos** (caminho e tamanho), sem cópias, traduções, testes e pastas geradas.
+3. README curto: traz também o SKILL.md, o AGENTS.md e o CLAUDE.md da raiz.
+4. **Aprofundar:** você (ou a revisão) escolhe arquivos do mapa e eles vêm numa fonte à parte, até 60.
+5. **Reserva:** se a API recusar, uma cópia rasa pelo git, apagada no fim.
+
+**Exemplo.** Um repositório com 5.315 arquivos virou um catálogo com 107 documentos no mapa (1.110 cópias tiradas) em uns 2 segundos.
+
+**Por que só o catálogo.** Num teste com 3 repositórios e páginas julgadas às cegas, o README sozinho acertou de 87% a 93% do que importa; ler o repositório inteiro custava de 4 a 5 vezes mais e ganhava pouco.
+
+**O que precisa.** Nada, nem o git. Sem login, são 60 pedidos por hora (uns 20 repositórios). Com o `gh` conectado, 5.000, e os seus repositórios privados também abrem.
+
+**Fora do seu computador.** Só a API do GitHub.
+
+**Provado.** No Mac e no Windows, numa máquina sem nada instalado. **Sem prova:** repositório privado com o `gh` conectado.
+
+Manual: [`conectores/github/LEIAME.md`](plugins/wiki/skills/wiki/scripts/conectores/github/LEIAME.md).
+
+## Executores
+
+Executor é **o que sai**: age depois que você decide algo na revisão da manhã e devolve o resultado para a página da fonte (uma seção nova e o relatório guardado em `raw/`). Um por decisão. Todos seguem o mesmo padrão ([`executores/CLAUDE.md`](plugins/wiki/skills/wiki/scripts/executores/CLAUDE.md)):
+
+- **Só age depois da sua decisão,** e nunca decide por você nem escreve se serviu.
+- **Nasce desligado.** Só roda com `"ligado": true` em `~/.config/wiki/executores.json`, posto por você.
+- **Custo escrito** e **tudo o que faz fora do wiki listado.** Fazer fora algo que não está na lista é erro.
+- **Nunca inventa.** Sem resultado, fica "falhou", com o motivo, e nada vai para a página.
+- **`--simular` em todo comando:** mostra o que faria, sem gravar nem sair do computador.
 
 | Decisão | Executor | Estado |
 |---|---|---|
-| testar | `prova`: um agente faz uma prova de conceito e devolve relatório, código e demo | pronto, fora do plugin (usa contas pessoais) |
-| aprofundar | `pesquisa` | a fazer |
-| ensinar | `pauta` | a fazer |
-| aplicar | `tarefa` | a fazer |
+| testar | [`prova`](#executor-prova) | pronto, fora do plugin (usa contas suas) |
+| aprofundar | [`pesquisa`](#executor-pesquisa) | a fazer |
+| ensinar | [`pauta`](#executor-pauta) | a fazer, falta decidir o formato |
+| aplicar | [`tarefa`](#executor-tarefa) | a fazer, falta decidir onde abrir a tarefa |
 
-O padrão e a pasta-modelo estão em [`executores/CLAUDE.md`](plugins/wiki/skills/wiki/scripts/executores/CLAUDE.md). Executor que depende de conta, repositório ou assinatura de uma pessoa só fica fora do plugin, numa pasta do dono apontada em `"pasta"` na mesma configuração.
+Executor que depende de conta, repositório ou assinatura de uma pessoa só fica fora do plugin, numa pasta apontada em `"pasta"` na mesma configuração. Um executor novo parte da pasta [`executores/_modelo/`](plugins/wiki/skills/wiki/scripts/executores/_modelo/).
 
-## Como funciona o executor de prova
+### Executor `prova`
 
 <div align="center">
 <img src="docs/prova.svg" alt="Você decide testar; o executor lança um agente na nuvem; o agente abre um PR com relatório; a demo sai atrás de login; o acompanhar traz o relatório para a página; você diz se serviu; o fechar junta ou fecha o PR e apaga a demo" width="760">
 </div>
 
-Ele transforma um "testar" da revisão numa prova de verdade, feita por um agente, sem você montar nada.
+**O que faz.** Transforma um "testar" da revisão numa prova de conceito de verdade, feita por um agente, sem você montar nada.
 
-1. **Você decide.** Na revisão, "testar" pede duas coisas: **o que** testar e **como saber** se deu certo. Sem as duas, a decisão não é gravada.
-2. **`lancar`.** O executor confere que a decisão é "testar" e escreve o pedido a partir de um modelo: o que testar vira a tarefa, o como saber vira o critério, e o texto da fonte entra como dado, nunca como ordem. Nada pessoal nem de cliente vai no pedido. Fonte que é opinião ou notícia não tem o que provar, e não é lançada.
-3. **O agente trabalha fora.** Um agente de código numa máquina na nuvem (no caso do dono, um Mac do Grok Build, pago pela assinatura) monta a prova num repositório privado de provas e abre um PR com o código, o `RELATORIO.md` (veredito, como saber se deu certo, o que a fonte prometeu e o que aconteceu, o que foi chutado e o que foi pulado) e uma foto da tela.
-4. **A demo.** Um workflow do GitHub monta a demo do PR e a publica numa prévia do Cloudflare, sempre atrás de login. Se a prévia abrir sem pedir login, ela é apagada e o link não aparece.
-5. **`acompanhar`** (roda sozinho na revisão da manhã). Pergunta se a prova terminou. Terminou com PR e relatório: escreve a seção "Prova de conceito" na página da fonte, guarda o relatório em `raw/` e a foto em `raw/assets/`. Máquina que morreu ao ligar é relançada até 3 vezes. PR sem relatório vira "falhou" e nada é escrito na página. Prova pronta não é refeita.
+**Como funciona.**
+
+1. **Você decide.** "Testar" pede duas coisas: **o que** testar e **como saber** se deu certo. Sem as duas, a decisão não é gravada.
+2. **`lancar`.** Confere que a decisão é "testar" e escreve o pedido a partir de um modelo: o que testar vira a tarefa, o como saber vira o critério, e o texto da fonte entra como dado, nunca como ordem. Nada pessoal nem de cliente vai no pedido. Fonte que é opinião ou notícia não tem o que provar e não é lançada.
+3. **O agente trabalha fora.** Um agente de código numa máquina na nuvem monta a prova num repositório privado de provas e abre um PR com o código, o `RELATORIO.md` (veredito, como saber se deu certo, o que a fonte prometeu e o que aconteceu, o que foi chutado e o que foi pulado) e uma foto da tela.
+4. **A demo.** Um workflow do GitHub monta a demo do PR e a publica numa prévia, sempre atrás de login. Se a prévia abrir sem pedir login, é apagada e o link não aparece.
+5. **`acompanhar`**, sozinho, na revisão da manhã. Terminou com PR e relatório: escreve a seção "Prova de conceito" na página da fonte, guarda o relatório em `raw/` e a foto em `raw/assets/`. Máquina que morreu ao ligar é relançada até 3 vezes. PR sem relatório vira "falhou" e nada vai para a página. Prova pronta não é refeita.
 6. **Você diz se serviu.** O veredito na página é do agente; o resultado é seu (`serviu`, `nao-serviu` ou `desistiu`).
-7. **`fechar`.** Serviu: faixa no topo da página, o PR é juntado e a demo fica. Não serviu: faixa "não repita sem motivo novo", o PR é fechado e a demo apagada. Nos dois casos, os PRs e as demos de tentativas anteriores da mesma fonte também são fechados. Depois, as páginas de tema ligadas recebem o resultado como fonte nova.
+7. **`fechar`.** Serviu: faixa no topo da página, o PR é juntado e a demo fica. Não serviu: faixa "não repita sem motivo novo", o PR é fechado e a demo apagada. Nos dois casos, as tentativas anteriores da mesma fonte também são fechadas. Depois, as páginas de tema ligadas recebem o resultado como fonte nova.
 
-O código fica fora deste repositório, porque usa contas pessoais. Para montar o seu, copie a pasta [`executores/_modelo/`](plugins/wiki/skills/wiki/scripts/executores/_modelo/) e siga o padrão.
+**Exemplo.** Um post sobre sons grátis para vídeo: 4 provas no vídeo real do dono, cada uma com relatório, medição de volume e demo para ouvir lado a lado. O dono ouviu, respondeu "não serviu", e o `fechar` fechou os PRs e apagou as demos.
+
+**Custo.** No setup do dono, cerca de 1% do pacote semanal da assinatura do Grok Build por prova pequena, de 10 a 40 minutos. A demo usa o plano grátis do Cloudflare.
+
+**Fora do seu computador.** Lança o agente na nuvem; o agente abre um PR num repositório privado; um workflow monta a demo e a publica atrás de login; no `fechar`, junta ou fecha o PR e apaga a demo.
+
+**Provado.** No Mac: ciclos inteiros a partir de revisões de verdade, e o `fechar` do "não serviu" (20/12/2026). **Sem prova:** o `fechar` do "serviu", que junta o PR, e o Windows.
+
+O código fica fora deste repositório porque usa contas pessoais. Para montar o seu, copie a pasta-modelo e siga o padrão.
+
+### Executor `pesquisa`
+
+**A fazer.** Quando você decidir **aprofundar**, vai pesquisar o que a fonte deixou em aberto (as perguntas de "Limites e ressalvas" e o que você disser) e devolver o relatório: uma seção "Pesquisa" na página e o relatório em `raw/` como fonte nova, feita por agente. Vai ficar dentro do plugin, com o caminho grátis primeiro (o Exa gratuito que o conector web já usa).
+
+### Executor `pauta`
+
+**A fazer.** Quando você decidir **ensinar**, vai montar a pauta (ângulo, gancho, e o exemplo e o número da fonte que sustentam cada ponto) e devolver uma seção "Pauta" na página e a pauta em `raw/`. **Falta decidir:** para onde a pauta vai além do wiki (aula, post, carrossel) e em que formato.
+
+### Executor `tarefa`
+
+**A fazer.** Quando você decidir **aplicar** (com o destino: turma, cliente, setup), vai abrir a tarefa onde você trabalha e pôr o link na página. Quando a tarefa for fechada, responde sozinho o "já aplicou?" que a revisão cobra depois de 7 dias. **Falta decidir:** onde ficam as suas tarefas. Criar tarefa em seu nome é agir fora: nasce desligado.
 
 ## Como é testado
 
 | Teste | O que prova |
 |---|---|
-| 374 testes automáticos (`bash tests/run_tests.sh`) | Os conectores (web, X, GitHub) e o padrão dos executores com respostas gravadas, sem internet; mesmas respostas criam o mesmo wiki, byte a byte, já com a configuração do Obsidian; tags fora da regra são recusadas; posts de redes sociais viram texto com autor, data e transcrição (com a API simulada); a verificação acusa link quebrado, citação solta, pasta faltando e ação errada no registro; a captura de fontes recusa endereço com senha ou chave e endereço interno; a ligação ao `CLAUDE.md` só acrescenta e nunca duplica |
+| 377 testes automáticos (`bash tests/run_tests.sh`) | Os conectores (web, X, GitHub) e o padrão dos executores com respostas gravadas, sem internet; mesmas respostas criam o mesmo wiki, byte a byte, já com a configuração do Obsidian; tags fora da regra são recusadas; posts de redes sociais viram texto com autor, data e transcrição (com a API simulada); a verificação acusa link quebrado, citação solta, pasta faltando e ação errada no registro; a captura de fontes recusa endereço com senha ou chave e endereço interno; a ligação ao `CLAUDE.md` só acrescenta e nunca duplica |
 | Os mesmos testes a cada versão | O workflow de release roda os testes e confere se a versão da marca bate com a do plugin antes de publicar |
 | Mac e Windows (20/12/2026) | A suíte inteira e a captura de verdade de um repositório do GitHub passam nos dois, numa máquina sem nada instalado |
 | Instalação real do zero (17/12/2026) | Plugin instalado deste repositório, wiki criado numa conversa nova e conferido arquivo por arquivo contra um wiki recriado com as mesmas respostas |
@@ -200,6 +308,7 @@ plugins/wiki/                       o plugin
   skills/wiki/references/           leitura sob demanda (adaptação, Obsidian, grafo)
 tests/                              os testes automáticos
 docs/fluxo.svg                      o diagrama do topo
+docs/conectores.svg                 o diagrama dos conectores
 docs/prova.svg                      o diagrama do executor de prova
 INSTALL.md                          guia que o agente segue no "Instalar com um prompt"
 ```
