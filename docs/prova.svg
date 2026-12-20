@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 330" role="img" aria-label="Executor de prova: você decide testar na revisão; o executor lança um agente na nuvem com o pedido; o agente monta a prova e abre um PR com relatório; a demo é publicada atrás de login; o acompanhar traz o relatório para a página da fonte; você diz se serviu; o fechar junta ou fecha o PR e apaga a demo">
+  <style>
+    .box{fill:#f6f8fa;stroke:#d0d7de}.acc{fill:#ddf4ff;stroke:#54aeff}.ok{fill:#dafbe1;stroke:#4ac26b}.out{fill:#fff8c5;stroke:#d4a72c}.t{fill:#1f2328;font:600 16px system-ui,sans-serif}.s{fill:#59636e;font:13px system-ui,sans-serif}.l{stroke:#8c959f;stroke-width:2;fill:none}
+    @media (prefers-color-scheme: dark){.box{fill:#161b22;stroke:#30363d}.acc{fill:#0c2d6b;stroke:#1f6feb}.ok{fill:#0f3d1e;stroke:#2ea043}.out{fill:#3b2e05;stroke:#9e6a03}.t{fill:#e6edf3}.s{fill:#9198a1}.l{stroke:#6e7681}}
+  </style>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8c959f"/></marker></defs>
+
+  <rect class="box" x="10" y="20" width="195" height="96" rx="12"/>
+  <text class="t" x="107" y="54" text-anchor="middle">Você decide</text>
+  <text class="s" x="107" y="78" text-anchor="middle">"testar" na revisão,</text>
+  <text class="s" x="107" y="96" text-anchor="middle">com o que e como saber</text>
+  <path class="l" d="M205 68H232" marker-end="url(#a)"/>
+
+  <rect class="acc" x="235" y="20" width="195" height="96" rx="12"/>
+  <text class="t" x="332" y="54" text-anchor="middle">lancar</text>
+  <text class="s" x="332" y="78" text-anchor="middle">confere a decisão e</text>
+  <text class="s" x="332" y="96" text-anchor="middle">manda o pedido</text>
+  <path class="l" d="M430 68H457" marker-end="url(#a)"/>
+
+  <rect class="out" x="460" y="20" width="195" height="96" rx="12"/>
+  <text class="t" x="557" y="54" text-anchor="middle">Agente na nuvem</text>
+  <text class="s" x="557" y="78" text-anchor="middle">monta a prova e abre</text>
+  <text class="s" x="557" y="96" text-anchor="middle">um PR com relatório</text>
+  <path class="l" d="M655 68H682" marker-end="url(#a)"/>
+
+  <rect class="out" x="685" y="20" width="185" height="96" rx="12"/>
+  <text class="t" x="777" y="54" text-anchor="middle">Demo</text>
+  <text class="s" x="777" y="78" text-anchor="middle">montada e publicada</text>
+  <text class="s" x="777" y="96" text-anchor="middle">sempre atrás de login</text>
+
+  <path class="l" d="M777 116V160" marker-end="url(#a)"/>
+  <text class="s" x="442" y="150" text-anchor="middle">amarelo: fora do seu computador · azul: o executor · verde: o wiki</text>
+
+  <rect class="acc" x="685" y="165" width="185" height="96" rx="12"/>
+  <text class="t" x="777" y="199" text-anchor="middle">acompanhar</text>
+  <text class="s" x="777" y="223" text-anchor="middle">na revisão: traz o</text>
+  <text class="s" x="777" y="241" text-anchor="middle">relatório e a foto</text>
+  <path class="l" d="M685 213H658" marker-end="url(#a)"/>
+
+  <rect class="ok" x="460" y="165" width="195" height="96" rx="12"/>
+  <text class="t" x="557" y="199" text-anchor="middle">Página da fonte</text>
+  <text class="s" x="557" y="223" text-anchor="middle">seção "Prova de conceito"</text>
+  <text class="s" x="557" y="241" text-anchor="middle">e o relatório em raw/</text>
+  <path class="l" d="M460 213H433" marker-end="url(#a)"/>
+
+  <rect class="box" x="235" y="165" width="195" height="96" rx="12"/>
+  <text class="t" x="332" y="199" text-anchor="middle">Você diz</text>
+  <text class="s" x="332" y="223" text-anchor="middle">serviu ou não serviu</text>
+  <text class="s" x="332" y="241" text-anchor="middle">(o agente não decide)</text>
+  <path class="l" d="M235 213H208" marker-end="url(#a)"/>
+
+  <rect class="acc" x="10" y="165" width="195" height="96" rx="12"/>
+  <text class="t" x="107" y="199" text-anchor="middle">fechar</text>
+  <text class="s" x="107" y="223" text-anchor="middle">junta ou fecha o PR,</text>
+  <text class="s" x="107" y="241" text-anchor="middle">apaga a demo que sobrou</text>
+
+  <text class="s" x="442" y="300" text-anchor="middle">Nasce desligado · custo escrito · tudo o que faz fora está listado · --simular não grava nada</text>
+</svg>
