@@ -2,6 +2,13 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.9.0 (19/12/2026)
+A decisão "testar" pode virar prova de conceito. Não foi medido pelo método dos duelos: é revisão da manhã, mede-se pelo uso em 2 semanas (testes que viraram "serviu" ou "não serviu").
+
+- **Gancho opcional na revisão da manhã.** Em wiki com `.wiki/prova.json` (`script` e `modelo_de_pedido`), a skill roda `acompanhar` antes da revisão e `lancar` depois de um "testar". Sem o arquivo, nada muda. O script que fala com o serviço de agentes fica fora do plugin.
+- **A revisão mostra a prova no teste em aberto:** rodando, pronta (com o veredito do agente) ou falhou. Campo `prova` no cabeçalho da fonte.
+- **Quem diz se serviu continua sendo o dono.**
+
 ## 1.8.1 (19/12/2026)
 Arrumação, sem mudança de comportamento.
 

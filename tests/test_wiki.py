@@ -1486,6 +1486,20 @@ class TestRevisao(unittest.TestCase):
         self.assertTrue((self.w.root / ".wiki" / f"revisao-{self.HOJE}.json").exists())
         self.assertIn(".wiki/", (self.w.root / ".gitignore").read_text())
 
+    def test_170b_prova_de_conceito_aparece_no_teste_em_aberto(self):
+        base = ("status: revisada\ndecisao: testar\ndecidido_em: 2026-12-17\n"
+                "teste:\n  o_que: \"x\"\n  como_saber: \"y\"\n  data: \"2026-12-31\"\n")
+        self.fonte("com-prova", "2026-12-10", base + "prova:\n  nome: \"demo\"\n  estado: \"pronta\"\n"
+                   "  veredito: \"funcionou em parte\"\n")
+        self.fonte("rodando", "2026-12-11", base + "prova:\n  nome: \"d2\"\n  estado: \"rodando\"\n"
+                   "  lancada_em: \"2026-12-18\"\n")
+        self.fonte("sem-prova", "2026-12-12", base)
+        txt = run("wiki_revisao.py", "--wiki", str(self.w.root), "--today", self.HOJE, check=True).stdout
+        self.assertIn("Prova de conceito pronta, está na página. Veredito do agente: funcionou em parte", txt)
+        self.assertIn("Prova de conceito rodando desde 2026-12-18.", txt)
+        self.assertEqual(txt.count("Prova de conceito"), 2)
+        self.assertEqual(txt.count("Responda: serviu, nao-serviu ou desistiu."), 3)
+
     def test_171_fixed_size_oldest_first(self):
         for i in range(12):
             self.fonte(f"n{i:02d}", f"2026-12-{12 + i % 6:02d}", "status: nova\n")

@@ -177,7 +177,8 @@ def montar(root: Path, hoje: dt.date, n: int, gravar: bool) -> dict:
             prazo = data(teste.get("data"))
             dias = (hoje - desde).days if desde else 0
             add("teste", f, teste=teste, dias=dias,
-                desistiu=dias > TESTE_VELHO_DIAS or bool(prazo and prazo < hoje))
+                desistiu=dias > TESTE_VELHO_DIAS or bool(prazo and prazo < hoje),
+                prova=fm.get("prova") if isinstance(fm.get("prova"), dict) else None)
     # 2. novas, mais antigas primeiro, agrupadas por tema
     novas = [f for f in fs if f["fm"].get("status") == "nova" and not f["fm"].get("decisao")]
     novas.sort(key=lambda f: (entrou_na_fila(f) or hoje, f["slug"]))
@@ -245,6 +246,13 @@ def texto(rev: dict) -> str:
             q = " **Desistiu?**" if i["desistiu"] else ""
             L.append(f"{i['id']}. [[{i['slug']}]]: {t.get('o_que', '(teste sem descrição)')}. "
                      f"Como saber: {t.get('como_saber', '?')}. Aberto há {i['dias']} dia(s).{q}")
+            pv = i.get("prova") or {}
+            if pv.get("estado") == "pronta":
+                L.append(f"   Prova de conceito pronta, está na página. Veredito do agente: {pv.get('veredito', '?')}")
+            elif pv.get("estado") == "rodando":
+                L.append(f"   Prova de conceito rodando desde {pv.get('lancada_em', '?')}.")
+            elif pv.get("estado") == "falhou":
+                L.append(f"   A prova de conceito falhou: {pv.get('veredito', '?')}.")
             L.append("   Responda: serviu, nao-serviu ou desistiu.")
         L.append("")
     if novas:
