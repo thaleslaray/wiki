@@ -36,13 +36,21 @@ def falta() -> list[str]:
 
 
 def baixar(url: str, pasta: Path) -> Path | None:
-    """O vídeo na maior resolução, só a imagem. Os testes trocam esta função."""
-    try:
-        subprocess.run([shutil.which("yt-dlp") or "yt-dlp", "-q", "--no-warnings", "--no-playlist", "-f", "bv*/b",
-                        "-o", str(pasta / "v.%(ext)s"), url], capture_output=True, timeout=1800)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return next((p for p in pasta.glob("v.*") if p.suffix != ".part"), None)
+    """O vídeo na maior resolução, só a imagem. O YouTube às vezes recusa (403) e aceita logo depois: até 3
+    tentativas. Os testes trocam esta função."""
+    import time
+    for tentativa in range(3):
+        if tentativa:
+            time.sleep(10 * tentativa)
+        try:
+            subprocess.run([shutil.which("yt-dlp") or "yt-dlp", "-q", "--no-warnings", "--no-playlist", "-f", "bv*/b",
+                            "-o", str(pasta / "v.%(ext)s"), url], capture_output=True, timeout=1800)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        v = next((p for p in pasta.glob("v.*") if p.suffix != ".part"), None)
+        if v:
+            return v
+    return None
 
 
 def quadros(video: Path, pasta: Path, limiar: float = 0.3, largura: int = 960) -> list[tuple[float, Path]]:
@@ -65,14 +73,39 @@ def ler(arq: Path) -> str:
     return C.ler_texto_da_imagem(arq.read_bytes(), "por+eng") or ""
 
 
-def escolher(lidos: list[tuple[float, Path, str]], parecido: float = 0.85) -> list[tuple[float, Path, str]]:
-    """Tira o quadro cujo texto repete o do último guardado (a mesma tela, um cursor que mexeu)."""
+def escolher(lidos: list[tuple[float, Path, str]], parecido: float = 0.85,
+             intervalo: float = 2.0) -> list[tuple[float, Path, str]]:
+    """Tira as telas que sobram: a que vem a menos de `intervalo` segundos da anterior é transição, e fica a
+    mais nova (a tela já assentada); a de texto quase igual ao da última guardada é a mesma tela."""
     ficam: list[tuple[float, Path, str]] = []
     for t, arq, txt in lidos:
+        if ficam and t - ficam[-1][0] < intervalo:
+            ficam[-1] = (ficam[-1][0], arq, txt)
+            continue
         if ficam and difflib.SequenceMatcher(None, ficam[-1][2], txt).ratio() >= parecido:
             continue
         ficam.append((t, arq, txt))
     return ficam
+
+
+def com_texto(txt: str, minimo: int = 20) -> bool:
+    """Triagem: a tela tem texto de verdade (slide, código, página), não só ruído do OCR."""
+    return len(re.findall(r"[A-Za-zÀ-ÿ0-9]{3,}", txt or "")) >= minimo // 4 and len(txt or "") >= minimo
+
+
+def grades(arqs: list[Path], pasta: Path, lado: int = 3) -> list[Path]:
+    """Folhas de lado×lado telas, na ordem, para o Claude ler poucas imagens. Os testes trocam esta função."""
+    seq = pasta / "seq"
+    seq.mkdir(exist_ok=True)
+    for i, a in enumerate(arqs):
+        shutil.copyfile(a, seq / f"{i:04d}.jpg")
+    try:
+        subprocess.run([shutil.which("ffmpeg") or "ffmpeg", "-v", "error", "-y", "-i", str(seq / "%04d.jpg"),
+                        "-vf", f"scale=640:-2,tile={lado}x{lado}:padding=6:color=white", "-q:v", "4",
+                        str(pasta / "grade-%02d.jpg")], capture_output=True, timeout=600)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return sorted(pasta.glob("grade-*.jpg"))
 
 
 def _mmss(s: float) -> str:
@@ -97,20 +130,31 @@ def falas(info: dict) -> list[tuple[float, str]]:
     return out
 
 
-def montar(info: dict, url: str, telas: list[tuple[float, str, str]], fala: list[tuple[float, str]]) -> str:
-    """O markdown: para cada tela, a imagem, o texto lido e a fala até a próxima tela."""
+def montar(info: dict, url: str, telas: list[tuple[float, str, str]], fala: list[tuple[float, str]],
+           folhas: list[str], lado: int = 3) -> str:
+    """O markdown: as grades para o Claude ler e, por tela, onde ela está na grade, a fala do trecho e a
+    triagem do OCR (nunca fonte de verdade)."""
+    n_texto = sum(com_texto(t) for _, _, t in telas)
+    tem = bool(folhas)
     linhas = [f"# {info.get('title', '')} · telas", "",
               f"- Vídeo: {url}", f"- Canal: {info.get('channel') or info.get('uploader') or ''}",
-              f"- Telas guardadas: {len(telas)}",
-              "- De onde veio: quadros do vídeo onde a tela muda (ffmpeg); texto lido pelo tesseract neste computador,"
-              " pode ter erro de leitura; fala da legenda do YouTube.", ""]
+              f"- Telas guardadas: {len(telas)} ({n_texto} com texto)",
+              f"- Conteúdo de tela: {'sim' if tem else 'não (pessoa falando, sem slide nem código: não precisa ler)'}",
+              "- De onde veio: quadros do vídeo onde a tela muda (ffmpeg); fala da legenda do YouTube. O texto"
+              " do OCR (tesseract) é só triagem e erra: o que a tela mostra se lê nas grades.", ""]
+    if tem:
+        linhas += ["## Grades", "", f"Cada grade tem até {lado * lado} telas, da esquerda para a direita e de cima"
+                   " para baixo, na ordem da lista abaixo.", ""]
+        for g, nome in enumerate(folhas):
+            linhas += [f"### Grade {g + 1}", "", f"![[{nome}]]", ""]
     for i, (t, nome, txt) in enumerate(telas):
         fim = telas[i + 1][0] if i + 1 < len(telas) else float("inf")
         dito = " ".join(f for s, f in fala if t <= s < fim)
-        linhas += [f"## [{_mmss(t)}] tela {i + 1}", "", f"![[{nome}]]", ""]
-        linhas += ["**Na tela:**", "", txt or "(sem texto legível)", ""]
+        onde = f" · grade {i // (lado * lado) + 1}, posição {i % (lado * lado) + 1}" if tem else ""
+        linhas += [f"## [{_mmss(t)}] tela {i + 1}{onde}", "", f"![[{nome}]]", ""]
         if dito:
             linhas += ["**Fala:**", "", dito, ""]
+        linhas += [f"**OCR (triagem):** {txt or '(sem texto)'}", ""]
     return "\n".join(linhas).rstrip() + "\n"
 
 
@@ -143,11 +187,18 @@ def gerar(url: str, root: Path, info: dict | None = None) -> dict:
             nome = f"youtube-{vid}-tela-{len(telas) + 1:03d}.jpg"
             shutil.copyfile(a, assets / nome)
             telas.append((t, nome, txt))
-    md = montar(info, url, telas, falas(info))
+        minimo = int(_regras().get("telas_com_texto_minimo", 2))
+        folhas = []
+        if sum(com_texto(x) for _, _, x in ficam) >= minimo:
+            for g, arq in enumerate(grades([a for _, a, _ in ficam], pasta)):
+                nome = f"youtube-{vid}-grade-{g + 1:02d}.jpg"
+                shutil.copyfile(arq, assets / nome)
+                folhas.append(nome)
+    md = montar(info, url, telas, falas(info), folhas)
     import fetch_source as F
     code, out = F._save(root, url + "#telas", md, f"youtube-{vid}-telas", "transcripts", ".md",
                         "conector-youtube-telas", None, False)
-    return {"ok": code == 0, "path": out.get("path"), "telas": len(telas), "quadros": len(qs)}
+    return {"ok": code == 0, "path": out.get("path"), "telas": len(telas), "quadros": len(qs), "grades": len(folhas)}
 
 
 def main() -> int:

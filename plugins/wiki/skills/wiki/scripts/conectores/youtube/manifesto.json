@@ -15,7 +15,8 @@
     "curtidos_por_rodada": 100,
     "vistos_guardados": 3000,
     "telas_por_rodada": 5,
-    "telas_duracao_maxima_segundos": 7200
+    "telas_duracao_maxima_segundos": 7200,
+    "telas_com_texto_minimo": 2
   },
   "etapas": {
     "texto": [

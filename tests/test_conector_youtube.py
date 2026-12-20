@@ -219,11 +219,18 @@ class TestTelas(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
         self.pasta = Path(tempfile.mkdtemp())
-        antes = (T.falta, T.baixar, T.quadros, T.ler, T.falas)
+        antes = (T.falta, T.baixar, T.quadros, T.ler, T.falas, T.grades)
         self.addCleanup(lambda: setattr_all(antes))
 
         def setattr_all(a):
-            T.falta, T.baixar, T.quadros, T.ler, T.falas = a
+            T.falta, T.baixar, T.quadros, T.ler, T.falas, T.grades = a
+
+        def grades(arqs, pasta):
+            g = pasta / "grade-01.jpg"
+            g.write_bytes(b"grade")
+            self.grade_de = len(arqs)
+            return [g]
+        T.grades = grades
         self.baixados = []
         T.falta = lambda: []
 
@@ -242,8 +249,9 @@ class TestTelas(unittest.TestCase):
                 out.append((t, a))
             return out
         T.quadros = quadros
-        textos = {b"jpg0": "Titulo do curso", b"jpg1": "def soma(a, b): return a + b",
-                  b"jpg2": "def soma(a, b): return a + b ", b"jpg3": "Terminal: python soma.py"}
+        textos = {b"jpg0": "Titulo do curso", b"jpg1": "def soma(primeiro, segundo): return primeiro + segundo",
+                  b"jpg2": "def soma(primeiro, segundo): return primeiro + segundo ",
+                  b"jpg3": "Terminal: python soma.py rodando com sucesso agora"}
         T.ler = lambda a: textos[a.read_bytes()]
         T.falas = lambda info: [(1.0, "oi pessoal"), (13.0, "olha a funcao"), (62.0, "agora roda")]
 
@@ -255,8 +263,23 @@ class TestTelas(unittest.TestCase):
         self.assertIn("![[youtube-abc123-tela-002.jpg]]", md)
         self.assertIn("## [1:01] tela 3", md)
         self.assertIn("olha a funcao", md.split("## [1:01]")[0].split("## [0:12]")[1])
-        self.assertEqual(len(list((self.root / "raw" / "assets").glob("*.jpg"))), 3)
+        self.assertEqual(len(list((self.root / "raw" / "assets").glob("*-tela-*.jpg"))), 3)
+        self.assertEqual((r["grades"], self.grade_de), (1, 3))
+        self.assertIn("![[youtube-abc123-grade-01.jpg]]", md)
+        self.assertIn("grade 1, posição 3", md)
+        self.assertIn("Conteúdo de tela: sim", md)
         self.assertFalse(any(v.exists() for v in self.baixados))  # o vídeo foi apagado
+
+    def test_16b_transicao_fica_a_tela_assentada(self):
+        a, b, c = Path("a"), Path("b"), Path("c")
+        ficam = T.escolher([(0.0, a, "x"), (0.5, b, "slide um completo"), (10.0, c, "slide dois diferente aqui")])
+        self.assertEqual([(t, p) for t, p, _ in ficam], [(0.0, b), (10.0, c)])
+
+    def test_16c_pessoa_falando_nao_gera_grade(self):
+        T.ler = lambda a: ""
+        r = T.gerar("https://youtu.be/abc123", self.root, info={"id": "abc123", "title": "Vlog", "duration": 90})
+        self.assertEqual(r["grades"], 0)
+        self.assertIn("Conteúdo de tela: não", Path(r["path"]).read_text(encoding="utf-8"))
 
     def test_17_video_longo_nao_baixa(self):
         r = T.gerar("https://youtu.be/abc123", self.root, info={"id": "abc123", "title": "x", "duration": 99999})

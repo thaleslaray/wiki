@@ -47,15 +47,16 @@ Para tutorial, onde o que importa está na tela. Na rodada da noite, até `telas
 
 1. `yt-dlp -f "bv*/b"`: o vídeo na maior resolução, só a imagem, numa pasta temporária.
 2. `ffmpeg` com `select='eq(n,0)+gt(scene,0.3)'`: um quadro a cada mudança de tela, reduzido a 960 px.
-3. `tesseract -l por+eng`: o texto de cada quadro. Quadro com texto 85% igual ao anterior sai.
-4. Fonte `raw/transcripts/youtube-<id>-telas.md`: por tela, a imagem, o texto e a fala daquele trecho (legenda json3).
-5. O vídeo é apagado, sempre. Vídeo acima de `telas_duracao_maxima_segundos` (2 h) não é baixado.
+3. Telas a menos de 2 s da anterior são transição: fica a mais nova. `tesseract -l por+eng` lê cada uma só para **triagem**: tela com texto 85% igual ao da anterior sai, e com menos de 2 telas de texto o vídeo é "pessoa falando" (sem grade).
+4. Grades de 3×3 telas (`ffmpeg tile`), para o Claude ler poucas imagens.
+5. Fonte `raw/transcripts/youtube-<id>-telas.md`: as grades e, por tela, a posição na grade, a fala do trecho (legenda json3) e o OCR marcado como triagem. **Quem lê o que a tela mostra é o Claude, nas grades, ao escrever a página** (regras no `SKILL.md`: a fala vence, só o que dá para apontar). Modelo: o `curso2skill` (OCR só triagem, visão ancorada na fala).
+6. O vídeo é apagado, sempre. O download tenta 3 vezes (o YouTube às vezes devolve 403 e aceita logo depois). Vídeo acima de `telas_duracao_maxima_segundos` (2 h) não é baixado.
 
 Custo: grátis; o download em 4K pesa cerca de 15 MB por minuto (só durante a rodada). Sem `ffmpeg` ou `tesseract`, a rodada segue sem telas e diz o que falta.
 
 À mão: `python3 telas.py URL --wiki CAMINHO`.
 
-Provado no Mac (20/12/2026): vídeo de 12 min em 4K, 187 MB baixados, 27 quadros, 22 telas, 636 KB, 1,5 min. **Sem prova no Windows.** O baixo nível (`-f` de 480p) deu 403 do YouTube; a maior resolução não.
+Provado no Mac (20/12/2026): vídeo de 12 min em 4K, 27 quadros, 20 telas, 3 grades, 1 MB, 1,5 min; a grade 1 lida pelo Claude trouxe o diagrama inteiro (10 áreas do "AI Knowledge Map") que o OCR tinha embaralhado. **Sem prova no Windows.** O baixo nível (`-f` de 480p) deu 403 do YouTube; a maior resolução não.
 
 ## Riscos
 
