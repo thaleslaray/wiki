@@ -1,0 +1,39 @@
+# Prova nos três sistemas: a suíte (sem rede) e uma captura de verdade numa máquina sem nada instalado.
+# Roda só quando alguém manda (Actions > Testes > Run workflow).
+name: Testes
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+      WIKI_SEGREDOS_COFRE: arquivo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Suíte (sem rede)
+        run: python -I -m unittest discover -s tests -p "test_*.py"
+      - name: Captura de verdade (wiki novo, página da web e post do X)
+        if: always()
+        shell: bash
+        run: |
+          S=plugins/wiki/skills/wiki/scripts
+          W="$RUNNER_TEMP/wiki-novo"
+          mkdir -p "$W"
+          python $S/wiki_init.py --wiki "$W"
+          python $S/conectores/doctor.py --resumo
+          python $S/fetch_source.py --wiki "$W" https://simonwillison.net/2024/Dec/19/one-shot-python-tools/
+          python $S/fetch_source.py --wiki "$W" https://x.com/javilopen/status/2133707253085536534
+          python $S/fetch_source.py --wiki "$W" https://en.wikipedia.org/wiki/Markdown
