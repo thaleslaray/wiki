@@ -34,6 +34,11 @@
        "nota": "vídeo sem legenda: baixa e transcreve neste computador (até 2 horas)"},
       {"caminho": "scrapecreators", "custo": "1 crédito", "exige_chaves": ["SCRAPECREATORS_API_KEY"],
        "nota": "reserva: a transcrição do ScrapeCreators"}
+    ],
+    "telas": [
+      {"caminho": "modelos-da-apple", "custo": "grátis", "exige_programas": ["yt-dlp", "ffmpeg", "swift"],
+       "nota": "tutorial, só num Mac com Apple Intelligence: baixa o vídeo, tira as telas (mudança de cena e onde a fala aponta), o Vision lê o texto e o modelo da Apple descreve cada tela; o vídeo é apagado. Sem isso, só legenda (telas.py)",
+       "ganho": "num tutorial, o que aparece na tela (código, passos, números) entra no wiki junto da fala, de graça"}
     ]
   },
   "entrada": {

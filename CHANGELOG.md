@@ -2,6 +2,13 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.14.1 (20/12/2026)
+As telas do YouTube no padrão dos conectores.
+
+- **Etapa `telas` no manifesto do YouTube** (caminho `modelos-da-apple`, grátis, exige `yt-dlp`, `ffmpeg` e `swift`): o `doctor` passa a mostrar se as telas estão prontas neste computador e oferece ligar.
+- **As telas gravam a fonte sozinhas** (`telas.gravar`, com o carimbo do `raw_hash.py`), sem usar função interna da captura.
+- **`conectores/apple.swift` documentado** no padrão (`conectores/CLAUDE.md`), junto do OCR no `comum.py`.
+
 ## 1.14.0 (20/12/2026)
 Conector do YouTube, com os vídeos que o dono curte.
 

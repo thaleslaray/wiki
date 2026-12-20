@@ -267,10 +267,24 @@ def gerar(url: str, root: Path, info: dict | None = None) -> dict:
         return {"ok": True, "telas": 0, "quadros": len(qs), "pela_fala": len(extras), "path": None,
                 "nota": "sem conteúdo de tela: o vídeo fica só com a legenda"}
     md = montar(info, url, telas, fala)
-    import fetch_source as F
-    code, out = F._save(root, url + "#telas", md, f"youtube-{vid}-telas", "transcripts", ".md",
-                        "conector-youtube-telas", None, False)
-    return {"ok": code == 0, "path": out.get("path"), "telas": len(telas), "quadros": len(qs), "pela_fala": len(extras)}
+    caminho = gravar(root, url + "#telas", md, f"youtube-{vid}-telas")
+    return {"ok": caminho is not None, "path": str(caminho) if caminho else None, "telas": len(telas), "quadros": len(qs),
+            "pela_fala": len(extras)}
+
+
+def gravar(root: Path, url: str, md: str, nome: str) -> Path | None:
+    """Grava a fonte em raw/transcripts/ e carimba com o raw_hash.py (o mesmo carimbo de toda fonte)."""
+    import datetime as dt
+    pasta = Path(root) / "raw" / "transcripts"
+    pasta.mkdir(parents=True, exist_ok=True)
+    alvo, n = pasta / f"{nome}.md", 2
+    while alvo.exists():
+        alvo, n = pasta / f"{nome}-{n}.md", n + 1
+    alvo.write_text(md, encoding="utf-8")
+    script = Path(__file__).resolve().parent.parent.parent / "raw_hash.py"
+    r = subprocess.run([sys.executable, str(script), "stamp", str(alvo), "--url", url,
+                        "--date", dt.date.today().isoformat()], capture_output=True, timeout=60)
+    return alvo if r.returncode == 0 else None
 
 
 def main() -> int:
