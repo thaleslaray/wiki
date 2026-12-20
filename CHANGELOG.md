@@ -2,6 +2,15 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.9.3 (19/12/2026)
+O plugin passa a funcionar no Windows com qualquer Python. Provado numa máquina Windows do GitHub.
+
+- **Acentos no Windows.** Com Python anterior ao 3.15, o Windows não usa UTF-8 por padrão: páginas e fontes com acento eram lidas e gravadas trocadas, e scripts caíam ao mostrar uma seta ou um acento. Agora toda leitura, gravação, programa chamado e saída dos scripts declara UTF-8 (29 pontos corrigidos).
+- **Programas instalados pelo npm** (context.dev, Firecrawl, cf) são chamados pelo caminho inteiro: no Windows eles são `.cmd` e não rodavam só pelo nome.
+- **Caminhos do estudo de repositório** saem com barra normal no Windows.
+- **Testes:** a suíte inteira (339) passa em Mac e em Windows; dois testes novos acusam texto sem codificação declarada. O teste sob demanda roda só em Mac e Windows.
+- **Continua só no Mac:** a rodada da noite do X (usa o agendador do Mac) e 'abre o wiki no Obsidian'. **Sem prova no Windows:** crw, defuddle, vídeo do X e o cofre de senhas.
+
 ## 1.9.2 (19/12/2026)
 Achados da primeira rodada de testes em máquinas do GitHub (Linux, Mac e Windows).
 

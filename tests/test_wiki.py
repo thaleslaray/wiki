@@ -1117,7 +1117,7 @@ class TestDepth(unittest.TestCase):
         img.write_bytes(PNG_1PX)
         d = json.loads(run("fetch_source.py", Path(img).as_uri(), "--wiki", str(self.root), check=True).stdout)
         self.assertEqual((d["method"], d["tipo"]), ("imagem", "imagem"))
-        self.assertTrue(d["path"].endswith(".png") and "/raw/assets/" in d["path"])
+        self.assertTrue(d["path"].endswith(".png") and "/raw/assets/" in Path(d["path"]).as_posix())
         self.assertEqual(Path(d["path"]).read_bytes(), PNG_1PX)
 
     def test_123_post_lists_its_links_and_images(self):
@@ -1324,6 +1324,34 @@ class TestFootnoteCitations(unittest.TestCase):
         out = run("wiki_citations.py", str(self.w.root / "sources/longa.md"), "--wiki", str(self.w.root), check=True).stdout
         self.assertIn("A frase que a nota comprova", out)
         self.assertIn("20| linha", out)  # a fonte carimbada ganha cabeçalho, então a linha 20 é um "linha N da fonte"
+
+
+class TestWindows(unittest.TestCase):
+    """O Windows com Python anterior ao 3.15 não usa UTF-8 por padrão: todo texto diz a codificação."""
+
+    def test_900_todo_texto_declara_utf8(self):
+        import ast
+        faltam = []
+        for arq in sorted(S.rglob("*.py")):
+            for n in ast.walk(ast.parse(arq.read_text(encoding="utf-8"))):
+                if not isinstance(n, ast.Call):
+                    continue
+                nome = n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+                kws = {k.arg for k in n.keywords}
+                if "encoding" in kws or None in kws:
+                    continue
+                if (nome == "read_text" and not n.args) or (nome == "write_text" and len(n.args) < 2) \
+                        or (nome in ("run", "Popen", "check_output") and "text" in kws):
+                    faltam.append(f"{arq.relative_to(S).as_posix()}:{n.lineno} {nome}")
+        self.assertEqual(faltam, [], "falta declarar encoding utf-8")
+
+    def test_901_a_saida_dos_scripts_e_utf8_mesmo_em_sistema_sem_utf8(self):
+        env = {**os.environ, "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0", "LC_ALL": "C", "PYTHONIOENCODING": ""}
+        with tempfile.TemporaryDirectory() as td:
+            r = subprocess.run([sys.executable, "-X", "utf8=0", str(S / "wiki_init.py"), "--wiki", td],
+                               capture_output=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("histórico", r.stdout.decode("utf-8"))  # acento certo, sem derrubar o script
 
 
 class TestFrontmatterWriter(unittest.TestCase):
