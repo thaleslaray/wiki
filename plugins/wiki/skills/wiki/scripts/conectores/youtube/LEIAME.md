@@ -41,6 +41,22 @@ vai para o cofre (`YOUTUBE_OAUTH_TOKEN`). Nunca passa pela conversa.
 Comandos: `entrada.py curtidos [--lista ARQ]`, `entrada.py estado`, `rotina.py rodar`, `rotina.py avisos --texto`,
 `rotina.py agendar [--hora 1 --minuto 45]`, `rotina.py desagendar`.
 
+## As telas (`telas.py`)
+
+Para tutorial, onde o que importa está na tela. Na rodada da noite, até `telas_por_rodada` (5) vídeos novos:
+
+1. `yt-dlp -f "bv*/b"`: o vídeo na maior resolução, só a imagem, numa pasta temporária.
+2. `ffmpeg` com `select='eq(n,0)+gt(scene,0.3)'`: um quadro a cada mudança de tela, reduzido a 960 px.
+3. `tesseract -l por+eng`: o texto de cada quadro. Quadro com texto 85% igual ao anterior sai.
+4. Fonte `raw/transcripts/youtube-<id>-telas.md`: por tela, a imagem, o texto e a fala daquele trecho (legenda json3).
+5. O vídeo é apagado, sempre. Vídeo acima de `telas_duracao_maxima_segundos` (2 h) não é baixado.
+
+Custo: grátis; o download em 4K pesa cerca de 15 MB por minuto (só durante a rodada). Sem `ffmpeg` ou `tesseract`, a rodada segue sem telas e diz o que falta.
+
+À mão: `python3 telas.py URL --wiki CAMINHO`.
+
+Provado no Mac (20/12/2026): vídeo de 12 min em 4K, 187 MB baixados, 27 quadros, 22 telas, 636 KB, 1,5 min. **Sem prova no Windows.** O baixo nível (`-f` de 480p) deu 403 do YouTube; a maior resolução não.
+
 ## Riscos
 
 - App do Google em modo "teste": o token vence em 7 dias. Com o app publicado, não vence (o do dono já foi publicado

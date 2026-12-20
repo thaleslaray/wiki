@@ -22,6 +22,7 @@ from conectores.youtube import entrada as E  # noqa: E402
 from conectores.youtube import leitores as LY  # noqa: E402
 from conectores.youtube import ler as L  # noqa: E402
 from conectores.youtube import rotina as R  # noqa: E402
+from conectores.youtube import telas as T  # noqa: E402
 
 PASTA = S / "conectores" / "youtube"
 MAN = N.carregar_manifesto("youtube")
@@ -182,8 +183,10 @@ class TestCurtidos(unittest.TestCase):
         E.marcar_vistos(self.root, ["v1"])
         (self.root / "raw").mkdir()
         self.paginas(self.pag(["v3", "v2", "v1"]))
-        antes = (R.capturar, R._dormir)
+        antes = (R.capturar, R._dormir, R.fazer_telas)
         R._dormir = lambda s: None
+        vistos = []
+        R.fazer_telas = lambda root, caps: vistos.extend(caps) or {"feitas": len(caps)}
 
         def cap(root, url):
             p = self.root / "raw" / f"{url[-2:]}.md"
@@ -193,8 +196,9 @@ class TestCurtidos(unittest.TestCase):
         try:
             resumo = R.rodar(self.root)
         finally:
-            R.capturar, R._dormir = antes
+            R.capturar, R._dormir, R.fazer_telas = antes
         self.assertEqual((resumo["novos"], resumo["capturados"]), (2, 2))
+        self.assertEqual((len(vistos), resumo["telas"]["feitas"]), (2, 2))
         texto = "\n".join(R.texto_dos_avisos(R.avisos(self.root)))
         self.assertIn("## Do YouTube", texto)
         self.assertIn("2 vídeo(s) do YouTube esperando virar página", texto)
@@ -208,6 +212,61 @@ class TestCurtidos(unittest.TestCase):
         self.assertIn("autoriza o YouTube", "\n".join(R.texto_dos_avisos(a)))
         depois = dt.datetime.now() + dt.timedelta(hours=40)
         self.assertTrue(any(s["tipo"] == "parada" for s in R.avisos(self.root, depois)["saber"]))
+
+
+class TestTelas(unittest.TestCase):
+    """As telas: quadros onde a tela muda, texto lido, alinhado com a fala; o vídeo nunca fica."""
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.pasta = Path(tempfile.mkdtemp())
+        antes = (T.falta, T.baixar, T.quadros, T.ler, T.falas)
+        self.addCleanup(lambda: setattr_all(antes))
+
+        def setattr_all(a):
+            T.falta, T.baixar, T.quadros, T.ler, T.falas = a
+        self.baixados = []
+        T.falta = lambda: []
+
+        def baixar(url, pasta):
+            v = pasta / "v.webm"
+            v.write_bytes(b"video")
+            self.baixados.append(v)
+            return v
+        T.baixar = baixar
+
+        def quadros(video, pasta):
+            out = []
+            for i, t in enumerate((0.0, 12.5, 30.0, 61.0)):
+                a = pasta / f"{i}.jpg"
+                a.write_bytes(b"jpg%d" % i)
+                out.append((t, a))
+            return out
+        T.quadros = quadros
+        textos = {b"jpg0": "Titulo do curso", b"jpg1": "def soma(a, b): return a + b",
+                  b"jpg2": "def soma(a, b): return a + b ", b"jpg3": "Terminal: python soma.py"}
+        T.ler = lambda a: textos[a.read_bytes()]
+        T.falas = lambda info: [(1.0, "oi pessoal"), (13.0, "olha a funcao"), (62.0, "agora roda")]
+
+    def test_16_tela_repetida_sai(self):
+        r = T.gerar("https://www.youtube.com/watch?v=abc123", self.root, info={"id": "abc123", "title": "Aula", "duration": 90})
+        self.assertTrue(r["ok"], r)
+        self.assertEqual((r["quadros"], r["telas"]), (4, 3))
+        md = Path(r["path"]).read_text(encoding="utf-8")
+        self.assertIn("![[youtube-abc123-tela-002.jpg]]", md)
+        self.assertIn("## [1:01] tela 3", md)
+        self.assertIn("olha a funcao", md.split("## [1:01]")[0].split("## [0:12]")[1])
+        self.assertEqual(len(list((self.root / "raw" / "assets").glob("*.jpg"))), 3)
+        self.assertFalse(any(v.exists() for v in self.baixados))  # o vídeo foi apagado
+
+    def test_17_video_longo_nao_baixa(self):
+        r = T.gerar("https://youtu.be/abc123", self.root, info={"id": "abc123", "title": "x", "duration": 99999})
+        self.assertFalse(r["ok"])
+        self.assertEqual(self.baixados, [])
+
+    def test_18_sem_programa_diz_o_que_falta(self):
+        T.falta = lambda: ["ffmpeg"]
+        r = T.gerar("https://youtu.be/abc123", self.root, info={"id": "abc123"})
+        self.assertIn("ffmpeg", r["erro"])
 
 
 if __name__ == "__main__":

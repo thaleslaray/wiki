@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from conectores import comum as C  # noqa: E402
+from conectores import nucleo as N  # noqa: E402
 from conectores.youtube import entrada as E  # noqa: E402
 
 TENTATIVAS = 3           # noites seguidas tentando um post que falhou
@@ -66,6 +67,26 @@ def capturar(root: Path, url: str) -> dict:
     return {"ok": code == 0, "path": out.get("path"), "ja_existia": bool(out.get("ja_existia")), "erro": out.get("error")}
 
 
+def fazer_telas(root: Path, capturados: list[dict]) -> dict:
+    """As telas dos vídeos que entraram nesta rodada (até `telas_por_rodada`): baixa na maior resolução, tira os
+    quadros, lê o texto e apaga o vídeo. Falha aqui não derruba a rodada."""
+    from conectores.youtube import telas as T
+    limite = int((N.carregar_manifesto("youtube").get("regras") or {}).get("telas_por_rodada", 5))
+    feitas, falhas = 0, []
+    if T.falta():
+        return {"feitas": 0, "falta": T.falta()}
+    for c in capturados[:limite]:
+        try:
+            r = T.gerar(c["url"], root)
+        except Exception as e:  # noqa: BLE001
+            r = {"ok": False, "erro": f"{type(e).__name__}: {e}"[:200]}
+        if r.get("ok"):
+            feitas += 1
+        else:
+            falhas.append({"url": c["url"], "erro": r.get("erro")})
+    return {"feitas": feitas, "falhas": falhas, "ficaram": max(0, len(capturados) - limite)}
+
+
 def rodar(root: Path) -> dict:
     """Uma rodada: lista o que é novo, captura e grava o resumo. Nunca levanta erro."""
     root = Path(root)
@@ -85,8 +106,9 @@ def rodar(root: Path) -> dict:
                 capturados.append({"url": item["url"], "path": c["path"]})
         else:
             falhas[item["url"]] = {"tentativas": item.get("tentativas", 0) + 1, "erro": (c.get("erro") or "")[:200]}
+    telas = fazer_telas(root, capturados)
     sem_pagina = [c for c in (estado.get("sem_pagina") or []) + capturados if Path(c["path"]).exists()]
-    resumo = {"quando": _agora(), "novos": r["quantos"], "capturados": len(capturados), "falharam": len(falhas),
+    resumo = {"quando": _agora(), "novos": r["quantos"], "capturados": len(capturados), "falharam": len(falhas), "telas": telas,
               "desistiu": desistiu, "primeira": bool(r.get("primeira")), **({"parou": r["parou"]} if r.get("parou") else {})}
     estado.update({"ultima": resumo, "falhas": falhas, "sem_pagina": sem_pagina[-300:]})
     estado["historico"] = ((estado.get("historico") or []) + [resumo])[-30:]

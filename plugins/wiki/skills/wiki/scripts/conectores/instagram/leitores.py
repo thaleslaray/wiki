@@ -169,14 +169,5 @@ def baixar_imagem(u: str) -> bytes:
 
 
 def ler_texto_da_imagem(dados: bytes, idiomas: str) -> str | None:
-    """O texto escrito na imagem, pelo tesseract neste computador; None sem o tesseract."""
-    prog = shutil.which("tesseract")
-    if not prog:
-        return None
-    import tempfile
-    with tempfile.TemporaryDirectory() as td:
-        arq = Path(td) / "i.jpg"
-        arq.write_bytes(dados)
-        r = subprocess.run([prog, str(arq), "-", "-l", idiomas], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=120)
-    return " ".join((r.stdout or "").split()) if r.returncode == 0 else None
+    """O texto escrito na imagem, pelo tesseract neste computador (conectores/comum.py)."""
+    return C.ler_texto_da_imagem(dados, idiomas)
