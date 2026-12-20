@@ -106,7 +106,7 @@ class TestPost(unittest.TestCase):
         LI.sc = lambda caminho, **p: sc if caminho == "/v1/instagram/post" else None
         N.segredo = lambda nome: chave
         N.shutil.which = (lambda prog: "/falso/" + prog) if ocr else \
-            (lambda prog: None if prog == "tesseract" else "/falso/" + prog)  # yt-dlp, whisper e tesseract "instalados"
+            (lambda prog: None if prog in ("tesseract", "swift") else "/falso/" + prog)  # sem OCR: nem tesseract nem Swift
         self.addCleanup(lambda: setattr(LI, "_ytdlp_info", antes[0]) or setattr(LI, "fala_por_whisper", antes[1])
                         or setattr(LI, "sc", antes[2]) or setattr(N, "segredo", antes[3]) or setattr(N.shutil, "which", antes[4]))
 

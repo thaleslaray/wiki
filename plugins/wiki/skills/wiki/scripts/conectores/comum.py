@@ -130,14 +130,35 @@ def tem_pagina(root: Path, caminho: str) -> bool:
     return False
 
 
-def ler_texto_da_imagem(dados: bytes, idiomas: str = "por+eng") -> str | None:
-    """O texto escrito na imagem, pelo tesseract neste computador; None sem o tesseract."""
-    prog = shutil.which("tesseract")
-    if not prog:
+def _vision(arq: Path) -> str | None:
+    """O texto da imagem pelo Vision da Apple (conectores/apple.swift); None fora do Mac ou se falhar.
+    No benchmark de 20/12/2026 acertou 83% dos trechos contra 19% do tesseract."""
+    swift = shutil.which("swift")
+    if sys.platform != "darwin" or not swift:
         return None
+    try:
+        r = subprocess.run([swift, str(Path(__file__).with_name("apple.swift")), "ocr", str(arq)], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=180)
+        import json
+        saida = r.stdout or ""
+        d = json.loads(saida[saida.index("{"):]) if "{" in saida else None
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+    return " ".join(str(d.get(str(arq), "")).split()) if isinstance(d, dict) and str(arq) in d else None
+
+
+def ler_texto_da_imagem(dados: bytes, idiomas: str = "por+eng") -> str | None:
+    """O texto escrito na imagem, neste computador: no Mac pelo Vision da Apple; no Windows (ou se o Vision falhar)
+    pelo tesseract. None sem nenhum dos dois."""
     with tempfile.TemporaryDirectory() as td:
         arq = Path(td) / "i.jpg"
         arq.write_bytes(dados)
+        texto = _vision(arq)
+        if texto is not None:
+            return texto
+        prog = shutil.which("tesseract")
+        if not prog:
+            return None
         try:
             r = subprocess.run([prog, str(arq), "-", "-l", idiomas], capture_output=True, text=True, encoding="utf-8",
                                errors="replace", timeout=120)

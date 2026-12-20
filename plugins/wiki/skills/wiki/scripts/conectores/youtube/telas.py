@@ -26,7 +26,7 @@ from conectores import nucleo as N  # noqa: E402
 from conectores.youtube import leitores as L  # noqa: E402
 
 PROGRAMAS = ("yt-dlp", "ffmpeg", "swift")
-APPLE = Path(__file__).with_name("apple.swift")
+APPLE = Path(__file__).resolve().parent.parent / "apple.swift"
 _PRONTO: list[str] = []
 
 

@@ -10,15 +10,15 @@ de 3 deles lido).
 |---|---|---|---|
 | texto | yt-dlp → scrapecreators | veio a página do post (legenda, autor, data, números) | grátis / 1 crédito |
 | fala (só vídeo) | yt-dlp+whisper → scrapecreators | veio a transcrição | grátis / 1 crédito |
-| imagens (carrossel e foto) | incorporacao → scrapecreators | vieram os endereços dos slides; com o tesseract, o texto de cada um | grátis / 1 crédito |
+| imagens (carrossel e foto) | incorporacao → scrapecreators | vieram os endereços dos slides; com o Vision (Mac) ou o tesseract (Windows), o texto de cada um | grátis / 1 crédito |
 
 - **yt-dlp:** lê a página pública do post sem login (`yt-dlp -J`). Em carrossel sem vídeo ele termina com erro
   ("no video"), mas a legenda vem na resposta e é aproveitada.
 - **yt-dlp+whisper:** a função comum aos conectores (`conectores/comum.py`, que nasceu no X): baixa o vídeo sem login e
   transcreve neste computador (whisper-cli quando há; senão o whisper comum).
 - **incorporacao:** a página pública que os sites usam para mostrar um post (`/p/<código>/embed/captioned/`) traz,
-  sem login, o endereço de cada slide (os de vídeo ficam de fora). O `tesseract` lê o texto de cada imagem neste
-  computador (`por+eng`). Sem o tesseract, as imagens ficam listadas e a etapa sai "parcial". Imagem sem texto não
+  sem login, o endereço de cada slide (os de vídeo ficam de fora). O texto de cada imagem é lido neste computador: no Mac pelo Vision da Apple (`conectores/apple.swift`;
+  no benchmark de 20/12/2026, 83% dos trechos certos contra 19% do tesseract), no Windows pelo `tesseract` (`por+eng`). Sem nenhum dos dois, as imagens ficam listadas e a etapa sai "parcial". Imagem sem texto não
   ganha trecho. Os endereços do Instagram expiram em uns dias: o texto lido é o que fica.
 - O ScrapeCreators só entra quando o caminho grátis falha. Os leitores moram em `leitores.py`, nesta pasta; a
   captura chama `leitores.via_scrapecreators` para link de Instagram que não passa pelo conector.
@@ -64,7 +64,7 @@ Comandos:
 
 `opencli doctor` diz se está tudo de pé (`daemonRunning` e `extensionConnected`). A rodada confere isso antes de
 abrir o Instagram: faltando algo, não abre nada, não pausa (não é aviso do Instagram) e a revisão da manhã diz o que fazer.
-Para o post, o reel e o carrossel: `yt-dlp`, `whisper` (ou `whisper-cli`) e `tesseract` (`brew install yt-dlp tesseract`).
+Para o post, o reel e o carrossel: `yt-dlp`, `whisper` (ou `whisper-cli`) e `tesseract` (`brew install yt-dlp`; no Windows, também o `tesseract`).
 
 ### Ligar
 

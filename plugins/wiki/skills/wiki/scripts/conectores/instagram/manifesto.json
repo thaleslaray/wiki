@@ -28,7 +28,7 @@
     ],
     "imagens": [
       {"caminho": "incorporacao", "custo": "grátis", "melhora_com_programas": ["tesseract"],
-       "nota": "carrossel e foto: as imagens pela página pública de incorporação do post, sem login, e o texto escrito nelas lido pelo tesseract neste computador (6 slides em 3,6 s, medido em 20/12/2026)",
+       "nota": "carrossel e foto: as imagens pela página pública de incorporação do post, sem login, e o texto escrito nelas lido neste computador: Vision da Apple no Mac, tesseract no Windows",
        "ganho_com": {"tesseract": "lê o texto escrito nos slides do carrossel, neste computador"}},
       {"caminho": "scrapecreators", "custo": "1 crédito", "exige_chaves": ["SCRAPECREATORS_API_KEY"],
        "nota": "reserva: quando a página de incorporação não traz as imagens"}
