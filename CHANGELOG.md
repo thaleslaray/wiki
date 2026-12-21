@@ -2,6 +2,18 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.19.0 (21/12/2026)
+A prova da síntese: só chega ao dono a síntese que passou em cinco testes. Pergunta do dono: "Como garanto que as sínteses sejam boas?".
+
+- **`wiki_sintese.py`**:
+  - `origens`: conta as origens independentes do tema (o mesmo autor, ou o destino que um post anuncia, contam como uma); com menos de 2, o plano diz "ainda não dá".
+  - `gabarito`: guarda, antes de escrever, de 3 a 6 perguntas que o tema precisa responder, com a resposta e a fonte.
+  - `registrar`: grava o resultado dos três testes feitos por agentes separados, que não escreveram a síntese: o gabarito (responder as perguntas lendo só a página), as citações (todas as afirmações contra as linhas) e o revisor (lê como o dono: batendo o olho, exemplos concretos, contradições à vista).
+  - `prova`: confere ainda a estrutura (seis seções, quadro atual, nota em cada afirmação, nota definida, "Entendimento atual" curto) e só sai com 0 quando os cinco passaram.
+  - `avaliacao`: grava a resposta do dono ao lado do resultado da prova no `log.md` e avisa quando discordam, o sinal para ajustar os testes.
+- **Skill, operação 6:** origens antes do plano, perguntas antes de escrever, exemplos concretos no quadro, os três agentes em paralelo, a prova antes de mostrar; duas voltas sem passar e a página volta a ser lista.
+- **Testes:** 13 novos. Suíte: 489. **Sem prova no Windows.** A prova ainda não rodou numa síntese de verdade: a primeira avaliação do dono é o primeiro dado.
+
 ## 1.18.0 (21/12/2026)
 Tema é decisão do dono, e lista não é síntese. Na primeira importação grande (dezembro do Telegram, 118 páginas de estudo), o agente criou 8 temas sozinho, um deles pelo jeito de divulgar e não pelo conteúdo, e a verificação deu nota 0 num wiki sem erro. Comparação com as referências (Karpathy, Hermes, Lipowczan, Heptabase, Build It For Me, Grid) em `~/pesquisas/pesquisa-sinteses-referencias-2026-12-21.md`.
 

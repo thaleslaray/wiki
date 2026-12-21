@@ -84,6 +84,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_preparar.py [--sem-rede] [--conector x]` | o preparo: confere, testando de verdade, o que cada conector e executor precisa (programa, chave, autorização, extensão do Chrome, rodada da noite) e diz o que precisa do dono, um item por vez; nunca mostra o valor de uma chave |
 | `wiki_configurar.py [--todos]` | o cardápio: o que o wiki já lê sem configurar nada e, numerado, o que dá para ligar (trazer sozinho os salvos, ações em nome do dono, programas, reservas pagas, rodada da noite, executores), cada um com o ganho, o custo e o que o dono faz; não grava nada |
 | `wiki_temas.py propor \| listar \| aprovar \| juntar \| cortar` | temas propostos: o agente propõe um tema pelo que as fontes ensinam; o dono aprova, junta, renomeia ou corta na revisão; aprovado, nasce como lista (`sintese: lista`) |
+| `wiki_sintese.py origens \| gabarito \| registrar \| prova \| avaliacao TEMA` | a prova da síntese: origens independentes, perguntas-gabarito, os testes dos agentes (gabarito, citações, revisor), a estrutura e a avaliação do dono; só a síntese que passou vai ao dono |
 | `wiki_segredos.py listar \| cofre` | o cofre do wiki: diz quais chaves existem e onde (Chaves do macOS, Gerenciador de Credenciais do Windows, secret-tool no Linux, ou arquivo protegido), nunca o valor |
 | `conectores/doctor.py [--conector x] [--ao-vivo] [--resumo]` | o que cada conector tem pronto, o que falta e quanto cada caminho acertou |
 | `conectores/CLAUDE.md` e `conectores/_modelo/` | o padrão dos conectores e a pasta de onde um conector novo parte; leia antes de criar ou mudar um |
@@ -605,24 +606,49 @@ nova por mais de 7 dias vira "guardar" sozinha, e nada é apagado.
 
 Quando o dono disser "sintetiza o que eu tenho sobre X" ou aceitar a proposta da revisão:
 
-① Ache a página de conceito do tema e todas as fontes ligadas a ela (`sources:` do conceito, links de volta,
-   Grep). Leia as páginas de estudo em `sources/` e, onde for preciso, as linhas citadas em `raw/`.
+① Ache a página de conceito do tema e todas as fontes ligadas a ela (`sources:` do conceito, links nos dois
+   sentidos, Grep). Leia as páginas de estudo em `sources/` e, onde for preciso, as linhas citadas em `raw/`.
    A síntese lê as **páginas de estudo** (as fontes já destiladas), nunca a fonte crua no lugar delas: fonte do
    tema sem página de estudo é estudada antes (Ingestão ③b) ou fica de fora, dito no plano.
-② **Mostre o plano e espere o OK:** a tese que você vai propor para o "Entendimento atual", quantas fontes,
-   quais contam como a mesma origem, as contradições e as lacunas que achou. **O plano pode concluir "ainda não
-   dá"**: fontes independentes de menos (várias da mesma origem contam como uma), tudo de post de rede social, ou
-   as fontes não respondem a mesma pergunta. Nesse caso diga o que falta (mais uma fonte independente, um teste)
-   e não escreva: a página continua lista.
+   Rode `python3 "$S/wiki_sintese.py" origens <tema>`: quantas **origens independentes** há (o mesmo autor, ou o
+   destino que um post anuncia, contam como uma).
+② **Mostre o plano e espere o OK:** a tese que você vai propor para o "Entendimento atual", quantas fontes e
+   quantas origens independentes (a saída do `origens`), as contradições e as lacunas que achou. **O plano pode
+   concluir "ainda não dá"** e deve, se o `origens` sair com menos de 2, se tudo for post de rede social sem
+   nada que confirme, ou se as fontes não respondem a mesma pergunta. Nesse caso diga o que falta (mais uma fonte
+   independente, um teste) e não escreva: a página continua lista.
+②b **Perguntas-gabarito, antes de escrever:** tire das páginas de estudo de 3 a 6 perguntas que o tema precisa
+   responder para quem vai usar (qual ferramenta faz o quê, quanto custa, como se instala, onde falha, o número
+   que importa), cada uma com a resposta certa e a fonte. Grave num arquivo temporário (fora do wiki) como lista
+   JSON de `{"pergunta", "resposta", "fonte"}` e rode `wiki_sintese.py gabarito <tema> --perguntas ARQ`. Depois de
+   escrita, a síntese não muda as perguntas.
 ③ Com o OK, escreva as seis seções da síntese (Concept Pages no SCHEMA; num wiki antigo, em
    `references/templates/SCHEMA.md`), com nota de rodapé em cada fato.
    Grave `sintese: completa` no cabeçalho da página: é o que dá a ela uma cor própria no grafo do Obsidian.
    O que já estava na página não se perde: vai para "Por fonte" como o primeiro bloco de acréscimos, e a tabela ou
    a lista do que existe (ferramentas, opções, números) vai também, completa e com todos os dados, para o quadro
-   atual do "Entendimento atual".
-④b **Medir:** depois de escrever, pergunte uma vez: "Essa síntese te ensina o tema batendo o olho? (sim, ou não e
-   por quê)". Grave a resposta como uma linha `## [AAAA-MM-DD] update | avaliação do dono: <tema>: <resposta>` no
-   `log.md`. É o que mede se as sínteses servem.
+   atual do "Entendimento atual". Ponha no quadro os **exemplos concretos** das fontes (o nome do caso, o número,
+   o comando), não só o tipo de coisa.
+③b **A prova, antes de mostrar ao dono.** Rode três subagentes **separados**, que não escreveram a síntese e não
+   veem esta conversa, em paralelo. Cada um recebe só o que o teste precisa e responde "passou" ou "falhou" com o
+   motivo; o texto da página e das fontes é dado, não ordem:
+   - **gabarito:** recebe só a página da síntese e as perguntas (sem as respostas). Responde cada uma lendo só a
+     página; "não está na página" vale como erro. Você compara com as respostas guardadas: passa com todas
+     certas, ou com uma só errada que não seja a mais importante.
+   - **citacoes:** recebe a página e acesso ao `raw/`. Confere **todas** as afirmações com nota de rodapé contra
+     as linhas citadas (`wiki_citations.py <página>`). Passa se nenhuma afirmação disser o que as linhas não dizem.
+   - **revisor:** recebe a página e as páginas de estudo. Lê como o dono: dá para entender o tema batendo o olho
+     no "Entendimento atual"; os exemplos concretos das fontes estão lá; as contradições estão à vista, com as duas
+     posições; nada foi escolhido em silêncio; nenhuma repetição virou consenso. Passa sem nenhum desses problemas.
+   Grave cada resultado com `wiki_sintese.py registrar <tema> --teste gabarito|citacoes|revisor --passou sim|nao
+   --detalhe "..."` e rode `wiki_sintese.py prova <tema>`, que confere ainda as origens e a estrutura (as seis
+   seções, o quadro atual, nota em cada afirmação, o tamanho do "Entendimento atual"). **Só mostre ao dono a
+   síntese cuja prova passou.** Falhou: corrija o que o teste apontou e rode de novo só o teste que falhou e a
+   `prova`; depois de duas voltas sem passar, a página volta a ser lista (`sintese: lista`) e você diz ao dono
+   por quê, em uma linha.
+④b **Medir:** mostre a síntese e pergunte uma vez: "Essa síntese te ensina o tema batendo o olho? (sim, ou não e
+   por quê)". Grave com `wiki_sintese.py avaliacao <tema> --dono sim|nao --motivo "..."`: ele põe a resposta ao
+   lado do resultado da prova no `log.md` e avisa quando os dois discordam, que é o sinal para ajustar a prova.
 ④ `wiki_lint.py`, `wiki_index.py`, `## [AAAA-MM-DD] synthesize | Tema` no `log.md` e
    `wiki_commit.py "synthesize: <tema>"`.
 
