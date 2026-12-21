@@ -83,6 +83,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_commit.py "mensagem" [--so ARQ ...]` | salva um ponto no histórico do git local (cria o repositório se faltar); com `--so`, só os arquivos dados; nunca envia nada para fora |
 | `wiki_preparar.py [--sem-rede] [--conector x]` | o preparo: confere, testando de verdade, o que cada conector e executor precisa (programa, chave, autorização, extensão do Chrome, rodada da noite) e diz o que precisa do dono, um item por vez; nunca mostra o valor de uma chave |
 | `wiki_configurar.py [--todos]` | o cardápio: o que o wiki já lê sem configurar nada e, numerado, o que dá para ligar (trazer sozinho os salvos, ações em nome do dono, programas, reservas pagas, rodada da noite, executores), cada um com o ganho, o custo e o que o dono faz; não grava nada |
+| `wiki_temas.py propor \| listar \| aprovar \| juntar \| cortar` | temas propostos: o agente propõe um tema pelo que as fontes ensinam; o dono aprova, junta, renomeia ou corta na revisão; aprovado, nasce como lista (`sintese: lista`) |
 | `wiki_segredos.py listar \| cofre` | o cofre do wiki: diz quais chaves existem e onde (Chaves do macOS, Gerenciador de Credenciais do Windows, secret-tool no Linux, ou arquivo protegido), nunca o valor |
 | `conectores/doctor.py [--conector x] [--ao-vivo] [--resumo]` | o que cada conector tem pronto, o que falta e quanto cada caminho acertou |
 | `conectores/CLAUDE.md` e `conectores/_modelo/` | o padrão dos conectores e a pasta de onde um conector novo parte; leia antes de criar ou mudar um |
@@ -396,7 +397,15 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      `testar` (rodar).
 
 ④ **Escreva ou atualize as páginas:**
-   - **Novas:** só se cumprirem os Page Thresholds do SCHEMA (2 ou mais fontes, ou central em uma).
+   - **Novas de entidade** (pessoa, empresa, produto): só se cumprirem os Page Thresholds do SCHEMA (2 ou mais
+     fontes, ou central em uma).
+   - **Tema novo (página em `concepts/`): nunca crie; proponha.** Quem decide que um tema existe é o dono. Quando
+     2 ou mais páginas de estudo ensinam a mesma coisa e nenhum tema cobre, rode
+     `python3 "$S/wiki_temas.py" propor --nome "..." --fontes a,b,c --porque "o que elas ensinam em comum"`. A
+     proposta aparece na revisão da manhã; ele aprova, junta, renomeia ou corta. **O tema sai do conteúdo** que as
+     fontes ensinam (uma ferramenta, uma técnica, um assunto), nunca do formato, da origem, do preço ou do jeito de
+     divulgar (isca, grátis, pago, "como produto"). Tema que já existe: só ligue a fonte a ele (e ponha a fonte no
+     `sources:` dele). Numa importação grande, proponha os temas no fim, todos juntos, em vez de criar páginas.
    - **Conceito com a síntese completa** (tem `## Entendimento atual`; ver Concept Pages no SCHEMA, ou em
      `references/templates/SCHEMA.md` num wiki antigo que não tem essa parte): classifique
      o efeito da fonte no tema, numa palavra: **aprofunda**, **supera**, **reorganiza** ou **não muda**. Acrescente
@@ -540,7 +549,11 @@ Quando o dono pedir a revisão ("o que tenho para decidir", "revisão do wiki") 
    sources/...`.
 ③b **Seção "Ficou de aplicar":** fonte com decisão `aplicar` há 7 dias ou mais, sem resposta. O dono responde
    `aplicado` ou `nao-vou-aplicar` (aceitam `nota='...'`); grave com o `wiki_decidir.py`.
-④ Tema que cresceu: se a revisão propõe sintetizar ou dividir, pergunte uma vez; com o sim, siga a operação 6.
+④ **Temas propostos:** a seção mostra os temas que o agente propôs, cada um com as fontes e o que elas ensinam em
+   comum. O dono responde `aprovar`, `aprovar nome='...'`, `juntar em='outro-tema'` ou `cortar`; grave com o
+   `wiki_decidir.py` (ele chama o `wiki_temas.py`). Aprovado, o tema nasce como **lista** (`sintese: lista`): as
+   fontes e uma linha de cada. Lista não é síntese.
+④a Tema que cresceu: se a revisão propõe sintetizar ou dividir, pergunte uma vez; com o sim, siga a operação 6.
 ④b **Seção "Do X"** (só aparece em wiki com o conector do X em uso; cada conector com rodada da noite ganha a sua): mostre como está. Ela vem da rodada da
    noite (`conectores/x/rotina.py`), que guarda em `raw/` os salvos e as curtidas novos e cuida do post isca.
    - O dono diz que já comentou, seguiu ou curtiu ("já comentei no 123"): `python3 "$S/conectores/x/rotina.py"
@@ -594,14 +607,22 @@ Quando o dono disser "sintetiza o que eu tenho sobre X" ou aceitar a proposta da
 
 ① Ache a página de conceito do tema e todas as fontes ligadas a ela (`sources:` do conceito, links de volta,
    Grep). Leia as páginas de estudo em `sources/` e, onde for preciso, as linhas citadas em `raw/`.
+   A síntese lê as **páginas de estudo** (as fontes já destiladas), nunca a fonte crua no lugar delas: fonte do
+   tema sem página de estudo é estudada antes (Ingestão ③b) ou fica de fora, dito no plano.
 ② **Mostre o plano e espere o OK:** a tese que você vai propor para o "Entendimento atual", quantas fontes,
-   quais contam como a mesma origem, as contradições e as lacunas que achou.
+   quais contam como a mesma origem, as contradições e as lacunas que achou. **O plano pode concluir "ainda não
+   dá"**: fontes independentes de menos (várias da mesma origem contam como uma), tudo de post de rede social, ou
+   as fontes não respondem a mesma pergunta. Nesse caso diga o que falta (mais uma fonte independente, um teste)
+   e não escreva: a página continua lista.
 ③ Com o OK, escreva as seis seções da síntese (Concept Pages no SCHEMA; num wiki antigo, em
    `references/templates/SCHEMA.md`), com nota de rodapé em cada fato.
    Grave `sintese: completa` no cabeçalho da página: é o que dá a ela uma cor própria no grafo do Obsidian.
    O que já estava na página não se perde: vai para "Por fonte" como o primeiro bloco de acréscimos, e a tabela ou
    a lista do que existe (ferramentas, opções, números) vai também, completa e com todos os dados, para o quadro
    atual do "Entendimento atual".
+④b **Medir:** depois de escrever, pergunte uma vez: "Essa síntese te ensina o tema batendo o olho? (sim, ou não e
+   por quê)". Grave a resposta como uma linha `## [AAAA-MM-DD] update | avaliação do dono: <tema>: <resposta>` no
+   `log.md`. É o que mede se as sínteses servem.
 ④ `wiki_lint.py`, `wiki_index.py`, `## [AAAA-MM-DD] synthesize | Tema` no `log.md` e
    `wiki_commit.py "synthesize: <tema>"`.
 
@@ -629,9 +650,11 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    Link que já estava no wiki (mesmo `source_url` em `raw/`) não é baixado de novo: volta com
    `"ja_existia": true` e o caminho do arquivo. Se essa fonte ainda não tem página (a verificação lista como
    "fonte sem uso"), processe-a como as outras.
-2. **Créditos do ScrapeCreators:** cada post de rede social custa de 1 a 2. Siga sem perguntar até 100
-   créditos estimados no lote (até 50 posts). Acima disso, diga a estimativa em uma linha e pergunte uma
-   vez. Se a pessoa já disse que o custo não importa, não pergunte.
+2. **Custo:** os conectores leem X, Instagram, YouTube, Telegram, GitHub e páginas web de graça, neste
+   computador ou em serviço grátis. Só gasta o que cair na **reserva paga** (ScrapeCreators, context.dev,
+   Firecrawl), quando o caminho grátis falha: 1 a 2 créditos por item. Não estime custo pelo número de posts;
+   siga sem perguntar. Se a captura disser que um item foi para a reserva paga e o lote passar de 100 créditos
+   assim, pare e pergunte uma vez. Se a pessoa já disse que o custo não importa, não pergunte.
 3. **Nunca descarte um link por conta própria.** Só fica de fora o que a pessoa disse para tirar. Link
    que parece fora do assunto do wiki é processado e, se for o caso, comentado no resumo final.
 4. **Aprofunde: guarde o que a fonte aponta, não só o post.** Para cada fonte baixada:
@@ -681,7 +704,10 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
 5. **Leia.** Para muitas fontes, delegue a leitura a subagentes, um grupo de fontes para cada, e peça a
    cada um só a lista de entidades e conceitos com as linhas de cada afirmação (`raw_hash.py numbered`).
    **Subagente não escreve no wiki:** nem página, nem índice, nem registro. Assim dois agentes nunca
-   escrevem a mesma página ao mesmo tempo.
+   escrevem a mesma página ao mesmo tempo. Se o subagente escrever rascunhos, o pedido diz, com estas palavras:
+   "a seção Para você usa só o que está no wiki (wiki_interesses.py, index.md e as páginas); não cite skills,
+   conectores, ferramentas ou projetos que você vê nesta sessão ou no computador". Confira isso ao trazer o
+   rascunho.
 6. Escreva a página de estudo de cada fonte (passo ③b da Ingestão), uma por vez, lendo a fonte inteira, sem
    deixar as do fim mais curtas. Depois, junte as entidades e conceitos de todas as fontes e verifique o que
    já existe numa passada só. Espere todos os subagentes voltarem antes de escrever.

@@ -276,6 +276,14 @@ def main() -> int:
     for rp in info:
         if not inbound.get(rp):
             add("warn", "orphan", rp, "página solta: nenhuma outra página aponta para ela (o índice não conta)")
+        # tema que as páginas de estudo usam mas que não lista as fontes no cabeçalho: a revisão não o enxerga
+        if rp.startswith("concepts/") and not [s for s in W.as_list((info[rp].get("data") or {}).get("sources")) if s]:
+            saem = {W.link_key(str(l.get("target", ""))) for l in info[rp].get("links") or [] if isinstance(l, dict)}
+            de_fontes = {x for x in inbound.get(rp, ()) if x.startswith("sources/")} | {
+                x for x in info if x.startswith("sources/") and W.link_key(Path(x).name) in saem}
+            if de_fontes:
+                add("warn", "sintese", rp, f"página de tema sem fontes no cabeçalho, mas {len(de_fontes)} página(s) de "
+                    "estudo apontam para ela", "acrescente em sources: as fontes (raw/...) dessas páginas")
 
     # ---------------- index completeness
     if (root / "index.md").exists():
@@ -437,12 +445,10 @@ def main() -> int:
 
     heavy = {"broken-link", "citation", "duplicate-name"}
     health = 100
-    for f in findings:
-        if f["check"] in heavy:
+    for f in findings:  # a nota mede a forma: o que pede decisão do dono (review) não tira ponto
+        if f["check"] in heavy and f["severity"] in ("error", "warn"):
             health -= 4
-        elif f["check"] == "contested":
-            health -= 2
-        elif f["severity"] in ("error", "warn", "review"):
+        elif f["severity"] in ("error", "warn"):
             health -= 1
     health = max(0, health)
 

@@ -29,8 +29,9 @@ from wiki_revisao import DECISOES, data, proxima_volta, log  # noqa: E402
 
 RESULTADOS = {"serviu": "serviu", "nao-serviu": "não serviu", "não-serviu": "não serviu", "desistiu": "desistiu"}
 ACOES_TEMA = ("sintetizar", "dividir", "depois")
+ACOES_PROPOSTA = ("aprovar", "juntar", "cortar")
 APLICACAO = {"aplicado": "sim", "nao-vou-aplicar": "não", "não-vou-aplicar": "não"}
-CHAVES = {"o_que", "como_saber", "data", "destino", "nota", "frase", "posicao"}
+CHAVES = {"o_que", "como_saber", "data", "destino", "nota", "frase", "posicao", "nome", "em"}
 POSICOES = ("apoia", "contesta", "complica")
 TESTE_PRAZO_DIAS = 14
 
@@ -66,8 +67,14 @@ def resolver(root: Path, rev: dict | None, alvo: str) -> tuple[str | None, str |
         for t in rev.get("temas", []):
             if t.get("id") == int(alvo):
                 return "concepts", t["slug"], None
+        for t in rev.get("temas_propostos", []):
+            if t.get("id") == int(alvo):
+                return "propostas", t["slug"], None
         return None, None, f"'{alvo}': esse número não está na revisão de {rev['data']}"
     slug = alvo[:-3] if alvo.endswith(".md") else alvo
+    import wiki_temas
+    if any(p["slug"] == slug for p in wiki_temas.pendentes(root)):
+        return "propostas", slug, None
     pasta, _, slug = slug.rpartition("/")
     for d in ([pasta] if pasta in ("sources", "concepts") else ["sources", "concepts"]):
         if (root / d / f"{slug}.md").exists():
@@ -98,6 +105,16 @@ def planejar(root: Path, rev: dict | None, lote: str, hoje: dt.date) -> tuple[li
             continue
         if ruins:
             erros.append(f"'{tokens[0]}': não entendi {', '.join(ruins)} (chaves: {', '.join(sorted(CHAVES))})")
+            continue
+        if pasta == "propostas":
+            if acao not in ACOES_PROPOSTA:
+                erros.append(f"'{tokens[0]}' é um tema proposto: responda {', '.join(ACOES_PROPOSTA)}")
+            elif acao == "juntar" and not extra.get("em"):
+                erros.append(f"'{tokens[0]}': juntar precisa de em='tema-ou-proposta'")
+            elif set(extra) - {"nome", "em"}:
+                erros.append(f"'{tokens[0]}': tema proposto só leva nome='...' (aprovar) ou em='...' (juntar)")
+            else:
+                plano.append({"pasta": pasta, "slug": slug, "acao": acao, "extra": extra})
             continue
         if pasta == "concepts":
             if acao not in ACOES_TEMA:
@@ -197,7 +214,19 @@ def main() -> int:
         print("Nada para gravar.")
         return 0
     linhas, resumo, combinados = [], [], []
+    import wiki_temas
     for p in plano:
+        if p["pasta"] == "propostas":
+            if p["acao"] == "aprovar":
+                cam = wiki_temas.aprovar(root, p["slug"], hoje.isoformat(), p["extra"].get("nome"))
+                combinados.append(f"- [[{cam.stem}]]: tema aprovado; a página nasceu como lista (ainda não é síntese).")
+            elif p["acao"] == "juntar":
+                onde = wiki_temas.juntar(root, p["slug"], p["extra"]["em"], hoje.isoformat())
+                combinados.append(f"- {p['slug']}: juntado; agora faz parte d{'a' if onde.startswith('a ') else 'o'} {onde[2:]}.")
+            else:
+                wiki_temas.cortar(root, p["slug"], hoje.isoformat())
+                combinados.append(f"- {p['slug']}: proposta cortada.")
+            continue
         if p["pasta"] == "concepts":
             if p["acao"] == "depois":
                 W.update_frontmatter(root / "concepts" / f"{p['slug']}.md", {"sintese_adiada_em": hoje.isoformat()})
@@ -224,7 +253,7 @@ def main() -> int:
         print(f"Gravei {len(resumo)} decisão(ões):")
         print("\n".join(linhas))
     if combinados:
-        print("Temas para trabalhar agora (operação de síntese do wiki):")
+        print("Temas:")
         print("\n".join(combinados))
     return 0
 

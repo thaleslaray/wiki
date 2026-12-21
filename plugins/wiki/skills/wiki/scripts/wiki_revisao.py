@@ -80,13 +80,26 @@ def secoes_faltando(body: str) -> list[str]:
     return [s for s in SECOES_SINTESE if s not in tem]
 
 
+def apontam(root: Path) -> dict[str, set]:
+    """Para cada tema, as páginas de estudo (sources/) que apontam para ele com [[tema]]."""
+    out: dict[str, set] = {}
+    for s in (root / "sources").glob("*.md"):
+        for alvo in set(re.findall(r"\[\[([^\]|#]+)", W.strip_code(W.read(s)))):
+            out.setdefault(alvo.strip(), set()).add(s.stem)
+    return out
+
+
 def conceitos(root: Path) -> list[dict]:
     out = []
+    links = apontam(root)
     for p in sorted((root / "concepts").glob("*.md")):
         fm, body, _ = W.parse_frontmatter(W.read(p))
         if not fm:
             continue
-        n = len([s for s in W.as_list(fm.get("sources")) if s])
+        no_cabecalho = len([s for s in W.as_list(fm.get("sources")) if s])
+        estudo = {s.stem for s in (root / "sources").glob("*.md")}
+        saem = {x.strip() for x in re.findall(r"\[\[([^\]|#]+)", W.strip_code(body))} & estudo
+        n = max(no_cabecalho, len(links.get(p.stem, set()) | saem))
         out.append({"slug": p.stem, "title": fm.get("title") or p.stem, "n": n,
                     "falta": secoes_faltando(body), "adiado_em": data(fm.get("sintese_adiada_em"))})
     return out
@@ -224,9 +237,17 @@ def montar(root: Path, hoje: dt.date, n: int, gravar: bool) -> dict:
     for t in temas:
         num += 1
         t["id"] = num
+    # 4b. temas que o agente propôs e o dono ainda não decidiu
+    import wiki_temas
+    propostos = []
+    for pr in wiki_temas.pendentes(root):
+        num += 1
+        propostos.append({"id": num, "slug": pr["slug"], "nome": pr["nome"], "fontes": pr["fontes"],
+                          "porque": pr["porque"]})
     # 5. adiadas demais
     descarte = [f["slug"] for f in novas if int(f["fm"].get("adiado") or 0) >= ADIADO_LIMITE]
-    rev = {"data": hoje.isoformat(), "itens": itens, "temas": temas, "propor_descarte": descarte,
+    rev = {"data": hoje.isoformat(), "itens": itens, "temas": temas, "temas_propostos": propostos,
+           "propor_descarte": descarte,
            "auto_guardadas": auto, "fila_restante": max(0, len(novas) - len(escolhidas)),
            "temas_restantes": temas_restantes}
     rev["conectores"] = avisos_dos_conectores(root)
@@ -248,7 +269,7 @@ def texto(rev: dict) -> str:
     testes = [i for i in rev["itens"] if i["tipo"] == "teste"]
     novas = [i for i in rev["itens"] if i["tipo"] == "nova"]
     voltam = [i for i in rev["itens"] if i["tipo"] == "volta"]
-    if not rev["itens"] and not rev["temas"]:
+    if not rev["itens"] and not rev["temas"] and not rev.get("temas_propostos"):
         L.append("Nada para decidir hoje.")
     if testes:
         L += ["## Testes em aberto", ""]
@@ -302,6 +323,14 @@ def texto(rev: dict) -> str:
             L.append(f"{i['id']}. [[{i['slug']}]] ({i['decisao'] or 'sem decisão'}): {i['resumo']}{f}")
             L.append("   Ainda vale? Responda: visto, ou mude a decisão.")
         L.append("")
+    if rev.get("temas_propostos"):
+        L += ["## Temas propostos", "",
+              "Agrupei pelo que as fontes ensinam. Só vira página de tema o que você aprovar.", ""]
+        for t in rev["temas_propostos"]:
+            L.append(f"{t['id']}. **{t['nome']}** ({len(t['fontes'])} fontes): {t['porque']}")
+            L.append("   Fontes: " + ", ".join(f"[[{f}]]" for f in t["fontes"]))
+            L.append("   Responda: aprovar, aprovar nome='...', juntar em='outro-tema', ou cortar.")
+        L.append("")
     if rev["temas"]:
         L += ["## Temas que cresceram", ""]
         for t in rev["temas"]:
@@ -312,7 +341,8 @@ def texto(rev: dict) -> str:
                 falta = ("ainda não tem a síntese" if len(t["falta"]) == len(SECOES_SINTESE)
                          else f"a síntese está incompleta (falta: {', '.join(t['falta'])})")
                 L.append(f"{t['id']}. [[{t['slug']}]] tem {t['fontes']} fontes e {falta}.")
-                L.append("   Responda: sintetizar, ou depois (volta daqui a 30 dias).")
+                L.append("   Responda: sintetizar (antes eu mostro o plano, que pode concluir que ainda não dá), "
+                         "ou depois (volta daqui a 30 dias).")
         if rev.get("temas_restantes"):
             L.append(f"Mais {rev['temas_restantes']} tema(s) esperando síntese; aparecem nos próximos dias.")
         L.append("")

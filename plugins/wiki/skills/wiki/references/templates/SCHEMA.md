@@ -108,11 +108,15 @@ lint como decisão: buscar o texto inteiro ou aceitar como está.
 
 ## Page Thresholds
 
-- **Criar página** quando a entidade ou conceito aparece em 2 ou mais fontes, ou é central em uma.
+- **Criar página de entidade** (pessoa, empresa, produto) quando ela aparece em 2 ou mais fontes, ou é central em uma.
+- **Tema (conceito) só com o sim do dono:** o agente propõe (`wiki_temas.py propor`) e o dono aprova na revisão.
+  O tema sai do conteúdo que as fontes ensinam em comum, nunca do formato, da origem, do preço ou do jeito de
+  divulgar. Aprovado, nasce como lista (`sintese: lista`): lista não é síntese.
 - **Acrescentar a uma página existente** quando a fonte fala de algo já coberto.
 - **Não criar página** para menção de passagem, detalhe menor ou assunto fora do domínio.
-- **Síntese completa** quando o conceito chega a 3 fontes: a revisão da manhã propõe, e o agente só escreve
-  com o sim do dono. Abaixo de 3, a página fica como está.
+- **Síntese completa** quando o tema aprovado chega a 3 fontes (as do cabeçalho e as páginas de estudo ligadas):
+  a revisão da manhã propõe, e o agente só escreve com o sim do dono, lendo as páginas de estudo. O plano pode
+  concluir "ainda não dá" (fontes da mesma origem, só redes sociais): a página continua lista e diz o que falta.
 - **Dividir** a página que passar de ~200 linhas, com links entre as partes. Conceito com síntese completa
   não divide pelo tamanho: divide quando passa de 40 fontes, com o sim do dono.
 - **Arquivar** a página totalmente superada: mover para `_archive/` e tirar do índice.

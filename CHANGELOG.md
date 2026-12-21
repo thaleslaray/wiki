@@ -2,6 +2,18 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.18.0 (21/12/2026)
+Tema é decisão do dono, e lista não é síntese. Na primeira importação grande (dezembro do Telegram, 118 páginas de estudo), o agente criou 8 temas sozinho, um deles pelo jeito de divulgar e não pelo conteúdo, e a verificação deu nota 0 num wiki sem erro. Comparação com as referências (Karpathy, Hermes, Lipowczan, Heptabase, Build It For Me, Grid) em `~/pesquisas/pesquisa-sinteses-referencias-2026-12-21.md`.
+
+- **Temas propostos** (`wiki_temas.py`): o agente nunca cria página de tema; propõe, pelo que as fontes ensinam em comum (nunca formato, origem, preço ou isca), com 2 fontes ou mais que já têm página de estudo. A revisão da manhã mostra a seção "Temas propostos"; o dono responde `aprovar`, `aprovar nome='...'`, `juntar em='...'` ou `cortar` pelo `wiki_decidir.py`. Aprovado, o tema nasce como **lista** (`sintese: lista`), com as fontes, as tags delas e a entrada no índice.
+- **Síntese:** lê as páginas de estudo, não a fonte crua; o plano pode concluir "ainda não dá" (origem repetida, só redes sociais, fontes que não respondem a mesma pergunta) e a página continua lista. Depois de escrever, o dono responde uma vez se ela ensina o tema batendo o olho; vai para o `log.md`.
+- **Contagem do tema** soma as fontes do cabeçalho e as páginas de estudo ligadas (nos dois sentidos). A verificação avisa tema sem fontes no cabeçalho quando há páginas de estudo ligadas.
+- **Nota de organização** mede só erros e avisos de forma; o que pede decisão do dono continua contado à parte e não tira ponto (no wiki do dono, de 0 para 92).
+- **Custo na ingestão em lote:** os conectores leem as redes de graça; só a reserva paga gasta. Saiu a estimativa de 1 a 2 créditos por post.
+- **Leitores em paralelo:** o pedido diz que o "Para você" usa só o que está no wiki, sem citar skills ou ferramentas da sessão.
+- **SCHEMA:** Page Thresholds com a regra de tema e de síntese.
+- **Testes:** 12 novos. Suíte: 476. **Sem prova no Windows.**
+
 ## 1.17.1 (20/12/2026)
 O cardápio mostra também o que já está ligado. Na reinstalação do dono, com as chaves e opções guardadas, ele listou só as duas rodadas da noite que faltavam, e o dono achou que nada tinha sido configurado.
 
