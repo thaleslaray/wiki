@@ -70,4 +70,4 @@ A atualização roda sozinha alguns minutos depois de a pessoa abrir uma convers
 
 ## Passo 4: dizer à pessoa o que fazer agora
 
-> Pronto, o plugin wiki está instalado e se atualiza sozinho. Abra uma conversa **nova** (ele só aparece em conversa aberta depois da instalação) e diga "cria minha wiki". Ele vai criar a pasta `~/workspace/wiki`, propor o assunto e as tags e pedir a sua permissão antes de gravar. Para ver o wiki no Obsidian, peça "abre o wiki no Obsidian".
+> Pronto, o plugin wiki está instalado e se atualiza sozinho. Abra uma conversa **nova** (ele só aparece em conversa aberta depois da instalação) e diga "cria minha wiki". Ele vai criar a pasta `~/workspace/wiki`, propor o assunto e as tags e pedir a sua permissão antes de gravar. No fim, ele mostra o que já funciona sem configurar nada e o que dá para ligar (trazer sozinho os seus salvos do X, do YouTube, do Instagram e do Telegram, entre outros), e pergunta uma vez se você quer ligar algum. Para ver o wiki no Obsidian, peça "abre o wiki no Obsidian".

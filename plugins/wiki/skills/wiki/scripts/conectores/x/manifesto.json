@@ -39,8 +39,8 @@
     "curtidas": {"caminho": "api-do-x", "custo": "US$ 0,001 por post", "exige_chaves": ["X_CLIENT_ID"]}
   },
   "acoes_em_nome_do_dono": {
-    "isca.ler_dm": "ler a conversa do chat do X com o autor do post, atrás do link prometido (exige o chat destravado: chat.py destravar)",
-    "isca.cadastrar_email": "preencher o formulário com o e-mail do dono e ler o e-mail que chega"
+    "isca.ler_dm": "post isca: ler a DM em que o autor manda o material prometido (você destrava o chat do X uma vez, com o seu PIN)",
+    "isca.cadastrar_email": "post isca: quando o material pede e-mail, cadastrar um endereço só daquele post (ou o seu Gmail) e ler o que chegar"
   },
   "testes": "testes/casos.json"
 }

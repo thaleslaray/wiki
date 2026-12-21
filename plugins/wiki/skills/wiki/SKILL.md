@@ -82,6 +82,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_graph.py edges\|paths A B\|neighbors A\|aliases` | modo grafo: tabela de arestas e caminhos de até 2 saltos |
 | `wiki_commit.py "mensagem" [--so ARQ ...]` | salva um ponto no histórico do git local (cria o repositório se faltar); com `--so`, só os arquivos dados; nunca envia nada para fora |
 | `wiki_preparar.py [--sem-rede] [--conector x]` | o preparo: confere, testando de verdade, o que cada conector e executor precisa (programa, chave, autorização, extensão do Chrome, rodada da noite) e diz o que precisa do dono, um item por vez; nunca mostra o valor de uma chave |
+| `wiki_configurar.py [--todos]` | o cardápio: o que o wiki já lê sem configurar nada e, numerado, o que dá para ligar (trazer sozinho os salvos, ações em nome do dono, programas, reservas pagas, rodada da noite, executores), cada um com o ganho, o custo e o que o dono faz; não grava nada |
 | `wiki_segredos.py listar \| cofre` | o cofre do wiki: diz quais chaves existem e onde (Chaves do macOS, Gerenciador de Credenciais do Windows, secret-tool no Linux, ou arquivo protegido), nunca o valor |
 | `conectores/doctor.py [--conector x] [--ao-vivo] [--resumo]` | o que cada conector tem pronto, o que falta e quanto cada caminho acertou |
 | `conectores/CLAUDE.md` e `conectores/_modelo/` | o padrão dos conectores e a pasta de onde um conector novo parte; leia antes de criar ou mudar um |
@@ -200,6 +201,12 @@ corrija o que ele disse e rode de novo.
 7b. **Preparo:** rode `python3 "$S/wiki_preparar.py"` e mostre o resumo. Se ele listar algo em "Precisa de você",
    peça ao dono só o primeiro item, siga o "Como" dele e rode de novo. Chave nunca pelo chat (veja "Chaves e
    senhas"). Item `opcional` não se pede: só se diz que existe. Também quando o dono perguntar se está tudo pronto.
+7c. **O que dá para ligar** (o passo depois da instalação; o dono não sabe o que existe): rode
+   `python3 "$S/wiki_configurar.py"` e mostre a saída como está. Faça **uma pergunta só**: "Quer ligar algum? Diga os
+   números, ou 'depois'." Para cada número escolhido, um por vez: siga o LEIAME do conector (ou do executor), mostre o
+   comando antes de rodar, peça o sim de novo para ação em nome do dono e para executor (que agem fora do wiki), e
+   chave nunca pelo chat. No fim, rode o `wiki_preparar.py` e diga o que ficou pronto. "Depois" não se pergunta de
+   novo; o dono pede quando quiser ("o que dá para ligar no meu wiki?").
 8. **Aviso final**, curto: a pasta do wiki; o assunto e as tags; se ficou ligado às instruções do Claude
    (ligou agora, já estava ligado, ou a pessoa preferiu não ligar);
    que está salvo no histórico local e nada foi enviado para fora. Depois sugira 2 ou 3 primeiras fontes

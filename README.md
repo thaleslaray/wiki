@@ -4,7 +4,7 @@
 
 **Um wiki de estudo que o Claude escreve e mantém para você: você manda as fontes, ele guarda o original, liga as páginas e responde dizendo de onde veio cada coisa.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.16.0-blue)](CHANGELOG.md)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.17.0-blue)](CHANGELOG.md)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](#instalação-manual)
 [![Python](https://img.shields.io/badge/python-3-3776ab)](https://www.python.org)
 [![Sistemas](https://img.shields.io/badge/testado%20no-macOS%20%C2%B7%20Windows-lightgrey)](#compatibilidade)
@@ -101,6 +101,10 @@ o que meus conectores têm pronto?
 está tudo pronto para usar?
 ```
 
+```text
+o que dá para ligar no meu wiki?
+```
+
 A **revisão da manhã** mostra, num tamanho fixo, as fontes novas para você decidir (guardar, testar, aplicar, ensinar, aprofundar ou descartar), os testes em aberto e os temas que cresceram. Você responde em frases soltas e ela grava. Quem decide é sempre você: o wiki só sugere.
 
 Para saber se uma fonte foi estudada ou só passada por cima, a verificação aponta as fontes longas com quase nenhuma citação e as fontes que uma página lista sem citar. Também dá para perguntar direto:
@@ -140,6 +144,8 @@ Conector é **o que entra**: lê uma fonte e entrega o texto inteiro para `raw/`
 | [`instagram`](#conector-instagram) | post, reel e carrossel, com a fala do reel e o texto dos slides; os seus salvos | o post sim, com o `yt-dlp` e o `whisper`; os salvos pedem ligar a leitura pelo seu Chrome |
 | [`youtube`](#conector-youtube) | vídeo com descrição, capítulos e a fala; os vídeos que você curte | o vídeo sim, com o `yt-dlp`; os curtidos pedem autorizar o YouTube uma vez |
 | [`telegram`](#conector-telegram) | post público de canal; os links que você guarda nas Mensagens salvas | o post sim, sem conta; as Mensagens salvas pedem o login do Telegram uma vez e o `uv` |
+
+**Depois de instalar: o que dá para ligar.** Ao criar o wiki, ele mostra o que já funciona sem configurar nada e, numerado, o que dá para ligar: trazer sozinho os seus salvos e curtidas do X, os curtidos do YouTube, os salvos do Instagram e as Mensagens salvas do Telegram, a rodada da noite, os programas que melhoram a leitura, as reservas pagas e os executores. Cada item diz o que você ganha, quanto custa e o que você precisa fazer, e ele pergunta uma vez só se você quer ligar algum. Ligar é sempre com o seu sim; para ver de novo, pergunte `o que dá para ligar no meu wiki?`.
 
 **Antes de começar: o preparo.** Ao criar o wiki, e quando você perguntar `está tudo pronto para usar?`, o `wiki_preparar.py` passa por todos os conectores e executores e testa de verdade o que pede login: o X responde quem é você, o Google e o YouTube aceitam a autorização guardada, o Chrome responde para ler os salvos do Instagram, a rodada da noite está agendada. O que precisar de você vem numa lista, um item por vez, com o passo para resolver. Parte que você não ligou aparece como opcional. Nunca mostra o valor de uma chave. Para ver só o que está instalado, pergunte `o que meus conectores têm pronto?`. Um conector novo parte da pasta [`conectores/_modelo/`](plugins/wiki/skills/wiki/scripts/conectores/_modelo/).
 
@@ -344,7 +350,7 @@ O código fica fora deste repositório porque usa contas pessoais. Para montar o
 
 | Teste | O que prova |
 |---|---|
-| 442 testes automáticos (`bash tests/run_tests.sh`) | Os conectores (web, X, GitHub) e o padrão dos executores com respostas gravadas, sem internet; mesmas respostas criam o mesmo wiki, byte a byte, já com a configuração do Obsidian; tags fora da regra são recusadas; posts de redes sociais viram texto com autor, data e transcrição (com a API simulada); a verificação acusa link quebrado, citação solta, pasta faltando e ação errada no registro; a captura de fontes recusa endereço com senha ou chave e endereço interno; a ligação ao `CLAUDE.md` só acrescenta e nunca duplica |
+| 461 testes automáticos (`bash tests/run_tests.sh`) | Os conectores (web, X, GitHub) e o padrão dos executores com respostas gravadas, sem internet; mesmas respostas criam o mesmo wiki, byte a byte, já com a configuração do Obsidian; tags fora da regra são recusadas; posts de redes sociais viram texto com autor, data e transcrição (com a API simulada); a verificação acusa link quebrado, citação solta, pasta faltando e ação errada no registro; a captura de fontes recusa endereço com senha ou chave e endereço interno; a ligação ao `CLAUDE.md` só acrescenta e nunca duplica |
 | Os mesmos testes a cada versão | O workflow de release roda os testes e confere se a versão da marca bate com a do plugin antes de publicar |
 | Mac e Windows (20/12/2026) | A suíte inteira e a captura de verdade de um repositório do GitHub passam nos dois, numa máquina sem nada instalado |
 | Instalação real do zero (17/12/2026) | Plugin instalado deste repositório, wiki criado numa conversa nova e conferido arquivo por arquivo contra um wiki recriado com as mesmas respostas |

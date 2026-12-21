@@ -46,6 +46,7 @@
                "exige_opcao": ["instagram:salvos.ler_pelo_chrome"],
                "nota": "pré-requisitos: o opencli (npm install -g @jackwener/opencli), a extensão OpenCLI ligada no Chrome, o Chrome aberto e logado no Instagram na hora da rodada (confere antes com opencli doctor). Abre os salvos no Chrome em que o dono já está logado e pede só as páginas novas (até 3 por noite, com pausa de 3 a 6,5 s); para no primeiro post já visto e no primeiro aviso do Instagram"},
     "exportacao": {"caminho": "exportacao-da-meta", "custo": "grátis",
+                   "ganho": "traz de uma vez os seus salvos antigos, pela exportação oficial da Meta, sem nenhum pedido ao Instagram",
                    "nota": "o saved_posts.json da exportação oficial (Central de Contas > Exportar suas informações > Salvos, em JSON): os salvos antigos, de uma vez, sem nenhum pedido ao Instagram"}
   },
   "acoes_em_nome_do_dono": {

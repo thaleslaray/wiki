@@ -2,6 +2,15 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.17.0 (20/12/2026)
+O passo depois da instalação: o aluno fica sabendo o que dá para ligar. Pedido do dono: "um aluno novo não vai saber que pode configurar tudo nem o que tem disponível".
+
+- **`wiki_configurar.py`** (o cardápio): o que o wiki já lê sem configurar nada e, numerado, o que dá para ligar, tirado dos manifestos: trazer sozinho os salvos e curtidas (X, YouTube, Telegram), as ações em nome do dono (post isca, salvos do Instagram pelo Chrome), os programas que melhoram a leitura, as reservas pagas, a rodada da noite e os executores. Cada item com o que o dono ganha, o custo e o que ele faz. O que é de uma vez só (a exportação do Instagram) vem à parte. Não grava nada e não vai à rede.
+- **Skill, passo 7c da criação:** depois do preparo, mostra o cardápio e faz uma pergunta só ("Quer ligar algum? Diga os números, ou 'depois'"). Cada número escolhido é ligado um por vez, seguindo o LEIAME, com o sim do dono para o que age em nome dele. Depois, o dono pede de novo com "o que dá para ligar no meu wiki?".
+- **Guia de instalação e README** dizem que esse passo existe.
+- **Textos dos manifestos** do post isca e da exportação do Instagram em linguagem de aluno (sem nome de comando).
+- **Testes:** 8 novos (aluno novo vê tudo numerado, salvos e curtidas do X num item só, exportação à parte, o que está ligado sai da lista, rodada da noite, executor por último com o que faz fora, chave nunca aparece). Suíte: 461. **Sem prova no Windows.**
+
 ## 1.16.0 (20/12/2026)
 Conector do Telegram, com os links das Mensagens salvas.
 
