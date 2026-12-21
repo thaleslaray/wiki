@@ -2402,6 +2402,14 @@ class TestDestinos(unittest.TestCase):
         self.assertEqual(d["creditos_estimados"], [0, 120])
         self.assertFalse(d["perguntar_ao_dono"])
 
+    def test_d03c_artigo_do_x_vira_o_post_que_o_publica(self):
+        import wiki_destinos as D
+        corpo = ("# Post\n\ntexto\n\n## Citado\n\n- Link: https://x.com/fulano/status/111\n\n"
+                 "https://x.com/i/article/999\n")
+        self.assertEqual(D._post_do_artigo(corpo, "https://x.com/i/article/999"), "https://x.com/fulano/status/111")
+        self.assertEqual(D._post_do_artigo("sem post antes https://x.com/i/article/5", "https://x.com/i/article/5"),
+                         "https://x.com/i/article/5")
+
     def test_d04_um_nivel_e_nao_post(self):
         dest = post_raw(self.w, "destino", ["https://github.com/a/b"], veio_de="https://x.com/o/status/1")
         self.w.write("raw/articles/pagina.md", "# Página\n\nveja https://github.com/c/d\n")

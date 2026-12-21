@@ -142,7 +142,28 @@ def links_do_post(body: str, rede: bool) -> list[str]:
     texto = "\n".join(linhas)
     if rede:
         texto = F.expand_tco_in_text(texto)
-    return list(dict.fromkeys(limpar(u) for u in F.URL_RE.findall(texto)))
+    links = [limpar(u) for u in F.URL_RE.findall(texto)]
+    return list(dict.fromkeys(_post_do_artigo(body, u) for u in links))
+
+
+ARTIGO_RE = re.compile(r"^https?://(?:www\.)?(?:x|twitter)\.com/i/article/(\d+)")
+STATUS_RE = re.compile(r"^- Link: (https?://(?:www\.)?(?:x|twitter)\.com/[^/\s]+/status/\d+)")
+
+
+def _post_do_artigo(body: str, url: str) -> str:
+    """Artigo do X (x.com/i/article/ID) não abre sozinho; o post que o publica abre, com o artigo inteiro.
+    Na captura, o post citado vem como "- Link: .../status/N" logo antes do link do artigo: troca por ele."""
+    m = ARTIGO_RE.match(url)
+    if not m:
+        return url
+    ultimo = None
+    for line in body.splitlines():
+        st = STATUS_RE.match(line)
+        if st:
+            ultimo = st.group(1)
+        elif m.group(1) in line and "/i/article/" in line:
+            return limpar(ultimo) if ultimo else url
+    return url
 
 
 def plano(root: Path, fontes: list[str], por_fonte: int = POR_FONTE, lote: int = LOTE,

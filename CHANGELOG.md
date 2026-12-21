@@ -2,6 +2,10 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.25.1 (21/12/2026)
+- **Artigo do X entra.** O link `x.com/i/article/ID` não abre sozinho, e 7 destinos falhavam por isso. O post que publica o artigo abre, e o conector do X traz o artigo inteiro (testado: 435 linhas). Na captura, esse post vem como "- Link: .../status/N" logo antes do link do artigo; o plano dos destinos troca um pelo outro.
+- **Testes:** 1 novo.
+
 ## 1.25.0 (21/12/2026)
 **Encaixe automático no tema.** Depois de ler centenas de destinos, 47 páginas de estudo ficaram soltas e 21 temas explicados ficaram para trás, esperando o dono. Encaixar uma página num tema que ele já aprovou não é decisão nova; só tema novo é.
 
