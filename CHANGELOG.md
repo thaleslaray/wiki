@@ -2,6 +2,14 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.20.0 (21/12/2026)
+Nome descritivo nas páginas de estudo, no padrão do Hermes. No grafo do Obsidian, que mostra o nome do arquivo, as páginas apareciam como `x-ecapridev-2133412119198449795`: a página copiava o nome da fonte, e os conectores nomeiam a fonte pelo código do post. Nenhuma referência (Hermes, Lipowczan, Grid, Heptabase, os repositórios do gist) usa código no nome da página.
+
+- **Regra:** a página de estudo tem o nome da ferramenta ou do assunto, tirado do título (`hexstrike-ai`, `arcads-cut`); o código fica só na fonte em `raw/`.
+- **`wiki_renomear.py`**: mostra e, com `--aplicar`, dá o nome descritivo às páginas que ainda têm o código, atualiza os links (inclusive `|texto`) e as propostas de tema, sem tocar em `raw/` nem no `log.md`.
+- **Grafo:** o filtro do modelo esconde `_archive/`; os temas arquivados apareciam como se valessem.
+- **Testes:** 4 novos. Suíte: 494.
+
 ## 1.19.1 (21/12/2026)
 Aprovar um tema religa as páginas de estudo a ele. No wiki do dono, arquivar os 16 temas criados sem o sim dele deixou 59 páginas de estudo soltas e 79 com menos de 2 links, porque elas só se ligavam ao resto pelos temas.
 

@@ -1,6 +1,6 @@
 {
   "collapse-filter": false,
-  "search": "-path:raw -file:index -file:log -file:SCHEMA -file:CLAUDE",
+  "search": "-path:raw -path:_archive -file:index -file:log -file:SCHEMA -file:CLAUDE",
   "showTags": false,
   "showAttachments": false,
   "hideUnresolved": true,

@@ -309,8 +309,13 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
 ③ **Veja o que já existe:** procure no `index.md` e com Grep as entidades e conceitos da fonte. É a
    diferença entre um wiki que cresce e uma pilha de duplicatas.
 
-③b **Escreva a página de estudo da fonte** em `sources/<mesmo-nome-da-fonte>.md` (`type: summary`): uma por
+③b **Escreva a página de estudo da fonte** em `sources/<nome-descritivo>.md` (`type: summary`): uma por
    fonte, antes de mexer nas páginas de entidade e conceito. É o lugar onde a fonte é digerida inteira; as
+   **O nome da página é descritivo** (padrão do Hermes): o nome da ferramenta ou do assunto, tirado do título,
+   minúsculo, sem acento, com hífen, até 6 palavras (`hexstrike-ai`, `arcads-cut`, `fazenda-de-celulares-android`).
+   Nunca o código do post (`x-autor-2133412119198449795`): esse fica só no nome da fonte em `raw/`, que o grafo não
+   mostra. `python3 "$S/wiki_renomear.py"` mostra o nome que cada página teria; com `--aplicar`, renomeia as que
+   ainda têm o código e atualiza os links.
    outras páginas ligam para ela com `[[nome]]` e não precisam repetir tudo.
    - **Uma página por assunto.** Um post que anuncia **um** produto, artigo ou repositório que também foi
      guardado (antes ou nesta ingestão) não ganha página própria: a página de estudo é a do destino, e o post
