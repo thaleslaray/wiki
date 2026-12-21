@@ -2,7 +2,7 @@
 """O plano dos destinos: os links que as fontes apontam, quais baixar e quais ficam de fora.
 
 uso:
-  wiki_destinos.py FONTE... [--json] [--por-fonte 5] [--lote 30] [--lista ARQ] [--sem-rede]
+  wiki_destinos.py FONTE... [--json] [--por-fonte N] [--lote N] [--lista ARQ] [--sem-rede]
   wiki_destinos.py --carimbar RESULTADO.json [--json]
 
 De cada fonte em raw/ que é post (rede social), lê os links da seção "Links no post" e do corpo do
@@ -13,9 +13,11 @@ são navegação. Fonte que já veio de outra (`veio_de` na ficha) também não:
 Cada destino sai com a fonte de origem e um estado:
   a baixar      entra na lista para o fetch_source.py
   já estava     o mesmo source_url já está em raw/ (não custa nada)
-  fora do teto  passou de --por-fonte (5) na fonte, ou de --lote (30) no pedido
-Um post que é uma lista (6 ou mais links do mesmo tipo: repositório, post, vídeo, PDF ou página) não
-tem o teto por fonte: abre todos os itens até o teto do lote.
+  fora do teto  só quando se pede um teto (--por-fonte N, --lote N); sem ele, todos são lidos
+Desde a 1.24.0 não há teto: a página de estudo nasce com todos os destinos lidos, uma vez só (o teto
+antigo deixava links para depois e a página nascia rasa). O custo fica na trava de créditos: o plano
+estima os créditos dos posts de rede social (1 a 2 cada) e avisa acima de 100, para perguntar ao dono.
+Um post que é uma lista (6 ou mais links do mesmo tipo) continua marcado como lista.
 
 --lista ARQ grava os destinos "a baixar", um por linha, prontos para `fetch_source.py --lista ARQ`,
 e guarda o plano em .wiki/destinos.json. Depois do download, `--carimbar RESULTADO.json` (o JSON que o
@@ -39,8 +41,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import wikilib as W  # noqa: E402
 import fetch_source as F  # noqa: E402
 
-POR_FONTE = 5
-LOTE = 30
+POR_FONTE = 0          # 0 = sem teto
+LOTE = 0
+CREDITOS_AVISO = 100
+REDES_PAGAS = ("x.com", "twitter.com", "instagram.com", "tiktok.com", "youtube.com", "youtu.be")
 LISTA_MIN = 6          # itens do mesmo tipo: a partir daqui o post é uma lista
 PLANO = ".wiki/destinos.json"
 A_BAIXAR, JA_ESTAVA, FORA = "a baixar", "já estava", "fora do teto"
@@ -178,25 +182,32 @@ def plano(root: Path, fontes: list[str], por_fonte: int = POR_FONTE, lote: int =
             velho = F.already_in(root, u)
             if velho:
                 d.update(estado=JA_ESTAVA, caminho=W.rel(root, velho))
-            elif not item["lista"] and nesta >= por_fonte:
+            elif por_fonte and not item["lista"] and nesta >= por_fonte:
                 d.update(estado=FORA, motivo=f"{por_fonte} por fonte")
-            elif total[A_BAIXAR] >= lote:
+            elif lote and total[A_BAIXAR] >= lote:
                 d.update(estado=FORA, motivo=f"{lote} por lote")
             else:
                 d["estado"] = A_BAIXAR
                 nesta += 1
             total[d["estado"]] += 1
             item["destinos"].append(d)
-    return {"por_fonte": por_fonte, "lote": lote, "total": total, "fontes": saida}
+    pagos = sum(1 for f in saida for d in f["destinos"] if d["estado"] == A_BAIXAR
+                and any(h == (urllib.parse.urlparse(d["url"]).hostname or "").removeprefix("www.").removeprefix("m.")
+                        for h in REDES_PAGAS))
+    return {"por_fonte": por_fonte, "lote": lote, "total": total, "fontes": saida,
+            "creditos_estimados": [pagos, 2 * pagos], "perguntar_ao_dono": 2 * pagos > CREDITOS_AVISO}
 
 
 # ---------------------------------------------------------------- output
 def texto_plano(p: dict) -> str:
     t = p["total"]
     out = [f"Destinos (um nível só): {t[A_BAIXAR]} a baixar, {t[JA_ESTAVA]} já estavam, "
-           f"{t[FORA]} fora do teto (teto: {p['por_fonte']} por fonte, {p['lote']} por lote)"]
+           + (f"{t[FORA]} fora do teto (teto pedido: {p['por_fonte'] or 'sem'} por fonte, {p['lote'] or 'sem'} por lote)"
+              if (p['por_fonte'] or p['lote']) else "sem teto")
+           + f"; créditos do ScrapeCreators estimados: {p['creditos_estimados'][0]} a {p['creditos_estimados'][1]}"
+           + (f" (mais de {CREDITOS_AVISO}: pergunte ao dono antes de baixar)" if p["perguntar_ao_dono"] else "")]
     for f in p["fontes"]:
-        cab = f["fonte"] + (" (lista: abre todos os itens até o teto do lote)" if f.get("lista") else "")
+        cab = f["fonte"] + (" (lista)" if f.get("lista") else "")
         out.append("")
         out.append(f"{cab}: {f.get('erro') or f.get('nota')}" if f.get("erro") or f.get("nota") else cab)
         for d in f["destinos"]:

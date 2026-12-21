@@ -68,7 +68,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_ligar.py [--apply]` | diz se o wiki está ligado às instruções globais do Claude; com `--apply`, acrescenta a seção Wiki de texto fixo (versão com ou sem o cérebro), sem mexer no resto |
 | `wiki_config.py --domain "..." --tags "Grupo: a, b; ..."` | grava o assunto e as tags num wiki recém-criado; confere as tags (10 a 20, minúsculas, sem acento, sem repetição) e recusa wiki já configurado |
 | `fetch_source.py URL [URL...] \| --lista ARQ` | captura uma ou várias URLs em `raw/` pelo caminho mais fiel, em paralelo, e carimba o hash; posts de X, Instagram, TikTok e YouTube vão pelo ScrapeCreators quando há a chave; recusa URL com credencial ou endereço interno |
-| `wiki_destinos.py FONTE... [--lista ARQ] [--json] \| --carimbar RESULTADO.json` | o plano dos destinos: os links que cada post aponta, com a origem e o estado (a baixar, já estava, fora do teto: 5 por fonte, lista abre todos, 30 por lote); `--lista` grava a lista para o `fetch_source.py`; `--carimbar` grava o `veio_de` dos baixados e faz a conta do relatório |
+| `wiki_destinos.py FONTE... [--lista ARQ] [--json] \| --carimbar RESULTADO.json` | o plano dos destinos: os links que cada post aponta, com a origem e o estado (a baixar ou já estava; sem teto: todos os links são lidos) e os créditos estimados; `--lista` grava a lista para o `fetch_source.py`; `--carimbar` grava o `veio_de` dos baixados e faz a conta do relatório |
 | `raw_hash.py stamp ARQ [--url URL] [--autor --publicado --tipo --completa --motivo --veio-de]` | grava `source_url`, `ingested` e `sha256` no frontmatter de uma fonte em `raw/`, e a ficha (autor, data de publicação, tipo, tamanho, completa, `veio_de`) |
 | `raw_hash.py check DIR --url URL` | antes de reingerir: diz `new`, `unchanged` ou `changed` |
 | `raw_hash.py numbered ARQ [--from N --to M]` | mostra a fonte com o número de cada linha, para citar com `[^n]: raw/...:N-M` |
@@ -746,8 +746,10 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
 4. **Aprofunde: guarde o que a fonte aponta, não só o post.** Para cada fonte baixada:
    - **Quem conta é o script:** `python3 "$S/wiki_destinos.py" <as fontes do pedido> --lista "$W/.wiki/destinos.txt"`.
      Ele lê os links de cada post (o material que o post aponta, cada item de uma lista), tira imagens,
-     perfis e hashtags, diz o que já estava em `raw/` e aplica o teto: até 5 por fonte; um post que é uma
-     lista abre todos os itens; até 30 por lote. Baixe a lista com `fetch_source.py --lista "$W/.wiki/destinos.txt"`,
+     perfis e hashtags e diz o que já estava em `raw/`. **Não há teto:** todos os links são lidos antes de
+     escrever a página, para ela nascer completa (o teto antigo deixava links para depois e a página nascia rasa).
+     O plano estima os créditos dos posts de rede social; acima de 100, ele avisa e você pergunta uma vez (a
+     mesma trava do passo 2). Baixe a lista com `fetch_source.py --lista "$W/.wiki/destinos.txt"`,
      grave o JSON que ele imprimir e rode `wiki_destinos.py --carimbar /caminho/do/resultado.json`: ele grava
      o `veio_de` de cada destino baixado e imprime a conta para o relatório. O destino é estudado dentro da
      página do post (passo ③b). Um nível só: não rode o `wiki_destinos.py` nos destinos. Página e
@@ -804,7 +806,7 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
 9. Rode `wiki_cobertura.py` com as fontes do lote e trate as "POR CIMA" como no passo ⑥ da Ingestão.
 10. No resumo final: quantos links entraram, quais falharam e por quê (post apagado, página com login,
    link quebrado), as páginas criadas e alteradas e as tags novas. Ponha a linha que o
-   `wiki_destinos.py --carimbar` imprimiu: `Destinos: 18 baixados, 3 já estavam, 2 falharam, 1 fora do teto`.
+   `wiki_destinos.py --carimbar` imprimiu: `Destinos: 18 baixados, 3 já estavam, 2 falharam, 0 fora do teto`.
 
 ### Arquivamento
 

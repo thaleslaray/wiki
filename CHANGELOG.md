@@ -2,6 +2,13 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.24.0 (21/12/2026)
+**Sem teto na leitura dos destinos.** Na importação do Telegram (cerca de 140 posts), o teto de 30 links por lote e 5 por post deixou centenas de links sem ler: as páginas de estudo nasceram rasas, e os temas foram explicados sobre elas. Uma fila só adiaria isso e daria o dobro de trabalho (reescrever a página depois).
+
+- `wiki_destinos.py`: sem teto por padrão; todos os links do post são lidos antes de escrever a página. `--por-fonte N` e `--lote N` continuam, para quem quiser limitar.
+- **Custo:** o plano estima os créditos do ScrapeCreators (1 a 2 por post de rede social; repositório, site e PDF são de graça) e avisa acima de 100, para perguntar ao dono uma vez.
+- **Testes:** 1 novo.
+
 ## 1.23.1 (21/12/2026)
 - **Verificação avisa o grafo sem cores.** O Obsidian regrava `.obsidian/graph.json` enquanto está aberto, e um salvamento no histórico levou o arquivo sem os grupos de cor: o grafo ficou todo cinza. Agora `wiki_lint.py` avisa e diz como repor (com o Obsidian fechado, `wiki_obsidian.py aplicar --grafo-padrao`).
 - **Testes:** 1 novo.

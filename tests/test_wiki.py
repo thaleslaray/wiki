@@ -2379,6 +2379,8 @@ class TestDestinos(unittest.TestCase):
         self.assertEqual(estados, ["já estava"] + ["a baixar"] * 5)
         links.append("https://site9.test/outro")
         d = self.plano(post_raw(self.w, "p2b", links))
+        self.assertEqual(d["total"], {"a baixar": 6, "já estava": 1, "fora do teto": 0})  # sem teto
+        d = json.loads(destinos(self.w, post_raw(self.w, "p2c", links), "--por-fonte", "5", "--json").stdout)
         self.assertEqual(d["total"], {"a baixar": 5, "já estava": 1, "fora do teto": 1})
         self.assertEqual(d["fontes"][0]["destinos"][-1]["motivo"], "5 por fonte")
 
@@ -2391,6 +2393,13 @@ class TestDestinos(unittest.TestCase):
                                 "--lote", "6", "--json").stdout)
         self.assertEqual(d["total"], {"a baixar": 6, "já estava": 0, "fora do teto": 3})
         self.assertEqual(d["fontes"][0]["destinos"][-1]["motivo"], "6 por lote")
+
+    def test_d03b_creditos_avisam_acima_de_100(self):
+        posts = [f"https://x.com/fulano/status/{i}" for i in range(60)]
+        d = self.plano(post_raw(self.w, "muitos", posts))
+        self.assertEqual(d["total"]["fora do teto"], 0)
+        self.assertEqual(d["creditos_estimados"], [60, 120])
+        self.assertTrue(d["perguntar_ao_dono"])
 
     def test_d04_um_nivel_e_nao_post(self):
         dest = post_raw(self.w, "destino", ["https://github.com/a/b"], veio_de="https://x.com/o/status/1")
