@@ -156,7 +156,7 @@ class TestProva(Base):
 
     def test_22_cinco_testes_passam_e_a_prova_libera(self):
         self.assertEqual(rodar("gabarito", "video", "--perguntas", str(self.perg), "--wiki", str(self.root)).returncode, 0)
-        for t in ("gabarito", "citacoes", "revisor"):
+        for t in ("gabarito", "citacoes", "revisor", "verificador"):
             self.assertEqual(rodar("registrar", "video", "--teste", t, "--passou", "sim", "--wiki", str(self.root)).returncode, 0)
         r = rodar("prova", "video", "--wiki", str(self.root))
         self.assertEqual(r.returncode, 0, r.stdout)
@@ -302,7 +302,7 @@ class TestAplicar(Base):
         self.assertEqual((self.root / "concepts" / "video.md").read_text(encoding="utf-8"), antes)
 
     def test_61_com_os_testes_troca_o_esqueleto_e_marca(self):
-        for t in ("gabarito", "citacoes", "revisor"):
+        for t in ("gabarito", "citacoes", "revisor", "verificador"):
             rodar("registrar", "video", "--teste", t, "--passou", "sim", "--wiki", str(self.root))
         r = rodar("aplicar", "video", "--texto", str(self.txt), "--wiki", str(self.root))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -326,6 +326,20 @@ class TestHistorico(Base):
         subprocess.run([sys.executable, str(S / "wiki_init.py"), "--completar", "--wiki", str(self.root)],
                        capture_output=True, text=True, encoding="utf-8")
         self.assertIn("!.wiki/provas-sintese/", gi.read_text(encoding="utf-8"))
+
+
+class TestVerificador(Base):
+    def test_80_sem_o_verificador_nao_passa(self):
+        self.tema([self.raw("a", "https://x.com/fulano/status/1"), self.raw("b", "https://example.com/b")])
+        perg = Path(tempfile.mkdtemp()) / "p.json"
+        perg.write_text(json.dumps([{"pergunta": f"p{i}", "resposta": "r", "fonte": "raw/articles/a.md:1-3"}
+                                    for i in range(3)]), encoding="utf-8")
+        rodar("gabarito", "video", "--perguntas", str(perg), "--wiki", str(self.root))
+        for t in ("gabarito", "citacoes", "revisor"):
+            rodar("registrar", "video", "--teste", t, "--passou", "sim", "--wiki", str(self.root))
+        r = rodar("prova", "video", "--wiki", str(self.root))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("verificador: falhou", r.stdout)
 
 
 if __name__ == "__main__":

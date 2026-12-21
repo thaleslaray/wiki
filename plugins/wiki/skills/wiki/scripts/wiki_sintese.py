@@ -4,7 +4,7 @@
 uso:
   wiki_sintese.py origens TEMA                   quantas origens independentes o tema tem (antes do plano)
   wiki_sintese.py gabarito TEMA --perguntas ARQ  guarda as perguntas que o tema precisa responder (antes de escrever)
-  wiki_sintese.py registrar TEMA --teste gabarito|citacoes|revisor --passou sim|nao [--detalhe "..."]
+  wiki_sintese.py registrar TEMA --teste gabarito|citacoes|revisor|verificador --passou sim|nao [--detalhe "..."]
   wiki_sintese.py prova TEMA [--conceito]        confere a estrutura e as origens e junta os testes dos agentes
                                                  (--conceito: a página de conceito do Hermes, a do tema recém-aprovado)
   wiki_sintese.py avaliacao TEMA --dono sim|nao [--motivo "..."]
@@ -17,7 +17,7 @@ O gabarito tem fonte: cada pergunta traz em "fonte" as linhas que sustentam a re
 separadas por vírgula). O script recusa fonte que não existe; o agente de citações confere cada resposta do
 gabarito contra essas linhas, porque um gabarito errado reprova uma página certa.
 
-Os cinco testes:
+Os seis testes:
   origens    (script)  2 origens independentes ou mais: várias fontes do mesmo autor, ou o destino anunciado num
                        post, contam como uma
   estrutura  (script)  as seis seções, o quadro atual com itens, toda afirmação com nota de rodapé, toda nota
@@ -26,7 +26,10 @@ Os cinco testes:
   citacoes   (agente)  um agente separado confere cada afirmação contra as linhas citadas, todas
   revisor    (agente)  um agente que não escreveu lê como o dono: entende batendo o olho, tem os exemplos
                        concretos das fontes, as contradições estão à vista
-`prova` sai com 0 só quando os cinco passaram; a síntese só vai ao dono depois disso. Tudo fica em
+  verificador (agente) confere FORA das fontes, numa busca, os fatos que mais pesam (quem é o dono, o que é,
+                       preço, versão, licença, os números de destaque): confirmado vira fonte nova em raw/;
+                       contradito aparece na página com as duas versões; sem achar, fica dito na página
+`prova` sai com 0 só quando os seis passaram; a síntese só vai ao dono depois disso. Tudo fica em
 `<wiki>/.wiki/provas-sintese/<tema>.json`. `avaliacao` grava a resposta do dono ao lado do resultado da prova,
 no log, para comparar as duas.
 """
@@ -44,7 +47,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import wikilib as W  # noqa: E402
 import wiki_revisao as R  # noqa: E402
 
-TESTES_DE_AGENTE = ("gabarito", "citacoes", "revisor")
+TESTES_DE_AGENTE = ("gabarito", "citacoes", "revisor", "verificador")
 MIN_ORIGENS = 2
 MIN_PERGUNTAS = 3
 MAX_LINHAS_ENTENDIMENTO = 45
@@ -271,7 +274,7 @@ def aplicar(root: Path, tema: str, texto: str) -> dict:
         p.write_text(antes, encoding="utf-8")
         return r
     W.update_frontmatter(p, {"sintese": "conceito", "updated": dt.date.today().isoformat()})
-    R.log(root, dt.date.today().isoformat(), "update", f"conceito explicado: {tema} (prova com os cinco testes)")
+    R.log(root, dt.date.today().isoformat(), "update", f"conceito explicado: {tema} (prova com os seis testes)")
     return r
 
 
@@ -299,7 +302,7 @@ def prova(root: Path, tema: str, conceito: bool = False) -> dict:
 def texto_da_prova(r: dict) -> str:
     linhas = [f"Prova d{'o conceito' if r.get('tipo') == 'conceito' else 'a síntese'} de {r['tema']}: " + ("PASSOU, pode mostrar ao dono." if r["passou"] else
                                                      "NÃO PASSOU, não mostre ainda.")]
-    for k in ("origens", "estrutura", "gabarito", "citacoes", "revisor"):
+    for k in ("origens", "estrutura") + TESTES_DE_AGENTE:
         v = r["testes"][k]
         linhas.append(f"- {k}: {'ok' if v['passou'] else 'falhou'}: {v.get('detalhe', '')}")
     return "\n".join(linhas) + "\n"

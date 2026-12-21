@@ -2,6 +2,13 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.22.0 (21/12/2026)
+Sexto teste da prova: o **verificador**. Os outros testes conferem a página contra a fonte; nenhum conferia se a fonte estava certa. Caso real: as fontes não diziam se o Muse era da Meta; uma busca achou `github.com/meta/muse-gadget-sdk`. Nas referências, o Hermes raiz só marca `confidence` e deixa a confirmação para a pessoa; o Karpathy sugere buscas no lint; dos 341 repositórios do gist, só o swarmvault confere na web, sob pedido (`~/pesquisas/pesquisa-verificacao-de-fatos-llm-wiki-2026-12-21.md`).
+
+- **verificador (agente):** de 3 a 6 fatos que mais pesam (dono, o que é, preço, versão, licença, número), conferidos numa busca fora das fontes; confirmado vira fonte nova e nota; contradito aparece com as duas versões; sem achar, fica dito.
+- `prova` exige os seis testes; `registrar --teste verificador`.
+- **Testes:** 1 novo.
+
 ## 1.21.1 (21/12/2026)
 O que a primeira prova dos 23 temas ensinou. Dois temas certos ficaram reprovados porque o gabarito trazia fato que a fonte não tem ("69 skills" quando a fonte lista 67; um exemplo de média e mediana que não existe).
 

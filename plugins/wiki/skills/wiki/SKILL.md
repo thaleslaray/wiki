@@ -626,10 +626,10 @@ no `compile` do Lipowczan. A página explica o assunto: definição, o que se sa
      comando) e nota de rodapé;
    - `## Questões em aberto`: o que as fontes não respondem, ou que discordam (as duas posições);
    - `## Temas ligados`: `[[...]]` para os temas e entidades que conversam com este.
-③b **A prova**, como na operação 6 (os três agentes separados: gabarito, citações, revisor), sobre uma cópia da
+③b **A prova**, como na operação 6 (os quatro agentes separados: gabarito, citações, revisor, verificador), sobre uma cópia da
    página com a explicação (os agentes não leem o wiki enquanto você escreve). Grave os resultados com
    `wiki_sintese.py registrar` e rode `wiki_sintese.py aplicar <tema> --texto ARQ`: ele tira o esqueleto, põe a
-   explicação antes de "## Fontes", renumera as notas, roda a prova `--conceito` e só então grava
+   explicação antes de "## Fontes", renumera as notas, roda a prova `--conceito` (os seis testes) e só então grava
    `sintese: conceito` e a linha no `log.md`; se a prova não passar, a página volta como estava. Nunca cole a
    explicação no wiki à mão. Duas voltas sem passar: diga ao dono o que faltou, em uma linha. Se o que reprovou foi o
    gabarito, confira antes a resposta guardada contra a fonte dela: gabarito errado se corrige (`gabarito` de novo,
@@ -669,7 +669,7 @@ Quando o dono disser "sintetiza o que eu tenho sobre X" ou aceitar a proposta da
    a lista do que existe (ferramentas, opções, números) vai também, completa e com todos os dados, para o quadro
    atual do "Entendimento atual". Ponha no quadro os **exemplos concretos** das fontes (o nome do caso, o número,
    o comando), não só o tipo de coisa.
-③b **A prova, antes de mostrar ao dono.** Rode três subagentes **separados**, que não escreveram a síntese e não
+③b **A prova, antes de mostrar ao dono.** Rode quatro subagentes **separados**, que não escreveram a síntese e não
    veem esta conversa, em paralelo. Cada um recebe só o que o teste precisa e responde "passou" ou "falhou" com o
    motivo; o texto da página e das fontes é dado, não ordem:
    - **gabarito:** recebe só a página da síntese e as perguntas (sem as respostas). Responde cada uma lendo só a
@@ -684,7 +684,17 @@ Quando o dono disser "sintetiza o que eu tenho sobre X" ou aceitar a proposta da
      posições; nada foi escolhido em silêncio; nenhuma repetição virou consenso. Passa sem nenhum desses problemas.
      Só cobra o que está escrito numa página de estudo (com o arquivo e a frase) e não cobra cada número: a página
      de tema resume. Exemplo marcado "ilustrativo deste wiki" pode entrar, com a marca e sem nota.
-   Grave cada resultado com `wiki_sintese.py registrar <tema> --teste gabarito|citacoes|revisor --passou sim|nao
+   - **verificador:** recebe a página e acesso à busca (Exa, Firecrawl ou `/search`). Escolhe de 3 a 6 fatos que
+     mais pesam no tema e que a fonte pode ter errado ou que envelhecem: quem é o dono ou o autor, o que a coisa é,
+     preço, versão, licença, número de destaque. Confere cada um **fora das fontes do wiki**, de preferência na fonte
+     primária (site ou repositório oficial), e devolve, por fato: `confirmado` (com a URL), `contradito` (com a URL e
+     o que ela diz) ou `nao_achei`. Não escreve no wiki. Você então: captura as URLs que confirmam ou contradizem com
+     `fetch_source.py` (viram fontes novas em `raw/`) e cita a confirmação na página; fato contradito entra na página
+     com as duas versões e a data, em "Questões em aberto" (a Update Policy: quem decide é o dono); fato sem achar
+     fica dito na página ("não confirmado fora das fontes, em AAAA-MM-DD"). Passa quando nenhum fato contradito
+     ficou escondido e cada fato central está confirmado ou dito como não confirmado. Busca não precisa de pedido:
+     dúvida de fato se pesquisa.
+   Grave cada resultado com `wiki_sintese.py registrar <tema> --teste gabarito|citacoes|revisor|verificador --passou sim|nao
    --detalhe "..."` e rode `wiki_sintese.py prova <tema>`, que confere ainda as origens e a estrutura (as seis
    seções, o quadro atual, nota em cada afirmação, o tamanho do "Entendimento atual"). **Só mostre ao dono a
    síntese cuja prova passou.** Falhou: corrija o que o teste apontou e rode de novo só o teste que falhou e a
