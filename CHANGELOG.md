@@ -9,6 +9,8 @@ O que a primeira prova dos 23 temas ensinou. Dois temas certos ficaram reprovado
 - **`wiki_sintese.py aplicar <tema> --texto ARQ`:** põe a explicação na página no lugar do esqueleto (ou da anterior), renumera as notas e roda a prova; só com os cinco testes grava `sintese: conceito` e o log; senão a página volta como estava.
 - **`wiki_sintese.py renumerar <tema>`:** notas de rodapé na ordem em que aparecem.
 - **Prova no histórico:** `.wiki/provas-sintese/` sai do `.gitignore` (num wiki que já existe, `wiki_init.py --completar` ajusta).
+- **Exemplo inventado vem marcado:** o "exemplo passo a passo" da página de estudo, quando não é da fonte, leva "(exemplo ilustrativo deste wiki, não da fonte)"; sem a marca, o revisor cobrava da página de tema um exemplo que o teste de citações proíbe.
+- **Revisor:** só cobra o que está escrito numa página de estudo e não cobra cada número.
 - **Testes:** 5 novos. Suíte: 503.
 
 ## 1.21.0 (21/12/2026)

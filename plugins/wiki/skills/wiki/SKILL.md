@@ -363,7 +363,9 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      programador. Três partes:
      - **o truque:** a ideia que faz a coisa funcionar e por que ela entrega a promessa que chama atenção (custo
        zero, velocidade, "sem X");
-     - **um exemplo passo a passo:** um caso concreto seguido por dentro até o resultado;
+     - **um exemplo passo a passo:** um caso concreto seguido por dentro até o resultado. Use o caso da fonte; se
+       ela não traz nenhum e você inventar um para ilustrar, marque na frase "(exemplo ilustrativo deste wiki, não
+       da fonte)": sem a marca, quem lê depois toma o exemplo por fato e o cobra da página de tema;
      - **o preço:** o que esse jeito exige ou onde ele falha.
 
      Traduza cada termo técnico na primeira vez em que aparece. A lista completa das peças não entra aqui: vai
@@ -680,6 +682,8 @@ Quando o dono disser "sintetiza o que eu tenho sobre X" ou aceitar a proposta da
    - **revisor:** recebe a página e as páginas de estudo. Lê como o dono: dá para entender o tema batendo o olho
      no "Entendimento atual"; os exemplos concretos das fontes estão lá; as contradições estão à vista, com as duas
      posições; nada foi escolhido em silêncio; nenhuma repetição virou consenso. Passa sem nenhum desses problemas.
+     Só cobra o que está escrito numa página de estudo (com o arquivo e a frase) e não cobra cada número: a página
+     de tema resume. Exemplo marcado "ilustrativo deste wiki" pode entrar, com a marca e sem nota.
    Grave cada resultado com `wiki_sintese.py registrar <tema> --teste gabarito|citacoes|revisor --passou sim|nao
    --detalhe "..."` e rode `wiki_sintese.py prova <tema>`, que confere ainda as origens e a estrutura (as seis
    seções, o quadro atual, nota em cada afirmação, o tamanho do "Entendimento atual"). **Só mostre ao dono a
