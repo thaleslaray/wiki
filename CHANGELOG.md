@@ -2,6 +2,15 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.16.0 (20/12/2026)
+Conector do Telegram, com os links das Mensagens salvas.
+
+- **Conector `telegram`** (`scripts/conectores/telegram/`): o post público de canal (`t.me/canal/123`) de graça e sem conta, pela página de incorporação (texto com links, canal, data, visualizações, imagens).
+- **Mensagens salvas pela conta do dono** (`entrada.py`, `rotina.py`): o mesmo jeito do Grid, a Telethon, rodada à parte pelo `uv run --with telethon` (o resto segue só biblioteca padrão). Só lê; a partir do último id visto; a primeira rodada só marca; cada link vai para o conector dele; convite e canal privado ficam de fora. `importar-do-grid` leva o app e a sessão do Grid para o cofre sem imprimir; `autorizar` faz login novo no terminal. Avisos na revisão da manhã ("## Do Telegram").
+- **Preparo** (`preparo.py`): o `wiki_preparar.py` testa de verdade se a sessão do Telegram ainda vale.
+- **Testes:** 11 novos, com a página real de um post do @telegram gravada. Provado no Mac com a conta do dono: 16 links de 14 mensagens (X, Instagram, Drive, Gumroad).
+- README: PDF escaneado agora é lido por OCR (o aviso antigo dizia que não).
+
 ## 1.15.0 (20/12/2026)
 O preparo: antes de usar, conferir de verdade tudo o que pede login. Pedido do dono, para recomeçar o wiki do zero sem descobrir no meio que uma autorização venceu.
 

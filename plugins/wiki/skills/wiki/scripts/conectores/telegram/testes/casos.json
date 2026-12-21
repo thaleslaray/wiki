@@ -1,0 +1,22 @@
+{
+ "sobre": "Resposta real gravada em 20/12/2026: a página de incorporação de um post público do canal oficial @telegram. As Mensagens salvas do dono são dado pessoal e não vão para os testes. Com --ao-vivo, o doctor lê o post de verdade, de graça e sem conta.",
+ "casos": [
+  {
+   "nome": "post público de canal com links e imagem",
+   "url": "https://t.me/telegram/310",
+   "gravado": {
+    "https://t.me/telegram/310?embed=1": "post-telegram-310.html"
+   },
+   "contem": [
+    "# Telegram Stars. You can make purchases and support content creators",
+    "- Canal: Telegram News (https://t.me/telegram)",
+    "- Data: 2024-07-09",
+    "[unlock posts](https://t.me/telegram/311)",
+    "## Imagens"
+   ],
+   "etapas": {
+    "texto": "ok"
+   }
+  }
+ ]
+}

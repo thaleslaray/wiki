@@ -1,0 +1,26 @@
+{
+  "nome": "telegram",
+  "descricao": "Telegram: um post público de canal (t.me/canal/123) de graça e sem conta, e os links que o dono guarda nas Mensagens salvas, pela conta dele.",
+  "aceita": [
+    "^https?://(www\\.)?(t\\.me|telegram\\.me)/(s/)?[A-Za-z][A-Za-z0-9_]{3,}/\\d+"
+  ],
+  "exemplo": "https://t.me/telegram/310",
+  "quebrado": null,
+  "regras": {
+    "texto_minimo_caracteres": 1,
+    "salvos_por_rodada": 200
+  },
+  "etapas": {
+    "texto": [
+      {"caminho": "incorporacao", "custo": "grátis",
+       "nota": "a página pública de incorporação do post (t.me/canal/123?embed=1), sem conta: texto, canal, data e visualizações"}
+    ]
+  },
+  "entrada": {
+    "salvos": {"caminho": "telethon", "custo": "grátis", "exige_programas": ["uv"],
+               "exige_chaves": ["TELEGRAM_API_ID", "TELEGRAM_API_HASH", "TELEGRAM_SESSAO"],
+               "nota": "as Mensagens salvas pela conta do dono (Telethon, rodada pelo uv), só leitura; cada link vai para o conector dele",
+               "ganho": "traz sozinho, toda noite, os links que você guarda nas Mensagens salvas do Telegram"}
+  },
+  "testes": "testes/casos.json"
+}

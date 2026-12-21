@@ -4,7 +4,7 @@
 
 **Um wiki de estudo que o Claude escreve e mantém para você: você manda as fontes, ele guarda o original, liga as páginas e responde dizendo de onde veio cada coisa.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.15.0-blue)](CHANGELOG.md)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.16.0-blue)](CHANGELOG.md)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](#instalação-manual)
 [![Python](https://img.shields.io/badge/python-3-3776ab)](https://www.python.org)
 [![Sistemas](https://img.shields.io/badge/testado%20no-macOS%20%C2%B7%20Windows-lightgrey)](#compatibilidade)
@@ -139,6 +139,7 @@ Conector é **o que entra**: lê uma fonte e entrega o texto inteiro para `raw/`
 | [`github`](#conector-github) | o que um repositório é e o que tem dentro, sem baixá-lo | sim; com o `gh` conectado, abre também os privados |
 | [`instagram`](#conector-instagram) | post, reel e carrossel, com a fala do reel e o texto dos slides; os seus salvos | o post sim, com o `yt-dlp` e o `whisper`; os salvos pedem ligar a leitura pelo seu Chrome |
 | [`youtube`](#conector-youtube) | vídeo com descrição, capítulos e a fala; os vídeos que você curte | o vídeo sim, com o `yt-dlp`; os curtidos pedem autorizar o YouTube uma vez |
+| [`telegram`](#conector-telegram) | post público de canal; os links que você guarda nas Mensagens salvas | o post sim, sem conta; as Mensagens salvas pedem o login do Telegram uma vez e o `uv` |
 
 **Antes de começar: o preparo.** Ao criar o wiki, e quando você perguntar `está tudo pronto para usar?`, o `wiki_preparar.py` passa por todos os conectores e executores e testa de verdade o que pede login: o X responde quem é você, o Google e o YouTube aceitam a autorização guardada, o Chrome responde para ler os salvos do Instagram, a rodada da noite está agendada. O que precisar de você vem numa lista, um item por vez, com o passo para resolver. Parte que você não ligou aparece como opcional. Nunca mostra o valor de uma chave. Para ver só o que está instalado, pergunte `o que meus conectores têm pronto?`. Um conector novo parte da pasta [`conectores/_modelo/`](plugins/wiki/skills/wiki/scripts/conectores/_modelo/).
 
@@ -259,6 +260,27 @@ Manual: [`conectores/instagram/LEIAME.md`](plugins/wiki/skills/wiki/scripts/cone
 
 Manual: [`conectores/youtube/LEIAME.md`](plugins/wiki/skills/wiki/scripts/conectores/youtube/LEIAME.md).
 
+### Conector `telegram`
+
+**O que faz.** Traz para o wiki os links que você guarda nas **Mensagens salvas** do Telegram, e lê um post público de canal (`t.me/canal/123`).
+
+**Como funciona.**
+
+1. **As Mensagens salvas, toda noite:** a Telethon entra no Telegram com a sua conta, como o app do celular, e lê só a conversa "Mensagens salvas", a partir da última mensagem vista. Só lê: não envia, não apaga, não marca nada.
+2. **Cada link vai para o conector dele:** um post do X vai para o conector do X, um reel para o do Instagram, um vídeo para o do YouTube, o resto para o da web. Convite de grupo e canal privado ficam de fora.
+3. **A primeira rodada só marca onde parou.** Depois, só entra o que você salvar dali em diante.
+4. **O post público de canal** é lido de graça e sem conta, pela página de incorporação do Telegram: texto, canal, data, visualizações e imagens.
+
+**Exemplo.** Você salva no Telegram o link de um post do X e o de um repositório do GitHub. Na rodada da noite, os dois viram fontes em `raw/`, cada um pelo seu conector, e aparecem na revisão da manhã.
+
+**O que precisa.** O `uv` (ele baixa a Telethon sozinho, uma vez) e o login do Telegram. Quem já usa o Grid pede `importa o Telegram do Grid`: a sessão e o app do Grid vão para o cofre, sem passar pela conversa. Quem não usa faz o login uma vez pelo número e pelo código (`autoriza o Telegram`, num terminal), com um app criado em my.telegram.org.
+
+**Fora do seu computador.** O Telegram recebe a leitura das suas Mensagens salvas, com a sua sessão. A sessão vale como login: fica só no cofre do sistema.
+
+**Provado.** No Mac, com a conta do dono: a sessão do Grid foi para o cofre, a primeira rodada marcou onde parar e a segunda trouxe 16 links de 14 mensagens (X, Instagram, Drive, Gumroad). Um post público do canal @telegram lido de graça. **Sem prova:** o agendamento e o Windows.
+
+Manual: [`conectores/telegram/LEIAME.md`](plugins/wiki/skills/wiki/scripts/conectores/telegram/LEIAME.md).
+
 ## Executores
 
 Executor é **o que sai**: age depois que você decide algo na revisão da manhã e devolve o resultado para a página da fonte (uma seção nova e o relatório guardado em `raw/`). Um por decisão. Todos seguem o mesmo padrão ([`executores/CLAUDE.md`](plugins/wiki/skills/wiki/scripts/executores/CLAUDE.md)):
@@ -370,7 +392,7 @@ INSTALL.md                          guia que o agente segue no "Instalar com um 
 - No Windows, parte ainda não tem prova (veja [Compatibilidade](#compatibilidade)). Abrir o wiki no Obsidian pelo pedido só funciona no Mac; no Windows, abra a pasta como cofre à mão.
 - Dos executores, só o de prova está pronto, e ele fica fora do plugin: depende de contas suas (agente na nuvem, GitHub, Cloudflare). O `fechar` do "não serviu" foi provado de verdade em 20/12/2026 (fechou o PR e apagou a demo); o do "serviu", que junta o PR, ainda não.
 - Na instalação manual, a atualização automática vem desligada (o "Instalar com um prompt" liga). Com o repositório privado, ela só funciona se o git já guardar o seu acesso ao GitHub.
-- PDF escaneado (só imagem) não é lido: precisa de OCR antes.
+- PDF escaneado (só imagem) é lido por OCR neste computador, com erros de leitura possíveis.
 - Página que pede login não é capturada. Posts de X, Instagram, TikTok e YouTube só vêm completos com uma chave do [ScrapeCreators](https://scrapecreators.com) (`SCRAPECREATORS_API_KEY`), que é paga por crédito; sem ela, cole o texto do post. A transcrição de vídeo só sai para vídeos de até uns 2 minutos no Instagram e no TikTok.
 - O assunto e as tags do primeiro uso são uma proposta do modelo. Os scripts conferem as regras, mas a escolha é sua.
 - A nota da verificação mede a organização, não se o conteúdo está certo.

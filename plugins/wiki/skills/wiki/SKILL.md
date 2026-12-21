@@ -106,6 +106,12 @@ ambiente → cofre → arquivo.
 - **Autorizar o YouTube** (os vídeos que o dono curte): rode em segundo plano `python3 "$S/conectores/youtube/entrada.py" autorizar`
   e peça ao dono para permitir no navegador. Se o navegador não voltar sozinho e o dono colar o endereço
   `localhost:8089/callback?...`, entregue esse endereço ao programa que está esperando.
+- **Telegram (Mensagens salvas):** quem já usa o Grid pede "importa o Telegram do Grid": rode
+  `python3 "$S/conectores/telegram/entrada.py" importar-do-grid` (guarda o app e a sessão no cofre, sem imprimir).
+  Login novo ("autoriza o Telegram"): o dono roda num terminal `python3 "$S/conectores/telegram/entrada.py" autorizar`
+  e digita o número e o código que o Telegram manda; nunca peça o código no chat. Precisa do `uv`. A rodada da noite
+  é `conectores/telegram/rotina.py` (`agendar` só com o sim do dono); "o que salvei no Telegram" =
+  `entrada.py salvos --nao-marcar`. Um link `t.me/canal/123` é post público: a captura lê sozinha.
 - **Autorizar o Gmail:** rode em segundo plano `python3 "$S/conectores/x/isca.py" --autorizar-gmail` e peça ao dono
   para autorizar no navegador que abriu.
 - **Instagram:** o post e a fala do reel vêm de graça pelo `yt-dlp` e pelo `whisper` (ScrapeCreators de reserva).
