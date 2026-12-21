@@ -239,6 +239,9 @@ def main() -> int:
                 if data.get(k) and date_of(data[k]) is None:
                     add("error", "fila", rp, f"{k} não é uma data no formato AAAA-MM-DD: {data[k]!r}")
 
+        if rp.startswith("concepts/") and str(data.get("revisar", "")).strip() == "sim":
+            add("warn", "sintese", rp, "tema ganhou páginas de estudo novas e a explicação pode ter ficado para trás",
+                "atualize a explicação (operação 6a) e rode wiki_sintese.py aplicar, que só grava com a prova")
         if rp.startswith("concepts/") and str(data.get("sintese", "")).strip() == "pendente":
             add("warn", "sintese", rp, "tema aprovado ainda sem explicação (sintese: pendente)",
                 "escreva a página de conceito (operação 6a da skill: plano, OK do dono, prova)")

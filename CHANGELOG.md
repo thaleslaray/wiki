@@ -2,6 +2,15 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.25.0 (21/12/2026)
+**Encaixe automático no tema.** Depois de ler centenas de destinos, 47 páginas de estudo ficaram soltas e 21 temas explicados ficaram para trás, esperando o dono. Encaixar uma página num tema que ele já aprovou não é decisão nova; só tema novo é.
+
+- `wiki_temas.py encaixar <tema> --fontes a,b`: põe as páginas na lista "Fontes" do tema (antes das notas de rodapé), no cabeçalho e liga as páginas de volta; marca o tema `revisar: sim`.
+- A verificação avisa tema com `revisar: sim`; `wiki_sintese.py aplicar` tira a marca quando a explicação nova passa na prova.
+- Ingestão: a skill manda encaixar sem perguntar e atualizar o tema na mesma sessão; sobra com 2 ou mais páginas vira proposta de tema para a revisão da manhã.
+- **Correção:** `juntar` num tema já explicado escrevia as páginas depois das notas de rodapé; agora entram na lista "Fontes".
+- **Testes:** 3 novos.
+
 ## 1.24.1 (21/12/2026)
 - **Conta de créditos certa.** A 1.24.0 contava todo post de rede social como pago e mandava parar acima de 100 créditos. Mas X, Instagram e YouTube são lidos primeiro por caminhos grátis (fxtwitter, yt-dlp); o ScrapeCreators só entra se eles falharem. O plano agora separa os créditos previstos (rede sem caminho grátis pronto, conferido no manifesto do conector) do máximo, e só avisa quando os previstos passam de 100.
 

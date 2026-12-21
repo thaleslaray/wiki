@@ -4,7 +4,7 @@
 
 **Um wiki de estudo que o Claude escreve e mantém para você: você manda as fontes, ele guarda o original, liga as páginas e responde dizendo de onde veio cada coisa.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.24.1-blue)](CHANGELOG.md)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.25.0-blue)](CHANGELOG.md)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](#instalação-manual)
 [![Python](https://img.shields.io/badge/python-3-3776ab)](https://www.python.org)
 [![Sistemas](https://img.shields.io/badge/testado%20no-macOS%20%C2%B7%20Windows-lightgrey)](#compatibilidade)

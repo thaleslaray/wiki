@@ -128,6 +128,35 @@ class TestDecidirSobreTema(Base):
             self.assertIn("Nada foi gravado", r.stdout)
 
 
+class TestEncaixar(Base):
+    def tema_explicado(self):
+        (self.root / "concepts" / "video.md").write_text(
+            f"---\ntitle: Vídeo\ntype: concept\nsources: [raw/articles/a.md]\nsummary: s\nsintese: conceito\n---\n"
+            "# Vídeo\n\n## Definição\n\nCortar vídeo.\n\n## Fontes\n\n- [[a]]: resumo a\n\n[^1]: raw/articles/a.md:1\n",
+            encoding="utf-8")
+
+    def test_30_encaixar_poe_a_pagina_na_lista_antes_das_notas_e_marca_revisar(self):
+        self.tema_explicado()
+        self.assertEqual(T.encaixar(self.root, "video", ["b"], HOJE), 1)
+        s = (self.root / "concepts" / "video.md").read_text(encoding="utf-8")
+        self.assertLess(s.index("- [[b]]: resumo b"), s.index("[^1]: raw/articles/a.md:1"))
+        fm, _, _ = W.parse_frontmatter(s)
+        self.assertEqual(fm["revisar"], "sim")
+        self.assertIn("raw/articles/b.md", W.as_list(fm["sources"]))
+        self.assertIn("[[video]]", (self.root / "sources" / "b.md").read_text(encoding="utf-8"))
+        self.assertEqual(T.encaixar(self.root, "video", ["b"], HOJE), 0)  # de novo não repete
+
+    def test_31_encaixar_recusa_tema_que_nao_existe(self):
+        with self.assertRaises(SystemExit):
+            T.encaixar(self.root, "nao-existe", ["a"], HOJE)
+
+    def test_32_juntar_em_tema_explicado_nao_escreve_depois_das_notas(self):
+        self.tema_explicado()
+        T.juntar(self.root, self.propor("Corte", ["b", "c"]), "video", HOJE)
+        s = (self.root / "concepts" / "video.md").read_text(encoding="utf-8")
+        self.assertTrue(s.rstrip().endswith("[^1]: raw/articles/a.md:1"))
+
+
 class TestVerificacaoERevisao(Base):
     def conceito(self, slug, fontes_cabecalho, corpo):
         (self.root / "concepts" / f"{slug}.md").write_text(

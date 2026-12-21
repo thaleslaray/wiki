@@ -273,7 +273,7 @@ def aplicar(root: Path, tema: str, texto: str) -> dict:
     if not r["passou"]:
         p.write_text(antes, encoding="utf-8")
         return r
-    W.update_frontmatter(p, {"sintese": "conceito", "updated": dt.date.today().isoformat()})
+    W.update_frontmatter(p, {"sintese": "conceito", "updated": dt.date.today().isoformat(), "revisar": None})
     R.log(root, dt.date.today().isoformat(), "update", f"conceito explicado: {tema} (prova com os seis testes)")
     return r
 

@@ -405,6 +405,13 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      `testar` (rodar).
 
 ④ **Escreva ou atualize as páginas:**
+   - **Encaixe no tema, sem perguntar:** toda página de estudo nova entra no tema que já existe e que ela ensina
+     de fato (o tema sai do conteúdo, nunca do formato ou da origem):
+     `python3 "$S/wiki_temas.py" encaixar <tema> --fontes <página>[,<página>]`. O tema já foi aprovado pelo dono,
+     então encaixar não é decisão nova. O tema fica marcado `revisar: sim`; na mesma sessão, atualize a explicação
+     dele (operação 6a: escrever, prova com os seis testes, `wiki_sintese.py aplicar`, que tira a marca). Página que
+     não cabe em nenhum tema não é forçada: com 2 ou mais páginas do mesmo assunto, `wiki_temas.py propor`, e o dono
+     aprova na revisão da manhã; sozinha, fica sem tema até aparecer outra.
    - **Novas de entidade** (pessoa, empresa, produto): só se cumprirem os Page Thresholds do SCHEMA (2 ou mais
      fontes, ou central em uma).
    - **Tema novo (página em `concepts/`): nunca crie; proponha.** Quem decide que um tema existe é o dono. Quando

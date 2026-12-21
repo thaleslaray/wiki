@@ -185,8 +185,8 @@ def juntar(root: Path, slug: str, em: str, hoje: str) -> str:
         atuais = W.as_list((fm or {}).get("sources"))
         W.update_frontmatter(cam, {"sources": atuais + [r for r in _raws(root, p["fontes"]) if r not in atuais],
                                    "updated": hoje})
-        with cam.open("a", encoding="utf-8") as fh:
-            fh.write("\n" + "\n".join(f"- [[{f}]]: {_resumo(root, f) or 'sem resumo'}" for f in p["fontes"]) + "\n")
+        cam.write_text(_inserir_em_fontes(W.read(cam), [f"- [[{f}]]: {_resumo(root, f) or 'sem resumo'}"
+                                                        for f in p["fontes"]]), encoding="utf-8")
         ligar_fontes(root, em, p["fontes"])
         onde = f"o tema {em}"
     else:
@@ -195,6 +195,47 @@ def juntar(root: Path, slug: str, em: str, hoje: str) -> str:
     gravar(root, props)
     log(root, "merge", f"proposta de tema {slug} juntada em {em}", hoje)
     return onde
+
+
+def _inserir_em_fontes(texto: str, linhas: list[str]) -> str:
+    """Põe as linhas no fim da lista da seção "## Fontes" (antes da próxima seção ou das notas de rodapé)."""
+    m = re.search(r"^## Fontes\s*$", texto, re.M)
+    if not m:
+        return texto.rstrip("\n") + "\n\n## Fontes\n\n" + "\n".join(linhas) + "\n"
+    resto = texto[m.end():]
+    fim = len(resto)
+    for padrao in (r"^## ", r"^\[\^[^\]]+\]:"):
+        q = re.search(padrao, resto, re.M)
+        if q:
+            fim = min(fim, q.start())
+    bloco = resto[:fim].rstrip("\n") + "\n" + "\n".join(linhas) + "\n"
+    return texto[:m.end()] + bloco + ("\n" + resto[fim:].lstrip("\n") if fim < len(resto) else "")
+
+
+def encaixar(root: Path, tema: str, fontes: list[str], hoje: str) -> int:
+    """Põe páginas de estudo num tema que já existe (decisão do agente, sem perguntar: o tema já foi aprovado).
+    O tema ganha as fontes na lista e no cabeçalho e fica marcado `revisar: sim` (a explicação dele pode ter
+    ficado para trás); cada página aponta de volta para o tema."""
+    cam = root / "concepts" / f"{tema}.md"
+    if not cam.exists():
+        raise SystemExit(f"não achei o tema concepts/{tema}.md (tema novo é proposta: use propor)")
+    texto = W.read(cam)
+    novas = [f for f in fontes if f and (root / "sources" / f"{f}.md").exists()
+             and not re.search(r"\[\[" + re.escape(f) + r"(\|[^\]]*)?\]\]", texto)]
+    faltam = [f for f in fontes if f and not (root / "sources" / f"{f}.md").exists()]
+    if faltam:
+        raise SystemExit("não achei a página de estudo: " + ", ".join(faltam))
+    if not novas:
+        return 0
+    cam.write_text(_inserir_em_fontes(texto, [f"- [[{f}]]: {_resumo(root, f) or 'sem resumo'}" for f in novas]),
+                   encoding="utf-8")
+    fm, _, _ = W.parse_frontmatter(W.read(cam))
+    atuais = W.as_list((fm or {}).get("sources"))
+    W.update_frontmatter(cam, {"sources": atuais + [r for r in _raws(root, novas) if r not in atuais],
+                               "updated": hoje, "revisar": "sim"})
+    ligar_fontes(root, tema, novas)
+    log(root, "update", f"{len(novas)} página(s) de estudo encaixada(s) no tema {tema}: " + ", ".join(novas), hoje)
+    return len(novas)
 
 
 def cortar(root: Path, slug: str, hoje: str) -> None:
@@ -207,7 +248,7 @@ def cortar(root: Path, slug: str, hoje: str) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("acao", choices=["propor", "listar", "aprovar", "juntar", "cortar"])
+    ap.add_argument("acao", choices=["propor", "listar", "aprovar", "juntar", "cortar", "encaixar"])
     ap.add_argument("slug", nargs="?")
     ap.add_argument("--nome")
     ap.add_argument("--fontes", default="")
@@ -230,7 +271,10 @@ def main() -> int:
         for p in ps:
             print(f"- {p['slug']}: {p['nome']} ({len(p['fontes'])} fontes): {p['porque']}")
     elif not a.slug:
-        raise SystemExit("falta o slug da proposta")
+        raise SystemExit("falta o slug da proposta (ou do tema, em encaixar)")
+    elif a.acao == "encaixar":
+        n = encaixar(root, a.slug, [f.strip() for f in a.fontes.split(",")], hoje)
+        print(f"{n} página(s) encaixada(s) em {a.slug}." + (" O tema ficou marcado para revisar." if n else ""))
     elif a.acao == "aprovar":
         print(f"Tema criado como lista: {aprovar(root, a.slug, hoje, a.nome).relative_to(root)}")
     elif a.acao == "juntar":
