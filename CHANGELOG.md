@@ -2,6 +2,9 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.24.1 (21/12/2026)
+- **Conta de créditos certa.** A 1.24.0 contava todo post de rede social como pago e mandava parar acima de 100 créditos. Mas X, Instagram e YouTube são lidos primeiro por caminhos grátis (fxtwitter, yt-dlp); o ScrapeCreators só entra se eles falharem. O plano agora separa os créditos previstos (rede sem caminho grátis pronto, conferido no manifesto do conector) do máximo, e só avisa quando os previstos passam de 100.
+
 ## 1.24.0 (21/12/2026)
 **Sem teto na leitura dos destinos.** Na importação do Telegram (cerca de 140 posts), o teto de 30 links por lote e 5 por post deixou centenas de links sem ler: as páginas de estudo nasceram rasas, e os temas foram explicados sobre elas. Uma fila só adiaria isso e daria o dobro de trabalho (reescrever a página depois).
 

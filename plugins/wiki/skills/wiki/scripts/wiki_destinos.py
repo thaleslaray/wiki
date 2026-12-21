@@ -15,8 +15,10 @@ Cada destino sai com a fonte de origem e um estado:
   já estava     o mesmo source_url já está em raw/ (não custa nada)
   fora do teto  só quando se pede um teto (--por-fonte N, --lote N); sem ele, todos são lidos
 Desde a 1.24.0 não há teto: a página de estudo nasce com todos os destinos lidos, uma vez só (o teto
-antigo deixava links para depois e a página nascia rasa). O custo fica na trava de créditos: o plano
-estima os créditos dos posts de rede social (1 a 2 cada) e avisa acima de 100, para perguntar ao dono.
+antigo deixava links para depois e a página nascia rasa). O custo fica na trava de créditos: X, Instagram e
+YouTube são lidos primeiro por caminhos grátis (fxtwitter, yt-dlp), e o ScrapeCreators só entra se eles
+falharem. O plano separa os créditos previstos (rede sem caminho grátis pronto) do máximo (se o grátis
+falhar) e avisa só quando os previstos passam de 100.
 Um post que é uma lista (6 ou mais links do mesmo tipo) continua marcado como lista.
 
 --lista ARQ grava os destinos "a baixar", um por linha, prontos para `fetch_source.py --lista ARQ`,
@@ -191,11 +193,36 @@ def plano(root: Path, fontes: list[str], por_fonte: int = POR_FONTE, lote: int =
                 nesta += 1
             total[d["estado"]] += 1
             item["destinos"].append(d)
-    pagos = sum(1 for f in saida for d in f["destinos"] if d["estado"] == A_BAIXAR
-                and any(h == (urllib.parse.urlparse(d["url"]).hostname or "").removeprefix("www.").removeprefix("m.")
-                        for h in REDES_PAGAS))
+    previstos = reserva = 0
+    for f in saida:
+        for d in f["destinos"]:
+            if d["estado"] != A_BAIXAR:
+                continue
+            host = (urllib.parse.urlparse(d["url"]).hostname or "").removeprefix("www.").removeprefix("m.")
+            if host not in REDES_PAGAS:
+                continue
+            if _gratis_primeiro(d["url"]):
+                reserva += 1      # só paga se o caminho grátis falhar
+            else:
+                previstos += 1
     return {"por_fonte": por_fonte, "lote": lote, "total": total, "fontes": saida,
-            "creditos_estimados": [pagos, 2 * pagos], "perguntar_ao_dono": 2 * pagos > CREDITOS_AVISO}
+            "creditos_estimados": [2 * previstos, 2 * (previstos + reserva)],
+            "perguntar_ao_dono": 2 * previstos > CREDITOS_AVISO}
+
+
+def _gratis_primeiro(url: str) -> bool:
+    """O conector desta rede tem um caminho grátis pronto para o texto, tentado antes do pago."""
+    try:
+        from conectores import nucleo as N
+        nome = N.escolher(url)
+        if not nome:
+            return False
+        for c in N.caminhos(N.carregar_manifesto(nome), "texto"):
+            if N.requisitos(c) is None:
+                return str(c.get("custo", "")).strip().lower() in ("grátis", "gratis", "0")
+    except Exception:  # noqa: BLE001 - sem conector, conta como pago
+        return False
+    return False
 
 
 # ---------------------------------------------------------------- output
@@ -204,8 +231,9 @@ def texto_plano(p: dict) -> str:
     out = [f"Destinos (um nível só): {t[A_BAIXAR]} a baixar, {t[JA_ESTAVA]} já estavam, "
            + (f"{t[FORA]} fora do teto (teto pedido: {p['por_fonte'] or 'sem'} por fonte, {p['lote'] or 'sem'} por lote)"
               if (p['por_fonte'] or p['lote']) else "sem teto")
-           + f"; créditos do ScrapeCreators estimados: {p['creditos_estimados'][0]} a {p['creditos_estimados'][1]}"
-           + (f" (mais de {CREDITOS_AVISO}: pergunte ao dono antes de baixar)" if p["perguntar_ao_dono"] else "")]
+           + f"; créditos do ScrapeCreators: até {p['creditos_estimados'][0]} previstos (redes sem caminho grátis)"
+           + f", no máximo {p['creditos_estimados'][1]} se os caminhos grátis falharem"
+           + (f" (mais de {CREDITOS_AVISO} previstos: pergunte ao dono antes de baixar)" if p["perguntar_ao_dono"] else "")]
     for f in p["fontes"]:
         cab = f["fonte"] + (" (lista)" if f.get("lista") else "")
         out.append("")

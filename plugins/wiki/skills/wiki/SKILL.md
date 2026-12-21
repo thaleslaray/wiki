@@ -748,8 +748,8 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
      Ele lê os links de cada post (o material que o post aponta, cada item de uma lista), tira imagens,
      perfis e hashtags e diz o que já estava em `raw/`. **Não há teto:** todos os links são lidos antes de
      escrever a página, para ela nascer completa (o teto antigo deixava links para depois e a página nascia rasa).
-     O plano estima os créditos dos posts de rede social; acima de 100, ele avisa e você pergunta uma vez (a
-     mesma trava do passo 2). Baixe a lista com `fetch_source.py --lista "$W/.wiki/destinos.txt"`,
+     X, Instagram e YouTube são lidos primeiro de graça (fxtwitter, yt-dlp); o ScrapeCreators é reserva. O plano
+     separa os créditos previstos do máximo (se o grátis falhar) e só avisa quando os previstos passam de 100. Baixe a lista com `fetch_source.py --lista "$W/.wiki/destinos.txt"`,
      grave o JSON que ele imprimir e rode `wiki_destinos.py --carimbar /caminho/do/resultado.json`: ele grava
      o `veio_de` de cada destino baixado e imprime a conta para o relatório. O destino é estudado dentro da
      página do post (passo ③b). Um nível só: não rode o `wiki_destinos.py` nos destinos. Página e

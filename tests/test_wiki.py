@@ -2398,8 +2398,9 @@ class TestDestinos(unittest.TestCase):
         posts = [f"https://x.com/fulano/status/{i}" for i in range(60)]
         d = self.plano(post_raw(self.w, "muitos", posts))
         self.assertEqual(d["total"]["fora do teto"], 0)
-        self.assertEqual(d["creditos_estimados"], [60, 120])
-        self.assertTrue(d["perguntar_ao_dono"])
+        # o X tem caminho grátis (fxtwitter): nada previsto, 120 só se o grátis falhar
+        self.assertEqual(d["creditos_estimados"], [0, 120])
+        self.assertFalse(d["perguntar_ao_dono"])
 
     def test_d04_um_nivel_e_nao_post(self):
         dest = post_raw(self.w, "destino", ["https://github.com/a/b"], veio_de="https://x.com/o/status/1")
