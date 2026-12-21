@@ -3,4 +3,5 @@
 __pycache__/
 .venv/
 .claude/settings.local.json
-.wiki/
+.wiki/*
+!.wiki/provas-sintese/

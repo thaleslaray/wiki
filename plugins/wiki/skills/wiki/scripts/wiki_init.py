@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import subprocess
+import re
 import sys
 from pathlib import Path
 
@@ -83,6 +84,11 @@ def main() -> int:
         for d in novas:
             (root / d).mkdir(parents=True, exist_ok=True)
             (root / d / ".gitkeep").touch()
+        gi = root / ".gitignore"
+        if gi.exists() and re.search(r"^\.wiki/$", gi.read_text(encoding="utf-8"), re.M):
+            gi.write_text(re.sub(r"^\.wiki/$", ".wiki/*\n!.wiki/provas-sintese/", gi.read_text(encoding="utf-8"),
+                                 flags=re.M), encoding="utf-8")
+            print(".gitignore: as provas da síntese agora entram no histórico")
         print("pastas criadas: " + ", ".join(d + "/" for d in novas) if novas else "nada faltava")
         return 0
     if W.is_wiki(root):

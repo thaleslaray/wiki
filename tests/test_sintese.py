@@ -139,7 +139,7 @@ class TestProva(Base):
         super().setUp()
         self.tema([self.raw("a", "https://x.com/fulano/status/1"), self.raw("b", "https://example.com/b")])
         self.perg = Path(tempfile.mkdtemp()) / "p.json"
-        self.perg.write_text(json.dumps([{"pergunta": f"p{i}", "resposta": f"r{i}", "fonte": "a"} for i in range(3)]),
+        self.perg.write_text(json.dumps([{"pergunta": f"p{i}", "resposta": f"r{i}", "fonte": "raw/articles/a.md:1-3"} for i in range(3)]),
                              encoding="utf-8")
 
     def test_20_sem_testes_dos_agentes_nao_passa(self):
@@ -231,6 +231,101 @@ class TestConceito(Base):
         r = rodar("prova", "video", "--conceito", "--wiki", str(self.root))
         self.assertIn("Prova do conceito de video", r.stdout)
         self.assertIn("estrutura: ok", r.stdout)
+
+
+ESQUELETO = """# Vídeo vertical
+
+> Tema aprovado pelo dono em 2026-12-21. A explicação vem a seguir.
+
+**O que estas fontes ensinam em comum:** cortar vídeo com agente.
+
+## Fontes
+
+- [[a]]
+"""
+
+TEXTO = """## Definição
+
+Cortar, legendar e pôr efeito em vídeo curto pedindo ao agente, sem abrir editor.
+
+## O que se sabe hoje
+
+- **Skills de Reels:** legenda dinâmica e texto atrás da cabeça, a R$ 113 cada.[^2]
+- **arcads-cut:** 15 estilos de corte por comando, de graça.[^1]
+
+## Questões em aberto
+
+Ninguém mediu quanto tempo se ganha.
+
+## Temas ligados
+
+- [[edicao]]
+
+[^1]: raw/articles/a.md:1-3
+[^2]: raw/articles/b.md:1-3
+"""
+
+
+class TestGabaritoComFonte(Base):
+    def test_40_fonte_que_nao_existe_e_recusada(self):
+        self.tema([self.raw("a", "https://x.com/f/status/1")])
+        perg = Path(tempfile.mkdtemp()) / "p.json"
+        for fonte in ("muse-gadget-sdk", "raw/articles/zz.md:1-2", "raw/articles/a.md:1-999"):
+            perg.write_text(json.dumps([{"pergunta": "p", "resposta": "r", "fonte": fonte}] * 3), encoding="utf-8")
+            r = rodar("gabarito", "video", "--perguntas", str(perg), "--wiki", str(self.root))
+            self.assertNotEqual(r.returncode, 0, fonte)
+            self.assertIn("nada foi guardado", r.stderr)
+
+
+class TestNotas(unittest.TestCase):
+    def test_50_renumera_na_ordem_do_texto(self):
+        t = "a.[^3] b.[^1] c.[^3]\n\n[^1]: raw/x.md:1\n[^2]: raw/y.md:2\n[^3]: raw/z.md:3\n"
+        self.assertEqual(Y.renumerar_notas(t), "a.[^1] b.[^2] c.[^1]\n\n[^1]: raw/z.md:3\n[^2]: raw/x.md:1\n")
+
+
+class TestAplicar(Base):
+    def setUp(self):
+        super().setUp()
+        self.raws = [self.raw("a", "https://x.com/fulano/status/1"), self.raw("b", "https://example.com/b")]
+        self.tema(self.raws, ESQUELETO)
+        self.txt = Path(tempfile.mkdtemp()) / "t.md"
+        self.txt.write_text(TEXTO, encoding="utf-8")
+        perg = Path(tempfile.mkdtemp()) / "p.json"
+        perg.write_text(json.dumps([{"pergunta": f"p{i}", "resposta": "r", "fonte": "raw/articles/a.md:1-3"}
+                                    for i in range(3)]), encoding="utf-8")
+        rodar("gabarito", "video", "--perguntas", str(perg), "--wiki", str(self.root))
+
+    def test_60_sem_os_testes_a_pagina_volta_como_estava(self):
+        antes = (self.root / "concepts" / "video.md").read_text(encoding="utf-8")
+        r = rodar("aplicar", "video", "--texto", str(self.txt), "--wiki", str(self.root))
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual((self.root / "concepts" / "video.md").read_text(encoding="utf-8"), antes)
+
+    def test_61_com_os_testes_troca_o_esqueleto_e_marca(self):
+        for t in ("gabarito", "citacoes", "revisor"):
+            rodar("registrar", "video", "--teste", t, "--passou", "sim", "--wiki", str(self.root))
+        r = rodar("aplicar", "video", "--texto", str(self.txt), "--wiki", str(self.root))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        s = (self.root / "concepts" / "video.md").read_text(encoding="utf-8")
+        self.assertIn("sintese: conceito", s)
+        self.assertNotIn("Tema aprovado pelo dono", s)
+        self.assertNotIn("ensinam em comum", s)
+        self.assertLess(s.index("## Definição"), s.index("## Fontes"))
+        self.assertIn("texto atrás da cabeça, a R$ 113 cada.[^1]", s)
+        self.assertTrue(s.rstrip().endswith("[^2]: raw/articles/a.md:1-3"))
+        # aplicar de novo troca a explicação, não duplica
+        rodar("aplicar", "video", "--texto", str(self.txt), "--wiki", str(self.root))
+        self.assertEqual((self.root / "concepts" / "video.md").read_text(encoding="utf-8").count("## Definição"), 1)
+
+
+class TestHistorico(Base):
+    def test_70_provas_entram_no_historico(self):
+        gi = self.root / ".gitignore"
+        self.assertIn("!.wiki/provas-sintese/", gi.read_text(encoding="utf-8"))
+        gi.write_text(gi.read_text(encoding="utf-8").replace(".wiki/*\n!.wiki/provas-sintese/", ".wiki/"), encoding="utf-8")
+        subprocess.run([sys.executable, str(S / "wiki_init.py"), "--completar", "--wiki", str(self.root)],
+                       capture_output=True, text=True, encoding="utf-8")
+        self.assertIn("!.wiki/provas-sintese/", gi.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -8,6 +8,14 @@ uso:
   wiki_sintese.py prova TEMA [--conceito]        confere a estrutura e as origens e junta os testes dos agentes
                                                  (--conceito: a página de conceito do Hermes, a do tema recém-aprovado)
   wiki_sintese.py avaliacao TEMA --dono sim|nao [--motivo "..."]
+  wiki_sintese.py aplicar TEMA --texto ARQ       põe a explicação aprovada na página (no lugar do esqueleto ou da
+                                                 anterior), renumera as notas e roda a prova --conceito; se não
+                                                 passar, a página volta como estava. Passou: sintese: conceito
+  wiki_sintese.py renumerar TEMA                 renumera as notas de rodapé na ordem em que aparecem no texto
+
+O gabarito tem fonte: cada pergunta traz em "fonte" as linhas que sustentam a resposta (raw/...:A-B, várias
+separadas por vírgula). O script recusa fonte que não existe; o agente de citações confere cada resposta do
+gabarito contra essas linhas, porque um gabarito errado reprova uma página certa.
 
 Os cinco testes:
   origens    (script)  2 origens independentes ou mais: várias fontes do mesmo autor, ou o destino anunciado num
@@ -197,6 +205,76 @@ def estrutura(root: Path, tema: str) -> dict:
     return {"passou": not falhas, "falhas": falhas}
 
 
+# ---------------------------------------------------------------- gabarito com fonte
+def conferir_fonte(root: Path, fonte: str) -> str | None:
+    """None se todas as citações de `fonte` existem; senão, o motivo."""
+    partes = [x.strip() for x in str(fonte or "").split(",") if x.strip()]
+    if not partes:
+        return "sem fonte"
+    for x in partes:
+        c = W.parse_citation_entry(x)
+        if not c or not c[0].startswith("raw/") or c[1] is None:
+            return f"fonte '{x}' não está no formato raw/...:A-B"
+        f = root / c[0]
+        if not f.is_file():
+            return f"fonte '{x}': o arquivo não existe"
+        n = len(W.read(f).splitlines())
+        if c[1] < 1 or c[2] < c[1] or c[2] > n:
+            return f"fonte '{x}': o arquivo tem {n} linhas"
+    return None
+
+
+# ---------------------------------------------------------------- notas
+NOTA_DEF = re.compile(r"^\[\^([^\]]+)\]:(.*)$", re.M)
+
+
+def renumerar_notas(texto: str) -> str:
+    """Numera as notas de rodapé na ordem em que aparecem no corpo; as definições vão para o fim, nessa ordem.
+    Notas definidas e não usadas saem."""
+    defs = {k: v for k, v in NOTA_DEF.findall(texto)}
+    if not defs:
+        return texto
+    corpo = NOTA_DEF.sub("", texto)
+    corpo = re.sub(r"\n{3,}", "\n\n", corpo).rstrip("\n")
+    ordem: list[str] = []
+    for k in re.findall(r"\[\^([^\]]+)\](?!:)", corpo):
+        if k in defs and k not in ordem:
+            ordem.append(k)
+    m = {k: str(i + 1) for i, k in enumerate(ordem)}
+    corpo = re.sub(r"\[\^([^\]]+)\](?!:)", lambda x: f"[^{m.get(x.group(1), x.group(1))}]", corpo)
+    return corpo + "\n\n" + "\n".join(f"[^{m[k]}]:{defs[k]}" for k in ordem) + "\n"
+
+
+def aplicar(root: Path, tema: str, texto: str) -> dict:
+    """Põe a explicação na página, renumera e prova; se a prova falhar, devolve a página como estava."""
+    p = pagina(root, tema)
+    antes = p.read_text(encoding="utf-8")
+    fm, corpo_pag = W.split_frontmatter(antes)
+    cab = antes[: len(antes) - len(corpo_pag)]
+    novo, _, notas_novas = texto.strip().partition("\n[^1]:")
+    notas_novas = ("[^1]:" + notas_novas) if notas_novas else ""
+    corpo_pag = NOTA_DEF.sub("", corpo_pag)
+    corpo_pag = re.sub(r"\n> Tema aprovado pelo dono em [^\n]*\n(?:[^\n]+\n)*?\n", "\n", corpo_pag, count=1)
+    corpo_pag = re.sub(r"\n\*\*O que estas fontes ensinam em comum:\*\*[^\n]*\n", "\n", corpo_pag, count=1)
+    if "\n## Fontes" not in corpo_pag:
+        raise SystemExit("a página não tem a seção ## Fontes; não sei onde pôr a explicação")
+    ini = re.search(r"^## (?:" + "|".join(map(re.escape, SECOES_CONCEITO)) + r")\s*$", corpo_pag, re.M)
+    fim = corpo_pag.index("\n## Fontes")
+    if ini and ini.start() < fim:
+        corpo_pag = corpo_pag[: ini.start()].rstrip("\n") + "\n\n" + corpo_pag[fim + 1:]
+        fim = corpo_pag.index("\n## Fontes")
+    corpo_pag = corpo_pag[:fim].rstrip("\n") + "\n\n" + novo.strip() + "\n" + corpo_pag[fim:]
+    corpo_pag = corpo_pag.rstrip("\n") + ("\n\n" + notas_novas.strip() if notas_novas else "") + "\n"
+    p.write_text(cab + renumerar_notas(corpo_pag), encoding="utf-8")
+    r = prova(root, tema, conceito=True)
+    if not r["passou"]:
+        p.write_text(antes, encoding="utf-8")
+        return r
+    W.update_frontmatter(p, {"sintese": "conceito", "updated": dt.date.today().isoformat()})
+    R.log(root, dt.date.today().isoformat(), "update", f"conceito explicado: {tema} (prova com os cinco testes)")
+    return r
+
+
 # ---------------------------------------------------------------- prova
 def prova(root: Path, tema: str, conceito: bool = False) -> dict:
     d = carregar(root, tema)
@@ -229,9 +307,10 @@ def texto_da_prova(r: dict) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("acao", choices=["origens", "gabarito", "registrar", "prova", "avaliacao"])
+    ap.add_argument("acao", choices=["origens", "gabarito", "registrar", "prova", "avaliacao", "aplicar", "renumerar"])
     ap.add_argument("tema")
     ap.add_argument("--perguntas")
+    ap.add_argument("--texto", help="com aplicar: o arquivo da explicação (corpo e notas de rodapé)")
     ap.add_argument("--teste", choices=TESTES_DE_AGENTE)
     ap.add_argument("--passou", choices=["sim", "nao"])
     ap.add_argument("--detalhe", default="")
@@ -263,6 +342,10 @@ def main() -> int:
         ps = json.loads(Path(a.perguntas).read_text(encoding="utf-8"))
         if len(ps) < MIN_PERGUNTAS or not all(isinstance(p, dict) and p.get("pergunta") and p.get("resposta") for p in ps):
             raise SystemExit(f"preciso de {MIN_PERGUNTAS} perguntas ou mais, cada uma com pergunta e resposta")
+        ruins = [f"pergunta {i}: {m}" for i, q in enumerate(ps, 1) if (m := conferir_fonte(root, q.get("fonte")))]
+        if ruins:
+            raise SystemExit("cada resposta precisa da fonte com as linhas que a sustentam (raw/...:A-B); "
+                             "nada foi guardado:\n- " + "\n- ".join(ruins))
         d = carregar(root, tema)
         d["perguntas"] = ps
         d["testes"].pop("gabarito", None)
@@ -283,6 +366,22 @@ def main() -> int:
     if a.acao == "prova":
         r = prova(root, tema, a.conceito)
         print(json.dumps(r, ensure_ascii=False, indent=1) if a.json else texto_da_prova(r), end="")
+        return 0 if r["passou"] else 1
+    if a.acao == "renumerar":
+        p = pagina(root, tema)
+        t = p.read_text(encoding="utf-8")
+        n = renumerar_notas(t)
+        if n != t:
+            p.write_text(n, encoding="utf-8")
+        print("notas renumeradas." if n != t else "as notas já estavam em ordem.")
+        return 0
+    if a.acao == "aplicar":
+        if not a.texto:
+            raise SystemExit("falta --texto ARQ")
+        r = aplicar(root, tema, Path(a.texto).read_text(encoding="utf-8"))
+        print(texto_da_prova(r), end="")
+        print("Página atualizada e marcada sintese: conceito." if r["passou"]
+              else "A página voltou como estava: corrija o que falhou e aplique de novo.")
         return 0 if r["passou"] else 1
     if a.acao == "avaliacao":
         if not a.dono:

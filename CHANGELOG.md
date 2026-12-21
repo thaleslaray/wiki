@@ -2,6 +2,15 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.21.1 (21/12/2026)
+O que a primeira prova dos 23 temas ensinou. Dois temas certos ficaram reprovados porque o gabarito trazia fato que a fonte não tem ("69 skills" quando a fonte lista 67; um exemplo de média e mediana que não existe).
+
+- **Gabarito com fonte:** cada resposta guarda as linhas que a sustentam (`raw/...:A-B`); `gabarito` recusa fonte que não existe, e o agente de citações confere também as respostas do gabarito.
+- **`wiki_sintese.py aplicar <tema> --texto ARQ`:** põe a explicação na página no lugar do esqueleto (ou da anterior), renumera as notas e roda a prova; só com os cinco testes grava `sintese: conceito` e o log; senão a página volta como estava.
+- **`wiki_sintese.py renumerar <tema>`:** notas de rodapé na ordem em que aparecem.
+- **Prova no histórico:** `.wiki/provas-sintese/` sai do `.gitignore` (num wiki que já existe, `wiki_init.py --completar` ajusta).
+- **Testes:** 5 novos. Suíte: 503.
+
 ## 1.21.0 (21/12/2026)
 O tema aprovado nasce explicando. A fase de "lista de fontes" (1.18.0) não servia ao dono: "pra que serve o conceito, se ele não explica nada e só junta fontes". Nenhuma referência tem essa fase: o Hermes põe definição, o que se sabe hoje, questões em aberto e conceitos ligados; o Lipowczan (`compile`) mostra o plano e escreve um artigo; o Grid nasce com a síntese; o Heptabase diz que o que só lista tópicos "não está terminado".
 
