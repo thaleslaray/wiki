@@ -1059,3 +1059,16 @@ class TestConectorNovoEntraSozinho(unittest.TestCase):
         self.assertIn("RuntimeError: quebrou", avisos["falso"]["saber"][0]["texto"])
         saida = "\n".join(RV.texto_dos_conectores(avisos))
         self.assertIn("Não consegui ler os avisos do conector falso", saida)
+
+
+class TestArtigoComCodigo(unittest.TestCase):
+    def test_bloco_atomico_traz_o_codigo_e_marca_a_imagem(self):
+        from conectores.x import ler as L
+        blocos = [{"type": "unstyled", "text": "Rode isto:"},
+                  {"type": "atomic", "text": " ", "entityRanges": [{"key": 8, "offset": 0, "length": 1}]},
+                  {"type": "atomic", "text": " ", "entityRanges": [{"key": 12, "offset": 0, "length": 1}]}]
+        mapa = [{"key": "8", "value": {"type": "MARKDOWN", "data": {"markdown": "```\nrea inspect app.apk\n```"}}},
+                {"key": "12", "value": {"type": "MEDIA", "data": {"mediaItems": []}}}]
+        t = L._blocos_para_texto(blocos, mapa)
+        self.assertIn("```\nrea inspect app.apk\n```", t)
+        self.assertIn("[imagem do artigo]", t)

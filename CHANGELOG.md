@@ -4,7 +4,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [S
 
 ## 1.25.1 (21/12/2026)
 - **Artigo do X entra.** O link `x.com/i/article/ID` não abre sozinho, e 7 destinos falhavam por isso. O post que publica o artigo abre, e o conector do X traz o artigo inteiro (testado: 435 linhas). Na captura, esse post vem como "- Link: .../status/N" logo antes do link do artigo; o plano dos destinos troca um pelo outro.
-- **Testes:** 1 novo.
+- **Código dos artigos do X.** Os blocos de código e de prompt dos artigos vinham vazios: o X guarda cada um numa entidade (`entityMap`, tipo MARKDOWN), e o conector pulava todo bloco "atomic". Agora entram, como bloco de código; imagem vira "[imagem do artigo]". No artigo de teste, 12 blocos que faltavam.
+- **Testes:** 2 novos.
 
 ## 1.25.0 (21/12/2026)
 **Encaixe automático no tema.** Depois de ler centenas de destinos, 47 páginas de estudo ficaram soltas e 21 temas explicados ficaram para trás, esperando o dono. Encaixar uma página num tema que ele já aprovou não é decisão nova; só tema novo é.

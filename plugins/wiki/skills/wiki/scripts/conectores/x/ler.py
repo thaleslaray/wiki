@@ -81,11 +81,37 @@ def conversa_fx(pid: str) -> tuple[list[dict], list[dict], str]:
 
 
 # ---------------------------------------------------------------- artigo
-def _blocos_para_texto(blocos: list[dict]) -> str:
+def _entidades(mapa) -> dict[str, dict]:
+    """entityMap do artigo: lista de {key, value} (ou dicionário) -> {key: value}."""
+    if isinstance(mapa, dict):
+        return {str(k): v for k, v in mapa.items()}
+    return {str(e.get("key")): e.get("value") or {} for e in mapa or [] if isinstance(e, dict)}
+
+
+def _bloco_atomico(b: dict, ents: dict[str, dict]) -> str:
+    """Bloco "atomic" guarda código, prompt ou imagem numa entidade: o código vem em data.markdown."""
+    for r in b.get("entityRanges") or []:
+        e = ents.get(str(r.get("key"))) or {}
+        md = ((e.get("data") or {}).get("markdown") or "").strip()
+        if md:
+            return md
+        if e.get("type") == "MEDIA":
+            return "[imagem do artigo]"
+    return ""
+
+
+def _blocos_para_texto(blocos: list[dict], mapa=None) -> str:
     linhas, n = [], 0
+    ents = _entidades(mapa)
     for b in blocos:
         t, tipo = (b.get("text") or "").rstrip(), b.get("type") or ""
-        if tipo == "atomic" or not t.strip():
+        if tipo == "atomic":
+            md = _bloco_atomico(b, ents)
+            if md:
+                linhas.append(md)
+            n = 0
+            continue
+        if not t.strip():
             continue
         if tipo.startswith("header"):
             linhas.append(f"### {t}")
@@ -180,7 +206,8 @@ def ler(url: str, video: bool = True) -> dict:
     # artigo
     art = s.get("article")
     if isinstance(art, dict):
-        corpo = _blocos_para_texto(((art.get("content") or {}).get("blocks")) or [])
+        conteudo = art.get("content") or {}
+        corpo = _blocos_para_texto(conteudo.get("blocks") or [], conteudo.get("entityMap"))
         resumo = art.get("preview_text") or ""
         x["artigo"] = {"titulo": art.get("title") or "", "texto": corpo,
                        "imagens": _imagens_em([art.get("cover_media"), art.get("media_entities")])}
