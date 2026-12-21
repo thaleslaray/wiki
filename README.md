@@ -4,7 +4,7 @@
 
 **Um wiki de estudo que o Claude escreve e mantém para você: você manda as fontes, ele guarda o original, liga as páginas e responde dizendo de onde veio cada coisa.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.19.0-blue)](CHANGELOG.md)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.19.1-blue)](CHANGELOG.md)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](#instalação-manual)
 [![Python](https://img.shields.io/badge/python-3-3776ab)](https://www.python.org)
 [![Sistemas](https://img.shields.io/badge/testado%20no-macOS%20%C2%B7%20Windows-lightgrey)](#compatibilidade)
@@ -350,7 +350,7 @@ O código fica fora deste repositório porque usa contas pessoais. Para montar o
 
 | Teste | O que prova |
 |---|---|
-| 489 testes automáticos (`bash tests/run_tests.sh`) | Os conectores (web, X, GitHub) e o padrão dos executores com respostas gravadas, sem internet; mesmas respostas criam o mesmo wiki, byte a byte, já com a configuração do Obsidian; tags fora da regra são recusadas; posts de redes sociais viram texto com autor, data e transcrição (com a API simulada); a verificação acusa link quebrado, citação solta, pasta faltando e ação errada no registro; a captura de fontes recusa endereço com senha ou chave e endereço interno; a ligação ao `CLAUDE.md` só acrescenta e nunca duplica |
+| 490 testes automáticos (`bash tests/run_tests.sh`) | Os conectores (web, X, GitHub) e o padrão dos executores com respostas gravadas, sem internet; mesmas respostas criam o mesmo wiki, byte a byte, já com a configuração do Obsidian; tags fora da regra são recusadas; posts de redes sociais viram texto com autor, data e transcrição (com a API simulada); a verificação acusa link quebrado, citação solta, pasta faltando e ação errada no registro; a captura de fontes recusa endereço com senha ou chave e endereço interno; a ligação ao `CLAUDE.md` só acrescenta e nunca duplica |
 | Os mesmos testes a cada versão | O workflow de release roda os testes e confere se a versão da marca bate com a do plugin antes de publicar |
 | Mac e Windows (20/12/2026) | A suíte inteira e a captura de verdade de um repositório do GitHub passam nos dois, numa máquina sem nada instalado |
 | Instalação real do zero (17/12/2026) | Plugin instalado deste repositório, wiki criado numa conversa nova e conferido arquivo por arquivo contra um wiki recriado com as mesmas respostas |

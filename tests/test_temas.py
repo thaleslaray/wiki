@@ -71,6 +71,19 @@ class TestDecidirSobreTema(Base):
         self.assertIn("video-vertical", W.read(self.root / "index.md"))
         self.assertEqual(T.pendentes(self.root), [])
 
+    def test_10b_aprovar_liga_as_paginas_de_estudo_de_volta(self):
+        s = self.propor("Vídeo vertical", ["a", "b"])
+        T.aprovar(self.root, s, HOJE)
+        for f in ("a", "b"):
+            texto = W.read(self.root / "sources" / f"{f}.md")
+            self.assertIn("## Temas", texto)
+            self.assertEqual(texto.count("[[video-vertical]]"), 1)
+        self.assertNotIn("[[video-vertical]]", W.read(self.root / "sources" / "c.md"))
+        c = self.propor("Corte", ["b", "c"])
+        T.juntar(self.root, c, "video-vertical", HOJE)
+        self.assertEqual(W.read(self.root / "sources" / "b.md").count("[[video-vertical]]"), 1)
+        self.assertIn("[[video-vertical]]", W.read(self.root / "sources" / "c.md"))
+
     def test_11_aprovar_com_outro_nome(self):
         s = self.propor("Skills como produto", ["a", "b"])
         p = T.aprovar(self.root, s, HOJE, nome="Edição de vídeo com skills")

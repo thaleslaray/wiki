@@ -2,6 +2,12 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.19.1 (21/12/2026)
+Aprovar um tema religa as páginas de estudo a ele. No wiki do dono, arquivar os 16 temas criados sem o sim dele deixou 59 páginas de estudo soltas e 79 com menos de 2 links, porque elas só se ligavam ao resto pelos temas.
+
+- **`wiki_temas.py aprovar` e `juntar` (num tema que já existe):** cada página de estudo do tema ganha a seção `## Temas` com o link para ele, sem repetir. Numa cópia do wiki do dono, aprovar os 23 temas propostos levou a nota de 0 a 86; sobram as páginas que não entraram em tema nenhum.
+- **Testes:** 1 novo. Suíte: 490.
+
 ## 1.19.0 (21/12/2026)
 A prova da síntese: só chega ao dono a síntese que passou em cinco testes. Pergunta do dono: "Como garanto que as sínteses sejam boas?".
 

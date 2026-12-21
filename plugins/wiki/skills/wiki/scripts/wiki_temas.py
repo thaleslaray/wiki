@@ -13,7 +13,8 @@ Regras:
   origem, do preço ou do jeito de divulgar (isca, grátis, pago). `--porque` diz o que elas ensinam.
 - Proposta precisa de 2 fontes ou mais, todas com página em sources/.
 - Aprovar cria `concepts/<slug>.md` como LISTA (`sintese: lista`): as fontes ligadas e uma linha de cada. Lista
-  não é síntese; a síntese só vem depois, com o sim do dono (operação 6 da skill).
+  não é síntese; a síntese só vem depois, com o sim do dono (operação 6 da skill). Cada página de estudo do tema
+  ganha, na seção "## Temas", o link de volta para ele (também ao juntar num tema que já existe).
 - As propostas ficam em `<wiki>/.wiki/temas-propostos.json`; a revisão da manhã mostra as pendentes.
 """
 from __future__ import annotations
@@ -119,6 +120,28 @@ def _indice(root: Path) -> None:
                    capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
+def ligar_fontes(root: Path, tema: str, fontes: list[str]) -> int:
+    """Cada página de estudo do tema aponta de volta para ele, na seção "## Temas" (criada no fim, se faltar)."""
+    feitas = 0
+    for f in fontes:
+        cam = root / "sources" / f"{f}.md"
+        texto = W.read(cam)
+        if re.search(r"\[\[" + re.escape(tema) + r"(\|[^\]]*)?\]\]", texto):
+            continue
+        linha = f"- [[{tema}]]"
+        m = re.search(r"^## Temas\s*$", texto, re.M)
+        if m:
+            fim = texto.find("\n## ", m.end())
+            fim = len(texto) if fim == -1 else fim
+            bloco = texto[:fim].rstrip("\n") + "\n" + linha + "\n"
+            texto = bloco + ("\n" + texto[fim:].lstrip("\n") if fim < len(texto) else "")
+        else:
+            texto = texto.rstrip("\n") + "\n\n## Temas\n\n" + linha + "\n"
+        cam.write_text(texto, encoding="utf-8")
+        feitas += 1
+    return feitas
+
+
 def _resumo(root: Path, f: str) -> str:
     fm, _, _ = W.parse_frontmatter(W.read(root / "sources" / f"{f}.md"))
     return ((fm or {}).get("summary") or "").strip()
@@ -140,6 +163,7 @@ def aprovar(root: Path, slug: str, hoje: str, nome: str | None = None) -> Path:
              + "\n".join(linhas) + "\n")
     destino.parent.mkdir(exist_ok=True)
     destino.write_text(W.set_frontmatter("---\ntitle: x\n---\n" + corpo, fm), encoding="utf-8")
+    ligar_fontes(root, p["slug"], p["fontes"])
     p.update(estado="aprovada", decidido_em=hoje)
     gravar(root, props)
     _indice(root)
@@ -162,6 +186,7 @@ def juntar(root: Path, slug: str, em: str, hoje: str) -> str:
                                    "updated": hoje})
         with cam.open("a", encoding="utf-8") as fh:
             fh.write("\n" + "\n".join(f"- [[{f}]]: {_resumo(root, f) or 'sem resumo'}" for f in p["fontes"]) + "\n")
+        ligar_fontes(root, em, p["fontes"])
         onde = f"o tema {em}"
     else:
         raise SystemExit(f"não achei a proposta nem o tema {em}")
