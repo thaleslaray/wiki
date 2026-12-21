@@ -811,6 +811,8 @@ com uma cor por pasta (conceitos, entidades, comparações, perguntas) e setas.
   falta sem mudar nada que já existe, e `aplicar --grafo-padrao` troca o grafo pelo do modelo, guardando
   o antigo em `graph.json.antes`. Com o Obsidian aberto, diga para fechar (Cmd+Q) e abrir de novo.
 - **Nunca edite à mão** os arquivos de `.obsidian/`.
+- **Com o Obsidian aberto, mudar `.obsidian/` não adianta:** ele grava por cima a configuração que tem na
+  memória. Feche o Obsidian (com o sim do dono) antes do `wiki_obsidian.py aplicar` e abra depois com `abrir`.
 - Sincronização entre máquinas e o Obsidian sem interface (servidores): `references/obsidian.md`.
 
 ## Armadilhas
