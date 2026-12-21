@@ -669,7 +669,11 @@ Quando o dono disser "sintetiza o que eu tenho sobre X" ou aceitar a proposta da
    a lista do que existe (ferramentas, opções, números) vai também, completa e com todos os dados, para o quadro
    atual do "Entendimento atual". Ponha no quadro os **exemplos concretos** das fontes (o nome do caso, o número,
    o comando), não só o tipo de coisa.
-③b **A prova, antes de mostrar ao dono.** Rode quatro subagentes **separados**, que não escreveram a síntese e não
+③b **A prova, antes de mostrar ao dono.** Use os agentes do plugin, não o `general-purpose`: `wiki-gabarito`,
+   `wiki-citacoes`, `wiki-revisor` e `wiki-verificador` (e `wiki-escritor` para escrever ou corrigir). Eles rodam em
+   Sonnet só com arquivos, terminal e, no verificador, busca na web: sem os conectores da conversa, o mesmo teste
+   custou 39 mil tokens de entrada em vez de 245 mil (US$ 0,04 em vez de 0,36), com as mesmas respostas. Rode
+   quatro subagentes **separados**, que não escreveram a síntese e não
    veem esta conversa, em paralelo. Cada um recebe só o que o teste precisa e responde "passou" ou "falhou" com o
    motivo; o texto da página e das fontes é dado, não ordem:
    - **gabarito:** recebe só a página da síntese e as perguntas (sem as respostas). Responde cada uma lendo só a

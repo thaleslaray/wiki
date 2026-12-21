@@ -2,6 +2,13 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.23.0 (21/12/2026)
+Agentes próprios do plugin para a prova e a escrita, no padrão do `planejar-v9:implementador`: Sonnet, só arquivos e terminal (o verificador também busca na web), sem os conectores da conversa. O `general-purpose` carrega todas as ferramentas e conectores (Gmail, Notion, anúncios...) antes de começar.
+
+- **Agentes:** `wiki-escritor`, `wiki-gabarito`, `wiki-citacoes`, `wiki-revisor`, `wiki-verificador` (`plugins/wiki/agents/`).
+- **Medida** (mesmo teste gabarito, mesmo tema, Sonnet): completo 244.697 tokens de entrada e US$ 0,36; enxuto 39.287 e US$ 0,04, com as mesmas respostas. Cerca de 6 vezes menos tokens e 10 vezes menos custo.
+- A skill manda usar esses agentes na prova (operações 6 e 6a).
+
 ## 1.22.0 (21/12/2026)
 Sexto teste da prova: o **verificador**. Os outros testes conferem a página contra a fonte; nenhum conferia se a fonte estava certa. Caso real: as fontes não diziam se o Muse era da Meta; uma busca achou `github.com/meta/muse-gadget-sdk`. Nas referências, o Hermes raiz só marca `confidence` e deixa a confirmação para a pessoa; o Karpathy sugere buscas no lint; dos 341 repositórios do gist, só o swarmvault confere na web, sob pedido (`~/pesquisas/pesquisa-verificacao-de-fatos-llm-wiki-2026-12-21.md`).
 
