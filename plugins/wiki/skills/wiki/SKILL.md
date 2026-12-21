@@ -83,7 +83,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_commit.py "mensagem" [--so ARQ ...]` | salva um ponto no histórico do git local (cria o repositório se faltar); com `--so`, só os arquivos dados; nunca envia nada para fora |
 | `wiki_preparar.py [--sem-rede] [--conector x]` | o preparo: confere, testando de verdade, o que cada conector e executor precisa (programa, chave, autorização, extensão do Chrome, rodada da noite) e diz o que precisa do dono, um item por vez; nunca mostra o valor de uma chave |
 | `wiki_configurar.py [--todos]` | o cardápio: o que o wiki já lê sem configurar nada e, numerado, o que dá para ligar (trazer sozinho os salvos, ações em nome do dono, programas, reservas pagas, rodada da noite, executores), cada um com o ganho, o custo e o que o dono faz; não grava nada |
-| `wiki_temas.py propor \| listar \| aprovar \| juntar \| cortar` | temas propostos: o agente propõe um tema pelo que as fontes ensinam; o dono aprova, junta, renomeia ou corta na revisão; aprovado, nasce como lista (`sintese: lista`) |
+| `wiki_temas.py propor \| listar \| aprovar \| juntar \| cortar` | temas propostos: o agente propõe um tema pelo que as fontes ensinam; o dono aprova, junta, renomeia ou corta na revisão; aprovado, nasce pendente e o agente escreve a página de conceito (operação 6a) |
 | `wiki_sintese.py origens \| gabarito \| registrar \| prova \| avaliacao TEMA` | a prova da síntese: origens independentes, perguntas-gabarito, os testes dos agentes (gabarito, citações, revisor), a estrutura e a avaliação do dono; só a síntese que passou vai ao dono |
 | `wiki_segredos.py listar \| cofre` | o cofre do wiki: diz quais chaves existem e onde (Chaves do macOS, Gerenciador de Credenciais do Windows, secret-tool no Linux, ou arquivo protegido), nunca o valor |
 | `conectores/doctor.py [--conector x] [--ao-vivo] [--resumo]` | o que cada conector tem pronto, o que falta e quanto cada caminho acertou |
@@ -557,8 +557,8 @@ Quando o dono pedir a revisão ("o que tenho para decidir", "revisão do wiki") 
    `aplicado` ou `nao-vou-aplicar` (aceitam `nota='...'`); grave com o `wiki_decidir.py`.
 ④ **Temas propostos:** a seção mostra os temas que o agente propôs, cada um com as fontes e o que elas ensinam em
    comum. O dono responde `aprovar`, `aprovar nome='...'`, `juntar em='outro-tema'` ou `cortar`; grave com o
-   `wiki_decidir.py` (ele chama o `wiki_temas.py`). Aprovado, o tema nasce como **lista** (`sintese: lista`): as
-   fontes e uma linha de cada. Lista não é síntese.
+   `wiki_decidir.py` (ele chama o `wiki_temas.py`). Aprovado, o tema nasce **pendente** (`sintese: pendente`) e
+   você segue logo a operação 6a: a página explica o tema; uma lista de fontes não serve ao dono.
 ④a Tema que cresceu: se a revisão propõe sintetizar ou dividir, pergunte uma vez; com o sim, siga a operação 6.
 ④b **Seção "Do X"** (só aparece em wiki com o conector do X em uso; cada conector com rodada da noite ganha a sua): mostre como está. Ela vem da rodada da
    noite (`conectores/x/rotina.py`), que guarda em `raw/` os salvos e as curtidas novos e cuida do post isca.
@@ -607,6 +607,34 @@ Quando o dono pedir a revisão ("o que tenho para decidir", "revisão do wiki") 
 Nunca decida pelo dono nem grave `decisao` à mão. A única decisão automática é a do script: fonte que fica
 nova por mais de 7 dias vira "guardar" sozinha, e nada é apagado.
 
+### 6a. Explicar um tema aprovado (página de conceito)
+
+Logo depois que o dono aprova um tema, ou quando ele pede "explica o tema X". Formato do Hermes; plano antes, como
+no `compile` do Lipowczan. A página explica o assunto: definição, o que se sabe hoje, o que falta.
+
+① Leia as páginas de estudo do tema (as da seção "Fontes" da página e as ligadas a ela) e rode
+   `wiki_sintese.py origens <tema>`.
+② **Mostre o plano e espere o OK**, numa mensagem curta: a definição proposta (2 a 3 frases), as 3 a 6 ideias
+   principais que as fontes ensinam juntas (cada uma com um exemplo concreto e a fonte), as contradições e o que as
+   fontes não respondem. O dono aprova ou corrige. Com menos de 2 origens independentes, diga isso no plano.
+②b Guarde de 3 a 6 perguntas-gabarito (`wiki_sintese.py gabarito <tema> --perguntas ARQ`), como na operação 6.
+③ Escreva na página, antes de "## Fontes", nesta ordem:
+   - `## Definição`: o que é, em até 5 linhas, sem nota (é a sua leitura das fontes);
+   - `## O que se sabe hoje`: as ideias em lista ou tabela, cada uma com o exemplo concreto (nome do caso, número,
+     comando) e nota de rodapé;
+   - `## Questões em aberto`: o que as fontes não respondem, ou que discordam (as duas posições);
+   - `## Temas ligados`: `[[...]]` para os temas e entidades que conversam com este.
+   Tire o aviso "A explicação vem a seguir" do topo.
+③b **A prova**, como na operação 6 (os três agentes separados: gabarito, citações, revisor), com
+   `wiki_sintese.py prova <tema> --conceito`. Só mostre ao dono a página que passou. Passou: grave
+   `sintese: conceito` no cabeçalho. Duas voltas sem passar: diga ao dono o que faltou, em uma linha.
+④ Mostre a página e pergunte uma vez se ela ensina o tema batendo o olho; grave com `wiki_sintese.py avaliacao`.
+   Depois `wiki_lint.py`, `wiki_index.py`, `## [AAAA-MM-DD] update | conceito explicado: <tema>` no `log.md` e
+   `wiki_commit.py`.
+
+A síntese completa (operação 6) vem depois, quando o tema crescer: ela acrescenta o quadro atual, os acréscimos
+por fonte e as contradições em detalhe, sobre a página de conceito.
+
 ### 6. Síntese de um tema
 
 Quando o dono disser "sintetiza o que eu tenho sobre X" ou aceitar a proposta da revisão:
@@ -621,7 +649,7 @@ Quando o dono disser "sintetiza o que eu tenho sobre X" ou aceitar a proposta da
    quantas origens independentes (a saída do `origens`), as contradições e as lacunas que achou. **O plano pode
    concluir "ainda não dá"** e deve, se o `origens` sair com menos de 2, se tudo for post de rede social sem
    nada que confirme, ou se as fontes não respondem a mesma pergunta. Nesse caso diga o que falta (mais uma fonte
-   independente, um teste) e não escreva: a página continua lista.
+   independente, um teste) e não escreva: a página continua de conceito.
 ②b **Perguntas-gabarito, antes de escrever:** tire das páginas de estudo de 3 a 6 perguntas que o tema precisa
    responder para quem vai usar (qual ferramenta faz o quê, quanto custa, como se instala, onde falha, o número
    que importa), cada uma com a resposta certa e a fonte. Grave num arquivo temporário (fora do wiki) como lista
@@ -649,7 +677,7 @@ Quando o dono disser "sintetiza o que eu tenho sobre X" ou aceitar a proposta da
    --detalhe "..."` e rode `wiki_sintese.py prova <tema>`, que confere ainda as origens e a estrutura (as seis
    seções, o quadro atual, nota em cada afirmação, o tamanho do "Entendimento atual"). **Só mostre ao dono a
    síntese cuja prova passou.** Falhou: corrija o que o teste apontou e rode de novo só o teste que falhou e a
-   `prova`; depois de duas voltas sem passar, a página volta a ser lista (`sintese: lista`) e você diz ao dono
+   `prova`; depois de duas voltas sem passar, a página continua de conceito (`sintese: conceito`) e você diz ao dono
    por quê, em uma linha.
 ④b **Medir:** mostre a síntese e pergunte uma vez: "Essa síntese te ensina o tema batendo o olho? (sim, ou não e
    por quê)". Grave com `wiki_sintese.py avaliacao <tema> --dono sim|nao --motivo "..."`: ele põe a resposta ao

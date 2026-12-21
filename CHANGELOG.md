@@ -2,6 +2,15 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.21.0 (21/12/2026)
+O tema aprovado nasce explicando. A fase de "lista de fontes" (1.18.0) não servia ao dono: "pra que serve o conceito, se ele não explica nada e só junta fontes". Nenhuma referência tem essa fase: o Hermes põe definição, o que se sabe hoje, questões em aberto e conceitos ligados; o Lipowczan (`compile`) mostra o plano e escreve um artigo; o Grid nasce com a síntese; o Heptabase diz que o que só lista tópicos "não está terminado".
+
+- **Aprovar** deixa o tema `sintese: pendente`, e a skill segue logo a **operação 6a**: plano curto (definição, 3 a 6 ideias com exemplo e fonte, contradições, lacunas) e o OK do dono, como no Lipowczan; depois a página no formato do Hermes (`## Definição`, `## O que se sabe hoje`, `## Questões em aberto`, `## Temas ligados`).
+- **Prova do conceito:** `wiki_sintese.py prova <tema> --conceito` confere o formato do Hermes, nota em cada ideia e as origens, junto dos três agentes; passou, a página vira `sintese: conceito`.
+- **Verificação** avisa tema aprovado ainda sem explicação.
+- A síntese completa (operação 6) continua para depois, quando o tema crescer.
+- **Testes:** 4 novos. Suíte: 498.
+
 ## 1.20.0 (21/12/2026)
 Nome descritivo nas páginas de estudo, no padrão do Hermes. No grafo do Obsidian, que mostra o nome do arquivo, as páginas apareciam como `x-ecapridev-2133412119198449795`: a página copiava o nome da fonte, e os conectores nomeiam a fonte pelo código do post. Nenhuma referência (Hermes, Lipowczan, Grid, Heptabase, os repositórios do gist) usa código no nome da página.
 

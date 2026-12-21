@@ -229,6 +229,9 @@ def main() -> int:
                 if data.get(k) and date_of(data[k]) is None:
                     add("error", "fila", rp, f"{k} não é uma data no formato AAAA-MM-DD: {data[k]!r}")
 
+        if rp.startswith("concepts/") and str(data.get("sintese", "")).strip() == "pendente":
+            add("warn", "sintese", rp, "tema aprovado ainda sem explicação (sintese: pendente)",
+                "escreva a página de conceito (operação 6a da skill: plano, OK do dono, prova)")
         # síntese por tema (conceitos com 3 fontes ou mais)
         sintese_completa = False
         if rp.startswith("concepts/") and len(srcs) >= R.SINTESE_MIN:

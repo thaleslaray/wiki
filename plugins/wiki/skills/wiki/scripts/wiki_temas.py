@@ -12,8 +12,9 @@ Regras:
 - O tema sai do CONTEÚDO que as fontes ensinam em comum (ferramenta, técnica, assunto). Nunca do formato, da
   origem, do preço ou do jeito de divulgar (isca, grátis, pago). `--porque` diz o que elas ensinam.
 - Proposta precisa de 2 fontes ou mais, todas com página em sources/.
-- Aprovar cria `concepts/<slug>.md` como LISTA (`sintese: lista`): as fontes ligadas e uma linha de cada. Lista
-  não é síntese; a síntese só vem depois, com o sim do dono (operação 6 da skill). Cada página de estudo do tema
+- Aprovar cria `concepts/<slug>.md` com `sintese: pendente`: o cabeçalho, as fontes e uma linha de cada. Em seguida
+  o agente escreve a explicação no formato do Hermes (operação 6a da skill: plano, OK do dono, texto, prova), e a
+  página passa a `sintese: conceito`. Página pendente é aviso na verificação. Cada página de estudo do tema
   ganha, na seção "## Temas", o link de volta para ele (também ao juntar num tema que já existe).
 - As propostas ficam em `<wiki>/.wiki/temas-propostos.json`; a revisão da manhã mostra as pendentes.
 """
@@ -157,10 +158,10 @@ def aprovar(root: Path, slug: str, hoje: str, nome: str | None = None) -> Path:
         raise SystemExit(f"já existe concepts/{p['slug']}.md: use juntar --em {p['slug']}")
     linhas = [f"- [[{f}]]: {_resumo(root, f) or 'sem resumo'}" for f in p["fontes"]]
     fm = {"title": p["nome"], "created": hoje, "updated": hoje, "type": "concept", "tags": _tags(root, p["fontes"]),
-          "sources": _raws(root, p["fontes"]), "summary": p["porque"], "confidence": "low", "sintese": "lista"}
-    corpo = (f"# {p['nome']}\n\n> Lista do tema, aprovada pelo dono em {hoje}. Ainda não é síntese: a síntese vem "
-             f"depois, com o sim do dono.\n\n**O que estas fontes ensinam em comum:** {p['porque']}\n\n## Fontes\n\n"
-             + "\n".join(linhas) + "\n")
+          "sources": _raws(root, p["fontes"]), "summary": p["porque"], "confidence": "low", "sintese": "pendente"}
+    corpo = (f"# {p['nome']}\n\n> Tema aprovado pelo dono em {hoje}. A explicação (definição, o que se sabe hoje, "
+             f"questões em aberto) vem a seguir, depois do plano aprovado e da prova.\n\n"
+             f"**O que estas fontes ensinam em comum:** {p['porque']}\n\n## Fontes\n\n" + "\n".join(linhas) + "\n")
     destino.parent.mkdir(exist_ok=True)
     destino.write_text(W.set_frontmatter("---\ntitle: x\n---\n" + corpo, fm), encoding="utf-8")
     ligar_fontes(root, p["slug"], p["fontes"])

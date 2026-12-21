@@ -179,5 +179,59 @@ class TestProva(Base):
         self.assertIn("avaliação do dono: video: ensina (entendi tudo); a prova não passou; DISCORDAM", log)
 
 
+CONCEITO = """# Vídeo vertical
+
+## Definição
+
+Cortar, legendar e pôr efeito em vídeo curto pedindo ao agente, sem abrir editor.
+
+## O que se sabe hoje
+
+- **arcads-cut:** 15 estilos de corte por comando, de graça.[^1]
+- **Skills de Reels:** legenda dinâmica e texto atrás da cabeça, a R$ 113 cada.[^2]
+
+## Questões em aberto
+
+Ninguém mediu quanto tempo se ganha.
+
+## Temas ligados
+
+- [[edicao]]
+
+## Fontes
+
+- [[a]]
+
+[^1]: raw/articles/a.md:1-3
+[^2]: raw/articles/b.md:1-3
+"""
+
+
+class TestConceito(Base):
+    def setUp(self):
+        super().setUp()
+        self.raws = [self.raw("a", "https://x.com/fulano/status/1"), self.raw("b", "https://example.com/b")]
+
+    def test_30_conceito_no_formato_do_hermes_passa(self):
+        self.tema(self.raws, CONCEITO)
+        self.assertEqual(Y.estrutura_conceito(self.root, "video")["falhas"], [])
+
+    def test_31_lista_de_fontes_nao_passa(self):
+        self.tema(self.raws, "# Vídeo\n\n## Fontes\n\n- [[a]]: resumo\n- [[b]]: resumo\n")
+        falhas = Y.estrutura_conceito(self.root, "video")["falhas"]
+        self.assertTrue(any("Definição" in f for f in falhas))
+        self.assertTrue(any("O que se sabe hoje" in f for f in falhas))
+
+    def test_32_ideia_sem_nota_nao_passa(self):
+        self.tema(self.raws, CONCEITO.replace("de graça.[^1]", "de graça."))
+        self.assertTrue(any("sem nota" in f for f in Y.estrutura_conceito(self.root, "video")["falhas"]))
+
+    def test_33_prova_do_conceito_diz_conceito(self):
+        self.tema(self.raws, CONCEITO)
+        r = rodar("prova", "video", "--conceito", "--wiki", str(self.root))
+        self.assertIn("Prova do conceito de video", r.stdout)
+        self.assertIn("estrutura: ok", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

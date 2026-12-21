@@ -111,12 +111,12 @@ lint como decisão: buscar o texto inteiro ou aceitar como está.
 - **Criar página de entidade** (pessoa, empresa, produto) quando ela aparece em 2 ou mais fontes, ou é central em uma.
 - **Tema (conceito) só com o sim do dono:** o agente propõe (`wiki_temas.py propor`) e o dono aprova na revisão.
   O tema sai do conteúdo que as fontes ensinam em comum, nunca do formato, da origem, do preço ou do jeito de
-  divulgar. Aprovado, nasce como lista (`sintese: lista`): lista não é síntese.
+  divulgar. Aprovado, o agente escreve logo a página de conceito (plano antes, depois a prova).
 - **Acrescentar a uma página existente** quando a fonte fala de algo já coberto.
 - **Não criar página** para menção de passagem, detalhe menor ou assunto fora do domínio.
 - **Síntese completa** quando o tema aprovado chega a 3 fontes (as do cabeçalho e as páginas de estudo ligadas):
   a revisão da manhã propõe, e o agente só escreve com o sim do dono, lendo as páginas de estudo. O plano pode
-  concluir "ainda não dá" (fontes da mesma origem, só redes sociais): a página continua lista e diz o que falta.
+  concluir "ainda não dá" (fontes da mesma origem, só redes sociais): a página continua de conceito e diz o que falta.
 - **Dividir** a página que passar de ~200 linhas, com links entre as partes. Conceito com síntese completa
   não divide pelo tamanho: divide quando passa de 40 fontes, com o sim do dono.
 - **Arquivar** a página totalmente superada: mover para `_archive/` e tirar do índice.
@@ -128,7 +128,10 @@ Uma página por entidade relevante: o que é; fatos e datas; relações com outr
 
 ## Concept Pages
 
-Uma página por conceito: definição; o que se sabe hoje; questões em aberto; conceitos relacionados.
+Uma página por conceito (tema aprovado pelo dono), no formato do Hermes: `## Definição`, `## O que se sabe hoje`
+(as ideias com os exemplos das fontes e nota em cada afirmação), `## Questões em aberto`, `## Temas ligados` e
+`## Fontes`. Nasce `sintese: pendente` e passa a `sintese: conceito` quando a explicação passa na prova. Página que
+só lista fontes não está pronta.
 
 Com 3 fontes ou mais, e o sim do dono, a página ganha a síntese completa, nesta ordem:
 

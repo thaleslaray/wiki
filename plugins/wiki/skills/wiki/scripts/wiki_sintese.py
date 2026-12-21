@@ -5,7 +5,8 @@ uso:
   wiki_sintese.py origens TEMA                   quantas origens independentes o tema tem (antes do plano)
   wiki_sintese.py gabarito TEMA --perguntas ARQ  guarda as perguntas que o tema precisa responder (antes de escrever)
   wiki_sintese.py registrar TEMA --teste gabarito|citacoes|revisor --passou sim|nao [--detalhe "..."]
-  wiki_sintese.py prova TEMA                     confere a estrutura e as origens e junta os testes dos agentes
+  wiki_sintese.py prova TEMA [--conceito]        confere a estrutura e as origens e junta os testes dos agentes
+                                                 (--conceito: a página de conceito do Hermes, a do tema recém-aprovado)
   wiki_sintese.py avaliacao TEMA --dono sim|nao [--motivo "..."]
 
 Os cinco testes:
@@ -41,6 +42,8 @@ MIN_PERGUNTAS = 3
 MAX_LINHAS_ENTENDIMENTO = 45
 MIN_PALAVRAS_AFIRMACAO = 8
 SECOES_COM_NOTA = ("Entendimento atual", "Convergências e divergências", "Contradições e alertas")
+SECOES_CONCEITO = ("Definição", "O que se sabe hoje", "Questões em aberto", "Temas ligados")
+MAX_LINHAS_DEFINICAO = 5
 REDES = ("x.com", "twitter.com", "instagram.com", "youtube.com", "tiktok.com", "t.me", "github.com", "linkedin.com")
 
 
@@ -136,6 +139,34 @@ def _secoes(body: str) -> dict[str, list[str]]:
     return out
 
 
+def estrutura_conceito(root: Path, tema: str) -> dict:
+    """A página de conceito no formato do Hermes: definição curta, o que se sabe hoje (com exemplos e nota em cada
+    afirmação), questões em aberto e temas ligados."""
+    _, body, _ = W.parse_frontmatter(W.read(pagina(root, tema)))
+    secoes = _secoes(body)
+    falhas = [f"falta a seção {s}" for s in SECOES_CONCEITO if s not in secoes]
+    defi = [l for l in secoes.get("Definição", []) if l.strip()]
+    if "Definição" in secoes and not defi:
+        falhas.append("a Definição está vazia")
+    if len(defi) > MAX_LINHAS_DEFINICAO:
+        falhas.append(f"a Definição tem {len(defi)} linhas (até {MAX_LINHAS_DEFINICAO})")
+    sabe = [l.strip() for l in secoes.get("O que se sabe hoje", []) if l.strip()]
+    itens = [l for l in sabe if re.match(r"^(\||[-*]\s|\d+\.\s)", l) and not re.match(r"^\|[-:\s|]+\|$", l)]
+    if "O que se sabe hoje" in secoes and len(itens) < 2:
+        falhas.append("O que se sabe hoje precisa de pelo menos 2 ideias em lista ou tabela, com os exemplos das fontes")
+    sem_nota = [l for l in sabe if len(re.findall(r"\w+", l)) >= MIN_PALAVRAS_AFIRMACAO and "[^" not in l
+                and not l.startswith(("#", ">")) and not re.match(r"^\|[-:\s|]+\|$", l)]
+    if sem_nota:
+        falhas.append(f"{len(sem_nota)} afirmação(ões) sem nota de rodapé, por exemplo: {sem_nota[0][:70]}")
+    usadas = set(re.findall(r"\[\^([^\]]+)\](?!:)", body))
+    definidas = set(re.findall(r"^\[\^([^\]]+)\]:", body, re.M))
+    if usadas - definidas:
+        falhas.append("notas usadas e não definidas: " + ", ".join(sorted(usadas - definidas)[:5]))
+    if "Questões em aberto" in secoes and not [l for l in secoes["Questões em aberto"] if l.strip()]:
+        falhas.append("Questões em aberto está vazia (se não há, diga por quê)")
+    return {"passou": not falhas, "falhas": falhas}
+
+
 def estrutura(root: Path, tema: str) -> dict:
     _, body, _ = W.parse_frontmatter(W.read(pagina(root, tema)))
     falhas = [f"falta a seção {s}" for s in R.secoes_faltando(body)]
@@ -167,9 +198,9 @@ def estrutura(root: Path, tema: str) -> dict:
 
 
 # ---------------------------------------------------------------- prova
-def prova(root: Path, tema: str) -> dict:
+def prova(root: Path, tema: str, conceito: bool = False) -> dict:
     d = carregar(root, tema)
-    o, e = origens(root, tema), estrutura(root, tema)
+    o, e = origens(root, tema), (estrutura_conceito(root, tema) if conceito else estrutura(root, tema))
     testes = {"origens": {"passou": o["passou"], "detalhe": f"{o['origens']} origem(ns) independente(s) em "
                           f"{o['fontes']} fonte(s)" + (", só redes sociais" if o["so_redes_sociais"] else "")},
               "estrutura": {"passou": e["passou"], "detalhe": "; ".join(e["falhas"]) or "ok"}}
@@ -184,11 +215,11 @@ def prova(root: Path, tema: str) -> dict:
     d["ultima_prova"] = {"quando": dt.date.today().isoformat(), "passou": passou,
                          "testes": {k: v["passou"] for k, v in testes.items()}}
     gravar(root, tema, d)
-    return {"tema": tema, "passou": passou, "testes": testes, "origens": o}
+    return {"tema": tema, "passou": passou, "testes": testes, "origens": o, "tipo": "conceito" if conceito else "síntese"}
 
 
 def texto_da_prova(r: dict) -> str:
-    linhas = [f"Prova da síntese de {r['tema']}: " + ("PASSOU, pode mostrar ao dono." if r["passou"] else
+    linhas = [f"Prova d{'o conceito' if r.get('tipo') == 'conceito' else 'a síntese'} de {r['tema']}: " + ("PASSOU, pode mostrar ao dono." if r["passou"] else
                                                      "NÃO PASSOU, não mostre ainda.")]
     for k in ("origens", "estrutura", "gabarito", "citacoes", "revisor"):
         v = r["testes"][k]
@@ -208,6 +239,7 @@ def main() -> int:
     ap.add_argument("--motivo", default="")
     ap.add_argument("--wiki")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--conceito", action="store_true", help="com prova: a página de conceito (formato do Hermes)")
     a = ap.parse_args()
     root = W.wiki_root(a.wiki)
     tema = a.tema.split("/")[-1]
@@ -249,7 +281,7 @@ def main() -> int:
         print(f"{a.teste}: {'passou' if a.passou == 'sim' else 'falhou'}.")
         return 0
     if a.acao == "prova":
-        r = prova(root, tema)
+        r = prova(root, tema, a.conceito)
         print(json.dumps(r, ensure_ascii=False, indent=1) if a.json else texto_da_prova(r), end="")
         return 0 if r["passou"] else 1
     if a.acao == "avaliacao":
