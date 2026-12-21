@@ -684,6 +684,8 @@ Quando o dono disser "sintetiza o que eu tenho sobre X" ou aceitar a proposta da
      posições; nada foi escolhido em silêncio; nenhuma repetição virou consenso. Passa sem nenhum desses problemas.
      Só cobra o que está escrito numa página de estudo (com o arquivo e a frase) e não cobra cada número: a página
      de tema resume. Exemplo marcado "ilustrativo deste wiki" pode entrar, com a marca e sem nota.
+     Fato que o verificador conferiu fora das fontes (com nota para a fonte nova em `raw/`) também vale, mesmo
+     sem estar numa página de estudo.
    - **verificador:** recebe a página e acesso à busca (Exa, Firecrawl ou `/search`). Escolhe de 3 a 6 fatos que
      mais pesam no tema e que a fonte pode ter errado ou que envelhecem: quem é o dono ou o autor, o que a coisa é,
      preço, versão, licença, número de destaque. Confere cada um **fora das fontes do wiki**, de preferência na fonte
