@@ -37,7 +37,13 @@ async def ler(min_id: int, limite: int | None) -> None:
         wp = getattr(getattr(m, "media", None), "webpage", None)
         if getattr(wp, "url", None):
             urls.append(wp.url)
-        msgs.append({"id": m.id, "data": m.date.isoformat(), "texto": m.message or "",
+        de = ""
+        if m.forward:
+            ch, quem = getattr(m.forward, "chat", None), getattr(m.forward, "sender", None)
+            de = (getattr(ch, "title", "") or getattr(ch, "username", "") or
+                  " ".join(x for x in (getattr(quem, "first_name", ""), getattr(quem, "last_name", "")) if x) or
+                  getattr(quem, "username", "") or getattr(m.fwd_from, "from_name", "") or "")
+        msgs.append({"id": m.id, "data": m.date.isoformat(), "texto": m.message or "", "de": de,
                      "urls": list(dict.fromkeys(u.rstrip(".,;") for u in urls)), "encaminhada": m.fwd_from is not None})
     await c.disconnect()
     print(json.dumps({"ok": True, "mensagens": msgs}, ensure_ascii=False))
