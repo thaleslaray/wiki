@@ -202,7 +202,10 @@ corrija o que ele disse e rode de novo.
    peça ao dono só o primeiro item, siga o "Como" dele e rode de novo. Chave nunca pelo chat (veja "Chaves e
    senhas"). Item `opcional` não se pede: só se diz que existe. Também quando o dono perguntar se está tudo pronto.
 7c. **O que dá para ligar** (o passo depois da instalação; o dono não sabe o que existe): rode
-   `python3 "$S/wiki_configurar.py"` e mostre a saída como está. Faça **uma pergunta só**: "Quer ligar algum? Diga os
+   `python3 "$S/wiki_configurar.py"` e mostre a saída como está, com as **três partes**: o que o wiki lê sem
+   configurar nada, o que **já está ligado** neste computador (um conector ou executor por linha) e o que dá para
+   ligar. Não resuma nem corte a parte do que já está ligado: é ela que mostra ao dono o que foi configurado.
+   Faça **uma pergunta só**: "Quer ligar algum? Diga os
    números, ou 'depois'." Para cada número escolhido, um por vez: siga o LEIAME do conector (ou do executor), mostre o
    comando antes de rodar, peça o sim de novo para ação em nome do dono e para executor (que agem fora do wiki), e
    chave nunca pelo chat. No fim, rode o `wiki_preparar.py` e diga o que ficou pronto. "Depois" não se pergunta de

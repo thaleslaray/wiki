@@ -77,7 +77,7 @@ def partes_do_conector(nome: str) -> list[dict]:
         partes.append(g)
     for acao, texto in (man.get("acoes_em_nome_do_dono") or {}).items():
         partes.append({"conector": nome, "fonte": r, "tipo": "acao", "o_que": texto, "custo": "grátis",
-                       "ligado": N.ligado(nome, acao)})
+                       "ligado": N.ligado(nome, acao), "acao": acao})
     vistos = set()
     for lista in man.get("etapas", {}).values():
         for c in lista:
@@ -142,8 +142,47 @@ def cardapio() -> dict:
             "ja_ligado": [p for p in partes if p["ligado"]]}
 
 
+def curto(p: dict) -> str:
+    """O nome curto de uma parte, para a lista do que já está ligado."""
+    if p["tipo"] == "entrada":
+        return "trazer sozinho os " + " e ".join(p.get("tipos") or ["seus itens"])
+    if p["tipo"] == "programa":
+        return f"programa {p.get('programa', '')}".strip()
+    if p["tipo"] == "chave":
+        return "reserva paga"
+    if p["tipo"] == "rodada":
+        return "rodada da noite"
+    if p["tipo"] == "executor":
+        return f"ligado, {p['fonte']}"
+    grupo, _, acao = p.get("acao", "").partition(".")
+    antes = p["o_que"].split(":")[0] if ":" in p["o_que"][:25] else grupo
+    return f"{antes} ({acao.replace('_', ' ')})" if acao else p["o_que"][:48]
+
+
+def ligado_por_fonte(c: dict) -> list[str]:
+    """Uma linha por conector (e uma por executor) com o que já está ligado."""
+    grupos: dict = {}
+    progs: dict = {}
+    for p in c["ja_ligado"]:
+        nome = f"Executor {p['conector'].split()[-1]}" if p["tipo"] == "executor" else p["fonte"]
+        grupos.setdefault(nome, [])
+        if p["tipo"] == "programa":
+            for prog in str(p.get("programa", "")).split(", "):
+                if prog and prog not in progs.setdefault(nome, []):
+                    progs[nome].append(prog)
+        else:
+            grupos[nome].append(curto(p))
+    linhas = []
+    for nome, partes in grupos.items():
+        if progs.get(nome):
+            partes = partes + ["programas " + ", ".join(progs[nome])]
+        linhas.append(f"- {nome}: " + "; ".join(partes))
+    return linhas
+
+
 def em_texto(c: dict, todos: bool = False) -> str:
     linhas = ["O que o seu wiki já lê, sem configurar nada:"] + [f"- {p}" for p in c["pronto_sem_configurar"]]
+    linhas += ["", "Já ligado neste computador:"] + (ligado_por_fonte(c) or ["- nada ainda"])
     if c["da_para_ligar"]:
         linhas += ["", "Dá para ligar (opcional; diga os números):"]
         for p in c["da_para_ligar"]:
@@ -156,9 +195,7 @@ def em_texto(c: dict, todos: bool = False) -> str:
     if c.get("uma_vez"):
         linhas += ["", "Dá para fazer uma vez, quando quiser:"] + [f"- {p['fonte']}: {p['o_que']}" for p in c["uma_vez"]]
     if todos and c["ja_ligado"]:
-        linhas += ["", "Já ligado:"] + [f"- {p['fonte']}: {p['o_que']}" for p in c["ja_ligado"]]
-    elif c["ja_ligado"]:
-        linhas += ["", f"Já ligado: {len(c['ja_ligado'])} partes (veja com --todos)."]
+        linhas += ["", "Já ligado, em detalhe:"] + [f"- {p['fonte']}: {p['o_que']}" for p in c["ja_ligado"]]
     linhas += ["", "Depois de ligar, o preparo testa de verdade: peça \"está tudo pronto para usar?\"."]
     return "\n".join(linhas) + "\n"
 

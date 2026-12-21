@@ -2,6 +2,13 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.17.1 (20/12/2026)
+O cardápio mostra também o que já está ligado. Na reinstalação do dono, com as chaves e opções guardadas, ele listou só as duas rodadas da noite que faltavam, e o dono achou que nada tinha sido configurado.
+
+- **"Já ligado neste computador"** sempre aparece: uma linha por conector (trazer sozinho os salvos, post isca, rodada da noite, reserva paga, programas) e uma por executor ligado. Sem nada ligado, diz "nada ainda". O detalhe de cada parte continua em `--todos`.
+- **Skill, passo 7c:** mostrar as três partes como saem, sem cortar a do que já está ligado.
+- **Testes:** 3 novos (a linha do X com o que está ligado, o executor ligado, "nada ainda"). Suíte: 464.
+
 ## 1.17.0 (20/12/2026)
 O passo depois da instalação: o aluno fica sabendo o que dá para ligar. Pedido do dono: "um aluno novo não vai saber que pode configurar tudo nem o que tem disponível".
 

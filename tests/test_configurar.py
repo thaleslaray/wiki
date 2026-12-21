@@ -95,6 +95,28 @@ class TestCardapio(Troca):
         self.assertIn("diga os números", t)
         self.assertIn("está tudo pronto para usar?", t)
 
+    def test_09_texto_sempre_mostra_o_que_ja_esta_ligado_por_conector(self):
+        self.trocar(chaves={"X_CLIENT_ID"}, ligado={"x:isca.ler_dm"}, agendada=True)
+        t = C.em_texto(C.cardapio())
+        self.assertIn("Já ligado neste computador:", t)
+        linha_x = next(linha for linha in t.splitlines() if linha.startswith("- Posts do X:") and "trazer sozinho" in linha)
+        self.assertIn("salvos e curtidas", linha_x)
+        self.assertIn("post isca (ler dm)", linha_x)
+        self.assertIn("rodada da noite", linha_x)
+
+    def test_10_executor_ligado_aparece_no_que_ja_esta_ligado(self):
+        self.trocar(executores=["prova"])
+        C.EX.ligado = lambda nome: True
+        t = C.em_texto(C.cardapio())
+        self.assertIn('- Executor prova: ligado, quando você decide "testar"', t)
+
+    def test_11_sem_nada_ligado_diz_nada_ainda(self):
+        self.trocar()
+        antes = C.shutil.which
+        C.shutil.which = lambda prog: None
+        self.addCleanup(lambda: setattr(C.shutil, "which", antes))
+        self.assertIn("- nada ainda", C.em_texto(C.cardapio()))
+
 
 if __name__ == "__main__":
     unittest.main()
