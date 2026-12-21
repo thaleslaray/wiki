@@ -87,6 +87,16 @@ def main() -> int:
             add("review", "tags", "SCHEMA.md", f"a lista tem {n_tags} tags (mais de {W.TAGS_WARN}): vale juntar as parecidas "
                 "ou as pouco usadas", "rode wiki_tags.py list para ver quantas páginas usam cada uma")
     relations_schema = W.parse_relations_table(schema_text)
+    gj = root / ".obsidian" / "graph.json"
+    if gj.exists():
+        try:
+            cores = json.loads(gj.read_text(encoding="utf-8")).get("colorGroups")
+        except (ValueError, OSError):
+            cores = None
+        if not cores:
+            add("warn", "obsidian", ".obsidian/graph.json", "o grafo do Obsidian está sem as cores por tipo de página "
+                "(o Obsidian regrava esse arquivo, e um salvamento pode levá-lo assim)",
+                "com o Obsidian fechado, rode wiki_obsidian.py aplicar --grafo-padrao e depois wiki_obsidian.py abrir")
     for f in ("index.md", "log.md"):
         if not (root / f).exists():
             add("error", "structure", f, f"{f} ausente")

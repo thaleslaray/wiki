@@ -2,6 +2,10 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.23.1 (21/12/2026)
+- **Verificação avisa o grafo sem cores.** O Obsidian regrava `.obsidian/graph.json` enquanto está aberto, e um salvamento no histórico levou o arquivo sem os grupos de cor: o grafo ficou todo cinza. Agora `wiki_lint.py` avisa e diz como repor (com o Obsidian fechado, `wiki_obsidian.py aplicar --grafo-padrao`).
+- **Testes:** 1 novo.
+
 ## 1.23.0 (21/12/2026)
 Agentes próprios do plugin para a prova e a escrita, no padrão do `planejar-v9:implementador`: Sonnet, só arquivos e terminal (o verificador também busca na web), sem os conectores da conversa. O `general-purpose` carrega todas as ferramentas e conectores (Gmail, Notion, anúncios...) antes de começar.
 

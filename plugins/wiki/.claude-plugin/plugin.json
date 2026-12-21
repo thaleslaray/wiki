@@ -1,6 +1,6 @@
 {
   "name": "wiki",
-  "version": "1.23.0",
+  "version": "1.23.1",
   "description": "Seu wiki de estudo no padrão LLM Wiki de Karpathy: guarde fontes, pergunte e o Claude mantém as páginas interligadas em ~/workspace/wiki.",
   "author": {
     "name": "Thales Laray"

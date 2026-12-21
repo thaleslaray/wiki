@@ -140,6 +140,16 @@ class TestVerificacaoERevisao(Base):
         r = rodar(str(S / "wiki_lint.py"), "--wiki", str(self.root), "--json")
         return json.loads(r.stdout)
 
+    def test_19_grafo_sem_cores_avisa(self):
+        self.assertFalse([f for f in self.lint()["findings"] if f["check"] == "obsidian"])
+        gj = self.root / ".obsidian" / "graph.json"
+        d = json.loads(gj.read_text(encoding="utf-8"))
+        d["colorGroups"] = []
+        gj.write_text(json.dumps(d), encoding="utf-8")
+        avisos = [f for f in self.lint()["findings"] if f["check"] == "obsidian"]
+        self.assertEqual(len(avisos), 1)
+        self.assertIn("--grafo-padrao", avisos[0]["fix"])
+
     def test_20_o_que_pede_decisao_nao_tira_nota(self):
         self.conceito("tema", ["raw/articles/a.md"], "# tema\n\n[[a]] e [[b]]")
         d = self.lint()
