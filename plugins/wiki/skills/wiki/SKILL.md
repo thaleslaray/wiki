@@ -81,6 +81,7 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_lint.py [--json]` | todas as checagens de forma do lint; não altera nada |
 | `wiki_graph.py edges\|paths A B\|neighbors A\|aliases` | modo grafo: tabela de arestas e caminhos de até 2 saltos |
 | `wiki_commit.py "mensagem" [--so ARQ ...]` | salva um ponto no histórico do git local (cria o repositório se faltar); com `--so`, só os arquivos dados; nunca envia nada para fora |
+| `wiki_preparar.py [--sem-rede] [--conector x]` | o preparo: confere, testando de verdade, o que cada conector e executor precisa (programa, chave, autorização, extensão do Chrome, rodada da noite) e diz o que precisa do dono, um item por vez; nunca mostra o valor de uma chave |
 | `wiki_segredos.py listar \| cofre` | o cofre do wiki: diz quais chaves existem e onde (Chaves do macOS, Gerenciador de Credenciais do Windows, secret-tool no Linux, ou arquivo protegido), nunca o valor |
 | `conectores/doctor.py [--conector x] [--ao-vivo] [--resumo]` | o que cada conector tem pronto, o que falta e quanto cada caminho acertou |
 | `conectores/CLAUDE.md` e `conectores/_modelo/` | o padrão dos conectores e a pasta de onde um conector novo parte; leia antes de criar ou mudar um |
@@ -113,7 +114,8 @@ ambiente → cofre → arquivo.
   pela exportação oficial: `python3 "$S/conectores/instagram/exportacao.py" importar ARQUIVO --lista L --marcar` e
   `fetch_source.py --lista L`. Uma coleção só: `conectores/instagram/entrada.py colecao <link da coleção>`. O resto
   está no `conectores/instagram/LEIAME.md`.
-- Para saber o que existe: `wiki_segredos.py listar` (só nomes) e `conectores/doctor.py`.
+- Para saber o que existe: `wiki_segredos.py listar` (só nomes) e `conectores/doctor.py`. Para saber se tudo
+  **funciona de verdade** (a autorização do X, do Google e do YouTube não venceu, o Chrome responde): `wiki_preparar.py`.
 
 Nunca calcule hash, contagem de linhas ou lista de links "de cabeça": rode o script.
 
@@ -189,6 +191,9 @@ corrija o que ele disse e rode de novo.
    - Se a pessoa disse não, não ligue e diga que basta pedir "liga o wiki às minhas instruções" depois.
    - Se o script falhar, não diga que ligou: mostre a mensagem.
 7. Rode `python3 "$S/wiki_lint.py"` e confira que não há nada em "Corrigir primeiro" nem em "Avisos".
+7b. **Preparo:** rode `python3 "$S/wiki_preparar.py"` e mostre o resumo. Se ele listar algo em "Precisa de você",
+   peça ao dono só o primeiro item, siga o "Como" dele e rode de novo. Chave nunca pelo chat (veja "Chaves e
+   senhas"). Item `opcional` não se pede: só se diz que existe. Também quando o dono perguntar se está tudo pronto.
 8. **Aviso final**, curto: a pasta do wiki; o assunto e as tags; se ficou ligado às instruções do Claude
    (ligou agora, já estava ligado, ou a pessoa preferiu não ligar);
    que está salvo no histórico local e nada foi enviado para fora. Depois sugira 2 ou 3 primeiras fontes

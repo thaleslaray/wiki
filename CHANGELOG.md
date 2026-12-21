@@ -2,6 +2,15 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.15.0 (20/12/2026)
+O preparo: antes de usar, conferir de verdade tudo o que pede login. Pedido do dono, para recomeçar o wiki do zero sem descobrir no meio que uma autorização venceu.
+
+- **`wiki_preparar.py`**: passa por todos os conectores e executores. Do manifesto, os programas e as chaves de cada caminho; da parte própria de cada conector, a autorização testada ao vivo (o X responde quem é você, o Gmail e o YouTube aceitam o token, o Chrome responde ao opencli, o `gh` está conectado) e a rodada da noite agendada para o wiki certo. No fim, "Precisa de você", um item por vez, com o passo para resolver. `--sem-rede` só olha este computador. Nunca mostra o valor de uma chave. Sai com 1 quando algo precisa do dono.
+- **Parte nova do padrão dos conectores:** `preparo.py` (opcional), com `conferir(ao_vivo)`. Estados: `ok`, `falta`, `vencida`, `opcional` (parte que o dono não ligou), `sem_teste` (sem rede). Feita para `x`, `youtube`, `instagram` e `github`; o comum fica em `conectores/preparo.py`.
+- **Skill:** o preparo roda ao criar o wiki (passo 7b) e quando o dono pergunta se está tudo pronto.
+- **Testes:** 16 novos (todos os conectores sem rede, chave nunca aparece, o que precisa do dono muda a saída, preparo que quebra vira item, os estados do X, do YouTube e do Instagram). Suíte: 442.
+- **Provado** em 20/12/2026, no Mac, com as contas do dono: tudo pronto, com X, Gmail, YouTube, Chrome do Instagram, `gh` e a rodada da noite testados de verdade. **Sem prova no Windows.**
+
 ## 1.14.1 (20/12/2026)
 As telas do YouTube no padrão dos conectores.
 

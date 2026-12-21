@@ -51,6 +51,7 @@ conectores/
     LEIAME.md        obrigatório: caminhos, custos, chaves, riscos, o que foi provado
     entrada.py       opcional: listar o que é do dono (salvos, curtidas)
     rotina.py        opcional: a rodada da noite e os avisos para a revisão da manhã
+    preparo.py       opcional: as autorizações testadas de verdade, para o wiki_preparar.py (ver abaixo)
     <outros>.py      opcional: o que for só desta fonte (no X: isca.py, chat.py, caixa.py; na web: leitores.py)
 ```
 
@@ -136,6 +137,7 @@ Só crie quando a fonte tiver. O X é a referência de cada uma.
 | `entrada.py` | listar os links do que é do dono | `listar(root, tipo, maximo, marcar)`; lembra onde parou; `autorizar` quando a API pede login | `<wiki>/.wiki/<nome>-entrada.json` |
 | `rotina.py` | rodada da noite: lista o novo, guarda em `raw/`, tenta de novo o que falhou | `rodar(root)`, `avisos(root)` → `{"fazer", "saber", "esperando", "ultima"}`, `texto_dos_avisos(a)` → linhas da seção `## Do <nome>`, `agendar` | `<wiki>/.wiki/<nome>-rotina.json` |
 | ações em nome do dono | o que precisa de permissão (ler DM, cadastrar e-mail) | declarada no manifesto, desligada por padrão, conferida com `N.ligado` | `~/.config/wiki/conectores.json` |
+| `preparo.py` | dizer, testando de verdade, se a parte que pede login funciona (autorização, chat, extensão) | `conferir(ao_vivo) -> list[dict]` com `item`, `estado` (`ok`, `falta`, `vencida`, `opcional`, `sem_teste`), `detalhe` e `como`; use `conectores/preparo.py` (`item`, `recusou`); o teste ao vivo só lê; parte desligada pelo dono é `opcional`, nunca `falta`; erro de rede é `sem_teste` | nada |
 | caixa de e-mail do agente | receber material sem usar o e-mail do dono | reutilize `x/caixa.py`; a técnica está em `docs/tecnicas/caixa-de-email-do-agente.md`, na raiz do repositório | Cloudflare |
 
 Onde fica cada coisa: estado do conector em `<wiki>/.wiki/<nome>-*.json`; opções do dono em
