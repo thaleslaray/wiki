@@ -2,6 +2,10 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.25.3 (22/12/2026)
+- **Gravar a origem não desloca mais as citações.** `wiki_destinos.py --carimbar` rodado depois de escrever as páginas acrescentava uma linha na ficha da fonte, e as citações por linha ficavam uma linha adiantadas. Agora a ficha nova já nasce com as linhas vazias de autor, data, motivo e origem, e preencher depois não move nada. Em fonte antiga que alguma página já cita, o carimbo que mudaria as linhas é recusado e aparece no relatório como "origem não gravada".
+- **Testes:** 3 novos.
+
 ## 1.25.2 (22/12/2026)
 - **Chrome invisível não fica mais aberto.** O conector web matava o `crw` à força depois de cada página, e o Chrome e o lightpanda que ele abre ficavam rodando para sempre. Agora ele fecha a entrada do programa e espera; só mata se o programa não sair. Vale também quando a página demora demais.
 - **Carrossel do Instagram com foto e vídeo.** Bastava um slide em vídeo para o conector tratar o post como reel: vinha só a legenda, e a fala aparecia como falha. Agora vêm todos os slides com o texto de cada um (do vídeo, a capa), e a fala só dos vídeos que têm som.

@@ -292,7 +292,7 @@ def carimbar(root: Path, resultado: dict) -> dict:
     por_ordem = len(res) == len(planejados)
     por_url = {limpar(r.get("url") or ""): r for r in res}
     conta = {"baixados": 0, "ja_estavam": p["total"][JA_ESTAVA], "falhos": [], "fora_do_teto": p["total"][FORA],
-             "sem_resultado": []}
+             "sem_resultado": [], "sem_carimbo": []}
     for i, d in enumerate(planejados):
         r = res[i] if por_ordem else por_url.get(d["url"])
         if not r:
@@ -305,8 +305,13 @@ def carimbar(root: Path, resultado: dict) -> dict:
             conta["baixados"] += 1
             path = Path(r.get("path") or "")
             if path.suffix in (".md", ".txt") and path.is_file() and not r.get("veio_de"):
-                subprocess.run([sys.executable, "-I", str(Path(__file__).resolve().parent / "raw_hash.py"),
-                                "stamp", str(path), "--veio-de", d["origem"]], check=True, stdout=subprocess.DEVNULL)
+                s = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve().parent / "raw_hash.py"),
+                                    "stamp", str(path), "--veio-de", d["origem"]],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+                if s.returncode == 3:  # a page already cites its lines: the origin is not worth moving them
+                    conta["sem_carimbo"].append(s.stderr.strip())
+                elif s.returncode:
+                    raise SystemExit(f"o carimbo de {path} falhou: {s.stderr.strip()}")
     return conta
 
 
@@ -316,6 +321,7 @@ def texto_conta(c: dict) -> str:
            f"{_plural(len(c['falhos']), 'falhou', 'falharam')}, {c['fora_do_teto']} fora do teto"]
     out += [f"  falhou: {f['url']}: {f['erro']}" for f in c["falhos"]]
     out += [f"  sem resultado no JSON: {u}" for u in c["sem_resultado"]]
+    out += [f"  origem não gravada: {m}" for m in c["sem_carimbo"]]
     return "\n".join(out)
 
 

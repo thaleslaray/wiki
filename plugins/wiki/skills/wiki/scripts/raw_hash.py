@@ -12,6 +12,9 @@ usage:
       tamanho (lines of the body) is recounted and completa defaults to nao-conferido.
       Without ficha options an old source keeps its header line for line, so the
       ^[raw/...:N] citations into it do not move.
+      For the same reason a new ficha keeps an empty line for what is not known yet
+      (RESERVA), and a stamp that would still move the lines of a source some page
+      already cites is refused (exit 3, nothing written).
   raw_hash.py check FILE [--url URL]
       Prints one of: new | unchanged | changed (exit 0) for a re-ingest decision.
       With --url and a directory instead of FILE, finds the raw file whose
@@ -38,6 +41,7 @@ TIPOS = {"pagina": "pagina", "página": "pagina", "post": "post", "repositorio":
          "transcricao": "transcricao", "transcrição": "transcricao"}
 COMPLETA = ("sim", "nao", "nao-conferido")
 FICHA = ("autor", "publicado", "tipo", "tamanho", "completa", "motivo_incompleta", "veio_de")
+RESERVA = ("autor", "publicado", "motivo_incompleta", "veio_de")  # filled in later without moving a line
 _OWN = re.compile(r"^(source_url|ingested|sha256|" + "|".join(FICHA) + r"):")
 
 
@@ -55,6 +59,21 @@ def check_ficha(ficha: dict) -> str | None:
     return None
 
 
+class LinhasMudariam(Exception):
+    """The new header has another number of lines and a page already cites lines of this source."""
+
+
+def citada_por(path: Path) -> list[str]:
+    """The pages (and guarded quiz answers) of this wiki that cite lines of the raw file."""
+    path = path.resolve()
+    root = next((d for d in path.parents if W.is_wiki(d)), None)
+    if root is None:
+        return []
+    alvo = re.compile(r"(?<![\w/-])" + re.escape(W.rel(root, path)) + r":\d")
+    provas = sorted((root / ".wiki/provas-sintese").glob("*.json"))
+    return [W.rel(root, p) for p in W.wiki_pages(root) + provas if alvo.search(W.read(p))]
+
+
 def stamp(path: Path, url: str | None, date: str | None, ficha: dict | None = None) -> None:
     ficha = {k: v for k, v in (ficha or {}).items() if v is not None}
     text = W.read(path)
@@ -70,7 +89,8 @@ def stamp(path: Path, url: str | None, date: str | None, ficha: dict | None = No
         new.append(f"source_url: {src}")
     new.append(f"ingested: {date or old.get('ingested') or dt.date.today().isoformat()}")
     new.append(f"sha256: {digest}")
-    if ficha or any(k in old_lines for k in FICHA):
+    tinha_ficha = any(k in old_lines for k in FICHA)
+    if ficha or tinha_ficha:
         if "tipo" in ficha:
             ficha["tipo"] = TIPOS[ficha["tipo"].strip().lower()]
         if "completa" in ficha:
@@ -82,10 +102,17 @@ def stamp(path: Path, url: str | None, date: str | None, ficha: dict | None = No
             if k in ficha:
                 if ficha[k] is not None and str(ficha[k]).strip() != "":
                     new.append(f"{k}: {W.yaml_value(ficha[k] if k == 'tamanho' else str(ficha[k]).strip())}")
+                elif k in old_lines:
+                    new.append(f"{k}:")
             elif k in old_lines:
                 new.append(old_lines[k])
             elif k == "completa":
                 new.append("completa: nao-conferido")
+            elif k in RESERVA and not tinha_ficha:
+                new.append(f"{k}:")
+    if fm is not None and len(new + keep) != len(lines) and (paginas := citada_por(path)):
+        raise LinhasMudariam(f"{path.name} não foi carimbada: a ficha nova mudaria o número das linhas, "
+                             f"e {len(paginas)} página(s) já citam linhas dela ({', '.join(paginas[:3])})")
     out = "---\n" + "\n".join(new + keep) + "\n---\n" + body
     path.write_text(out, encoding="utf-8")
     print(f"stamped {path} sha256={digest[:12]}…")
@@ -140,7 +167,11 @@ def main() -> int:
         if problem:
             print(problem, file=sys.stderr)
             return 2
-        stamp(p, x.url, x.date, ficha)
+        try:
+            stamp(p, x.url, x.date, ficha)
+        except LinhasMudariam as e:
+            print(e, file=sys.stderr)
+            return 3
     elif x.cmd == "check":
         check(p, x.url)
     else:

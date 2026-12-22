@@ -2178,8 +2178,8 @@ class TestFichaDaFonte(unittest.TestCase):
     def test_601_ficha_defaults_and_veio_de(self):
         data, _ = self.stamp("--tipo", "pdf", "--veio-de", "https://drive.google.com/drive/folders/abc")
         self.assertEqual(data["completa"], "nao-conferido")
-        self.assertNotIn("motivo_incompleta", data)
-        self.assertNotIn("autor", data)
+        self.assertFalse(data["motivo_incompleta"])  # empty, kept so filling it later moves no line
+        self.assertFalse(data["autor"])
         self.assertEqual(data["veio_de"], "https://drive.google.com/drive/folders/abc")
 
     def test_602_restamp_keeps_the_ficha(self):
@@ -2187,6 +2187,28 @@ class TestFichaDaFonte(unittest.TestCase):
         before = self.p.read_text(encoding="utf-8")
         run("raw_hash.py", "stamp", str(self.p), check=True)
         self.assertEqual(before, self.p.read_text(encoding="utf-8"))
+
+    def test_607_completing_the_ficha_later_moves_no_line(self):
+        self.stamp("--tipo", "pagina", "--completa", "nao", "--motivo", "faltou o fim")
+        antes = self.p.read_text(encoding="utf-8").splitlines().index("linha dois")
+        run("raw_hash.py", "stamp", str(self.p), "--autor", "Ana", "--publicado", "2026-11-03", "--completa", "sim",
+            "--veio-de", "https://x.com/o/status/1", check=True)
+        texto = self.p.read_text(encoding="utf-8")
+        self.assertEqual(texto.splitlines().index("linha dois"), antes)
+        data, _, _ = W.parse_frontmatter(texto)
+        self.assertEqual((data["autor"], data["completa"], bool(data["motivo_incompleta"]), data["veio_de"]),
+                         ("Ana", "sim", False, "https://x.com/o/status/1"))
+
+    def test_608_stamp_that_would_move_cited_lines_is_refused(self):
+        antiga = "---\nsource_url: https://x.test/n\ningested: 2026-12-15\nsha256: x\ntipo: pagina\ntamanho: 3\ncompleta: sim\n---\n"
+        self.w.write("raw/articles/nova.md", antiga + self.CORPO)
+        run("raw_hash.py", "stamp", str(self.p), "--autor", "Ana", check=True)  # nobody cites it yet: allowed
+        self.w.write("raw/articles/nova.md", antiga + self.CORPO)
+        self.w.write("sources/cita.md", "Uma frase com fonte.[^1]\n\n[^1]: raw/articles/nova.md:9-10\n")
+        r = run("raw_hash.py", "stamp", str(self.p), "--veio-de", "https://x.com/o/status/1")
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("sources/cita.md", r.stderr)
+        self.assertEqual(self.p.read_text(encoding="utf-8"), antiga + self.CORPO)
 
     def test_603_old_source_without_ficha_is_untouched_and_hinted(self):
         before = (self.w.root / "raw/articles/src.md").read_text(encoding="utf-8")
@@ -2441,6 +2463,22 @@ class TestDestinos(unittest.TestCase):
         self.assertIn("página de login", r.stdout)
         ficha, _, _ = W.parse_frontmatter((self.w.root / "raw/articles/b.md").read_text(encoding="utf-8"))
         self.assertEqual(ficha["veio_de"], "https://x.com/o/status/5")
+
+    def test_d05b_carimbo_nao_desloca_fonte_ja_citada(self):
+        url = "https://github.com/a/b"
+        destinos(self.w, post_raw(self.w, "p5b", [url], url="https://x.com/o/status/5"), "--lista", str(self.w.root / "l.txt"))
+        self.w.write("raw/articles/b.md", "o repositório\n")
+        b = self.w.root / "raw/articles/b.md"
+        run("raw_hash.py", "stamp", str(b), "--url", url, check=True)
+        antes = b.read_text(encoding="utf-8")
+        self.w.write("sources/b-pag.md", "Uma frase com fonte.[^1]\n\n[^1]: raw/articles/b.md:6\n")
+        rj = self.w.root / "res.json"
+        rj.write_text(json.dumps({"resultados": [{"ok": True, "url": url, "path": str(b)}]}), encoding="utf-8")
+        r = destinos(self.w, "--carimbar", str(rj), check=False)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Destinos: 1 baixado", r.stdout)
+        self.assertIn("origem não gravada: b.md", r.stdout)
+        self.assertEqual(b.read_text(encoding="utf-8"), antes)
 
     def test_d06_tco_de_captura_antiga_e_aberto(self):
         import wiki_destinos as D
