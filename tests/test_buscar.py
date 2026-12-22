@@ -38,17 +38,17 @@ class Base(unittest.TestCase):
 class TestBuscar(Base):
     def test_01_acha_sem_acento_e_por_familia_de_palavra(self):
         for q in ("gestao campanha", "GESTÃO de campanhas", "anuncios"):
-            self.assertIn("sources/receita.md", self.buscar(q).stdout.splitlines()[0], q)
+            self.assertIn("sources/receita.md", self.buscar(q).stdout.splitlines()[1], q)
 
     def test_02_apelido_acha_o_que_o_texto_nao_diz(self):
         self.assertIn("nada encontrado", self.buscar("bolsa perdida").stdout)
         self.assertEqual(self.gravar({"rastreador": AP}).returncode, 0)
-        self.assertIn("sources/rastreador.md", self.buscar("bolsa perdida").stdout.splitlines()[0])
+        self.assertIn("sources/rastreador.md", self.buscar("bolsa perdida").stdout.splitlines()[1])
 
     def test_03_n_limita_e_avisa_que_ha_mais(self):
         out = self.buscar("resumo", "-n", "1").stdout.splitlines()
-        self.assertEqual(len(out), 2)
-        self.assertIn("use -n", out[1])
+        self.assertEqual(len(out), 3)
+        self.assertIn("use -n", out[2])
 
     def test_04_vizinhas_nos_dois_sentidos(self):
         self.assertIn("concepts/alpha.md", self.buscar("--vizinhas", "rastreador").stdout)
@@ -59,7 +59,7 @@ class TestBuscar(Base):
         self.assertEqual(self.buscar().returncode, 2)
 
     def test_06_tema_sugere_so_temas(self):
-        out = self.buscar("--tema", "rastreador").stdout.splitlines()
+        out = self.buscar("--tema", "rastreador").stdout.splitlines()[1:]
         self.assertTrue(out)
         self.assertTrue(all(l.startswith("concepts/") for l in out), out)
         self.assertIn("alpha", out[0])
@@ -83,6 +83,11 @@ class TestBuscar(Base):
                            capture_output=True, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("🚀", r.stdout.decode("utf-8"))
+
+    def test_11_diz_a_pasta_do_wiki_em_todo_modo(self):
+        # sem a pasta, o agente supunha ~/workspace/wiki e gravou no wiki errado (22/12/2026)
+        for args in (("fonte",), ("xyzxyz",), ("--vizinhas", "alpha"), ("--tema", "rastreador")):
+            self.assertEqual(self.buscar(*args).stdout.splitlines()[0], f"pasta do wiki: {self.w.root.resolve()}", args)
 
     def test_10_raiz_nao_encurta_palavra_curta(self):
         self.assertEqual(B.raiz("seo"), "seo")

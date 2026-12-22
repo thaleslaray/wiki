@@ -43,7 +43,7 @@ Os tetos ficam em `regras` no `manifesto.json`.
 caminho por linha) traz só esses arquivos, no commit de hoje, numa fonte nova (`repo-<dono>-<repo>-aprofundado`,
 com `source_url` terminando em `#arquivos-<chave>`). Até 60 arquivos, 60 mil caracteres por arquivo e 400 mil no
 total; o que não coube, não existe ou é binário vai em "Ficou de fora". Caminho absoluto ou com `..` é recusado.
-A skill diz como escolher os arquivos (SKILL.md, ④d da revisão).
+A skill diz como escolher os arquivos (`references/revisao.md`, ④d).
 
 ## Chaves
 

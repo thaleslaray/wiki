@@ -26,7 +26,7 @@ e assinatura do Obsidian Sync:
 npm install -g obsidian-headless
 ob login            # pede email e senha: rode você mesmo, não o agente
 ob sync-create-remote --name "LLM Wiki"
-cd "$(python3 "${CLAUDE_SKILL_DIR}/scripts/wikilib.py")" && ob sync-setup --vault "<vault-id>"
+cd "$(python3 "$S/wikilib.py")" && ob sync-setup --vault "<vault-id>"
 ob sync --continuous
 ```
 

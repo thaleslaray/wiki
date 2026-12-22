@@ -2,6 +2,15 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.27.0 (22/12/2026)
+**O agente lê só a parte do manual que o pedido usa.** O `SKILL.md` tinha 77 KB e ia inteiro para toda conversa. Agora é uma entrada de 14 KB, com as regras gerais, a consulta e uma tabela que diz qual arquivo de `references/` ler em cada pedido. Na prova em cópias do wiki, a pergunta simples foi de US$ 0,23 para US$ 0,10 e a revisão da manhã de US$ 0,63 para US$ 0,42 (preço de tabela). Guardar um link quase não mudou.
+
+- **Manual dividido:** `criar.md`, `guardar.md`, `lote.md`, `verificar.md`, `revisao.md`, `sintese.md`, `chaves.md`, `scripts.md` e `abrir-obsidian.md`. O texto das regras foi movido sem mudar.
+- **A busca diz a pasta do wiki.** `wiki_buscar.py` mostrava só o caminho dentro do wiki, e o agente podia supor a pasta padrão e gravar no wiki errado.
+- **Consulta:** o registro é feito antes da resposta, e a última mensagem traz a resposta inteira.
+- **Caminho dos scripts** nas páginas de grafo e de Obsidian: usavam uma variável que só é trocada dentro do `SKILL.md`.
+- **Testes:** 8 novos, que barram a entrada crescer de novo, arquivo do manual sem entrada na tabela e script citado que não existe.
+
 ## 1.26.0 (22/12/2026)
 **O wiki acha as coisas sem ler o índice inteiro.** Com 699 páginas, o `index.md` tinha 205 KB e era lido a cada pergunta. Na prova com 54 perguntas em 6 sistemas (cópias do wiki do dono), índice curto com busca empatou nos acertos com o jeito antigo, lendo 45 mil tokens por pergunta em vez de 297 mil. Com o plugin inteiro, que também carrega as instruções da skill, 8 perguntas foram de 552 mil para 326 mil tokens e de 40 para 20 segundos em média.
 

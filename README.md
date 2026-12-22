@@ -4,7 +4,7 @@
 
 **Um wiki de estudo que o Claude escreve e mantém para você: você manda as fontes, ele guarda o original, liga as páginas e responde dizendo de onde veio cada coisa.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.26.0-blue)](CHANGELOG.md)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.27.0-blue)](CHANGELOG.md)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](#instalação-manual)
 [![Python](https://img.shields.io/badge/python-3-3776ab)](https://www.python.org)
 [![Sistemas](https://img.shields.io/badge/testado%20no-macOS%20%C2%B7%20Windows-lightgrey)](#compatibilidade)
@@ -380,12 +380,12 @@ Abra uma conversa nova: a skill aparece como `/wiki` (ou `/wiki:wiki`). Na insta
 .claude-plugin/marketplace.json     o catálogo que o /plugin lê
 plugins/wiki/                       o plugin
   .claude-plugin/plugin.json        nome e versão
-  skills/wiki/SKILL.md              instruções que o Claude segue
+  skills/wiki/SKILL.md              a entrada curta: o que vale sempre e onde está cada parte
   skills/wiki/scripts/              scripts que criam o wiki, guardam fontes e verificam
   skills/wiki/scripts/conectores/   o que entra: web, x, github, o padrão e a pasta-modelo
   skills/wiki/scripts/executores/   o que sai depois da sua decisão: o padrão, o chamador e a pasta-modelo
   skills/wiki/references/templates/ os modelos fixos de onde sai todo wiki novo
-  skills/wiki/references/           leitura sob demanda (adaptação, Obsidian, grafo)
+  skills/wiki/references/           o resto do manual, lido só quando o pedido usa
 tests/                              os testes automáticos
 docs/fluxo.svg                      o diagrama do topo
 docs/conectores.svg                 o diagrama dos conectores

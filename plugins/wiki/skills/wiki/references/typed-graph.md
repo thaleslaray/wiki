@@ -101,7 +101,7 @@ re-run; recall improves with later passes, bad precision poisons every query.
 Duplicates are the main reason graphs give confidently wrong answers: a path breaks at
 "SEU" vs "Southeast University". Run this as an explicit operation, not on every ingest.
 
-1. **Block**: start from `python3 "${CLAUDE_SKILL_DIR}/scripts/wiki_graph.py" aliases`
+1. **Block**: start from `python3 "$S/wiki_graph.py" aliases`
    (pages sharing a title, slug or alias), then group the rest by same type tag plus a cheap
    key (shared name token, acronym match, normalized name). Compare only within a block.
 2. **Match** on layered evidence: names and aliases; compatible attributes (dates,
@@ -124,7 +124,7 @@ every page's `relations:` and emits `subject|rel|object|source|since` rows). Tre
 derived data: rebuild per query, never hand-edit, never commit it as a source of truth.
 
 ```bash
-S="${CLAUDE_SKILL_DIR}/scripts"
+# $S is the scripts folder defined in SKILL.md; set it in every Bash command
 python3 "$S/wiki_graph.py" edges                 # whole table
 python3 "$S/wiki_graph.py" paths "Acme" "Target" --hops 2
 python3 "$S/wiki_graph.py" neighbors "Acme"

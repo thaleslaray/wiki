@@ -170,7 +170,7 @@ de capturas em `<wiki>/.wiki/capturas.jsonl` (`N.registrar`).
 8. **`entrada.py` e `rotina.py`**, se a fonte tiver o que listar. Os avisos entram sozinhos na revisão.
 9. **Prove de verdade:** `doctor.py --conector <nome> --ao-vivo` e uma captura inteira num wiki de teste, com a
    conta do dono quando houver login.
-10. **Documente:** `LEIAME.md` do conector, a ficha no `README.md` do repositório, `SKILL.md` (o que o dono pode pedir), `CHANGELOG.md` e a versão.
+10. **Documente:** `LEIAME.md` do conector, a ficha no `README.md` do repositório, o manual da skill (o que o dono pode pedir: `references/guardar.md`, `lote.md` ou `chaves.md`; o `SKILL.md` é só a entrada curta), `CHANGELOG.md` e a versão.
 
 ## Como o conector entra na captura e na revisão
 

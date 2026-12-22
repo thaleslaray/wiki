@@ -8,7 +8,7 @@ uso: wiki_buscar.py "palavras" [-n 10] [--wiki CAMINHO]   as páginas mais parec
 O index.md lista só temas e entidades: página de estudo se acha por aqui. Conta o título, o resumo, as
 tags, o texto e, com mais peso, os `apelidos:` do cabeçalho (como o dono lembraria da página sem saber o
 nome). Sem acento, sem palavras vazias e juntando palavras da mesma família. O texto de cada página é
-relido a cada busca: não há arquivo de índice para ficar velho."""
+relido a cada busca: não há arquivo de índice para ficar velho. A primeira linha da saída é a pasta do wiki."""
 from __future__ import annotations
 
 import argparse
@@ -124,19 +124,24 @@ def main() -> int:
     pedido = " ".join(a.palavras)
     if not (pedido or a.vizinhas or a.tema):
         ap.error("diga as palavras da busca, --vizinhas PAGINA ou --tema PAGINA")
-    b = Busca(W.wiki_root(a.wiki))
+    root = W.wiki_root(a.wiki)
+    b = Busca(root)
+    # sem a pasta, quem lê supõe a padrão (~/workspace/wiki) e pode abrir ou gravar no wiki errado
+    pasta = f"pasta do wiki: {root}"
     if a.vizinhas or a.tema:
         k = W.link_key(a.vizinhas or a.tema)
         if k not in b.paginas:
             print(f"não existe a página '{k}'", file=sys.stderr)
             return 1
         achadas = sorted(b.vizinhas[k]) if a.vizinhas else b.temas(k)
+        print(pasta)
         for x in achadas:
             print(b.linha(x))
         if not achadas:
             print("nenhuma página ligada" if a.vizinhas else "nenhum tema parecido")
         return 0
     achadas = b.procurar(pedido)
+    print(pasta)
     for k, v in achadas[:max(1, a.n)]:
         print(f"{v:.1f} {b.linha(k)}")
     if not achadas:
