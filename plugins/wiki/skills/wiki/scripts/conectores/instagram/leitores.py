@@ -61,8 +61,11 @@ def texto_por_ytdlp(url: str) -> dict | None:
     d = _ytdlp_info(url)
     if not d:
         return None
-    filhos = [e for e in (d.get("entries") or []) if isinstance(e, dict)]
-    video = d.get("_type") != "playlist" or any(e.get("vcodec") not in (None, "none") for e in filhos)
+    carrossel = d.get("_type") == "playlist"
+    entradas = d.get("entries") or []  # slide de foto vem como None: a posição na lista é a do slide
+    filhos = [e for e in entradas if isinstance(e, dict)]
+    videos = [i for i, e in enumerate(entradas, 1) if isinstance(e, dict) and e.get("vcodec") not in (None, "none")]
+    com_som = [i for i in videos if entradas[i - 1].get("acodec") != "none"]  # sem a informação, tenta ouvir
     autor = d.get("channel") or d.get("uploader_id") or ""
     nome = d.get("uploader") or autor
     quando = d.get("timestamp")
@@ -70,7 +73,16 @@ def texto_por_ytdlp(url: str) -> dict | None:
             "data": dt.datetime.fromtimestamp(quando).strftime("%Y-%m-%d %H:%M") if quando else (d.get("upload_date") or ""),
             "numeros": {"curtidas": _num(d.get("like_count")), "comentários": _num(d.get("comment_count")),
                         "visualizações": _num(d.get("view_count"))},
-            "video": video, "itens": d.get("playlist_count") or len(filhos) or 1}
+            "video": not carrossel or bool(videos), "carrossel": carrossel, "videos_com_som": com_som,
+            "itens": d.get("playlist_count") or len(filhos) or 1}
+
+
+def _slides(m: dict) -> list[dict]:
+    """Os slides do post na resposta do ScrapeCreators, em ordem: {"url", "video"}. Slide em vídeo entra pela capa."""
+    kids = [(e.get("node") or {}) for e in (m.get("edge_sidecar_to_children") or {}).get("edges") or []]
+    if not kids and not m.get("is_video"):
+        kids = [m]
+    return [{"url": k["display_url"], "video": bool(k.get("is_video"))} for k in kids if k.get("display_url")]
 
 
 def sc(caminho: str, **params: str) -> dict | None:
@@ -94,9 +106,7 @@ def via_scrapecreators(url: str):
     nums = {"curtidas": F._num((m.get("edge_media_preview_like") or {}).get("count")),
             "comentários": F._num(m.get("comment_count")), "visualizações": F._num(m.get("video_play_count"))}
     user = owner.get("username", "")
-    kids = [(e.get("node") or {}) for e in (m.get("edge_sidecar_to_children") or {}).get("edges") or []]
-    images = [k.get("display_url") for k in kids if k.get("display_url") and not k.get("is_video")] or \
-        ([m.get("display_url")] if m.get("display_url") and not m.get("is_video") else [])
+    images = [s["url"] for s in _slides(m)]
     md = F._post_md(f"Post de @{user} no Instagram", url, f"{owner.get('full_name') or user} (@{user})",
                     F._when(m.get("taken_at_timestamp")), nums, text, transcript or "", images=images)
     return md, f"instagram-{user}-{m.get('shortcode', '')}", "transcripts" if transcript else "articles"
@@ -115,6 +125,21 @@ def fala_por_whisper(url: str) -> str | None:
     return C.fala_por_whisper(url)  # a mesma baixa-e-transcreve do X: yt-dlp e whisper neste computador
 
 
+SEM_FALA = "[sem fala]"  # os vídeos do carrossel foram ouvidos e ninguém fala
+
+
+def fala_do_carrossel(url: str, slides: list[int]) -> str | None:
+    """A fala dos slides em vídeo, um a um. None se algum não pôde ser ouvido; SEM_FALA se todos são só música."""
+    falas = []
+    for i in slides:
+        fala = C.fala_por_whisper(url, i)
+        if fala is None:
+            return None
+        if fala.strip():
+            falas.append(f"Slide {i}:\n\n{fala.strip()}")
+    return "\n\n".join(falas) or SEM_FALA
+
+
 def fala_por_scrapecreators(url: str) -> str | None:
     tr = sc("/v2/instagram/media/transcript", url=url) or {}
     t = "\n\n".join(x.get("text", "") for x in tr.get("transcripts") or [] if x.get("text"))
@@ -125,6 +150,8 @@ def fala_por_scrapecreators(url: str) -> str | None:
 INCORPORACAO = "https://www.instagram.com/p/{}/embed/captioned/"
 _URL_IMAGEM = re.compile(r'\\?"display_url\\?"\s*:\s*\\?"(.*?)\\?"')
 
+_EH_VIDEO = re.compile(r'\\?"is_video\\?"\s*:\s*(true|false)')
+
 
 def _desescapar(u: str) -> str:
     """O endereço como o navegador usa: a página traz barras e caracteres escapados (às vezes duas vezes)."""
@@ -134,34 +161,35 @@ def _desescapar(u: str) -> str:
     return u.replace("\\", "")
 
 
-def imagens_por_incorporacao(url: str) -> list[str] | None:
-    """Os endereços das imagens do post, pela página pública de incorporação (a que os sites usam para mostrar um
-    post), sem login. Carrossel: um por slide, em ordem; foto: um. Vídeo dentro do carrossel fica de fora."""
+def imagens_por_incorporacao(url: str) -> list[dict] | None:
+    """As imagens do post ({"url", "video"}), pela página pública de incorporação (a que os sites usam para mostrar um
+    post), sem login. Carrossel: um por slide, em ordem; foto: um. Slide em vídeo entra pela
+    capa, marcado como vídeo; reel não tem imagem para ler."""
     html_ = N.abrir(INCORPORACAO.format(codigo(url)), {"User-Agent": "Mozilla/5.0 (Macintosh)"}, timeout=40)
     t = html_.decode("utf-8", errors="replace")
     i = t.find("edge_sidecar_to_children")
     trecho = t[i:] if i >= 0 else t
-    urls = []
+    slides, vistas = [], set()
     for bloco in (re.split(r'\\?"node\\?"\s*:', trecho)[1:] if i >= 0 else [trecho]):
-        if re.search(r'\\?"is_video\\?"\s*:\s*true', bloco[:2000]):
-            continue
+        eh_video = _EH_VIDEO.search(bloco)
+        video = bool(eh_video) and eh_video.group(1) == "true"
+        if video and i < 0:
+            break
         m = _URL_IMAGEM.search(bloco)
         if m:
             u = _desescapar(m.group(1))
-            if u.startswith("https://") and u not in urls:
-                urls.append(u)
+            if u.startswith("https://") and u not in vistas:
+                vistas.add(u)
+                slides.append({"url": u, "video": video})
         if i < 0:
             break
-    return urls or None
+    return slides or None
 
 
-def imagens_por_scrapecreators(url: str) -> list[str] | None:
+def imagens_por_scrapecreators(url: str) -> list[dict] | None:
     d = sc("/v1/instagram/post", url=url)
     m = ((d or {}).get("data") or {}).get("xdt_shortcode_media") or {}
-    kids = [(e.get("node") or {}) for e in (m.get("edge_sidecar_to_children") or {}).get("edges") or []]
-    urls = [k.get("display_url") for k in kids if k.get("display_url") and not k.get("is_video")] or \
-        ([m.get("display_url")] if m.get("display_url") and not m.get("is_video") else [])
-    return urls or None
+    return _slides(m) or None
 
 
 def baixar_imagem(u: str) -> bytes:

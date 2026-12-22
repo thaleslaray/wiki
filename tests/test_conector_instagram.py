@@ -98,7 +98,8 @@ class TestPost(unittest.TestCase):
                  LI.imagens_por_incorporacao, LI.baixar_imagem, LI.ler_texto_da_imagem)
         LI._ytdlp_info = lambda url: info
         LI.fala_por_whisper = lambda url: fala
-        LI.imagens_por_incorporacao = lambda url: imagens
+        LI.imagens_por_incorporacao = lambda url: imagens and [
+            i if isinstance(i, dict) else {"url": i, "video": False} for i in imagens]
         LI.baixar_imagem = lambda u: u.encode()
         LI.ler_texto_da_imagem = lambda dados, idiomas: (textos or {}).get(dados.decode())
         self.addCleanup(lambda: setattr(LI, "imagens_por_incorporacao", antes[5]) or setattr(LI, "baixar_imagem", antes[6])
@@ -158,7 +159,58 @@ class TestPost(unittest.TestCase):
         finally:
             N.abrir = antes
         self.assertEqual(pedidos, ["https://www.instagram.com/p/XYZ789/embed/captioned/"])
-        self.assertEqual(urls, ["https://cdn.net/a.jpg?k=A%3D", "https://cdn.net/b.jpg"])
+        self.assertEqual(urls, [{"url": "https://cdn.net/a.jpg?k=A%3D", "video": False},
+                                {"url": "https://cdn.net/v.jpg", "video": True},
+                                {"url": "https://cdn.net/b.jpg", "video": False}])
+
+    def misto(self, acodec):
+        """Como o yt-dlp devolve o carrossel misto: foto vem como None, vídeo com os codecs."""
+        return {**self.INFO_CARROSSEL, "playlist_count": 3,
+                "entries": [None, {"id": "v", "vcodec": "vp09", "acodec": acodec}, None]}
+
+    SLIDES = [{"url": "https://cdn/1.jpg", "video": False}, {"url": "https://cdn/2.jpg", "video": True},
+              {"url": "https://cdn/3.jpg", "video": False}]
+    TEXTOS = {"https://cdn/1.jpg": "CAPA", "https://cdn/2.jpg": "PASSO UM", "https://cdn/3.jpg": "FIM"}
+
+    def ouvir(self, resposta):
+        antes, pedidos = LI.C.fala_por_whisper, []
+        LI.C.fala_por_whisper = lambda url, indice=1, arquivo=None: (pedidos.append(indice), resposta)[1]
+        self.addCleanup(lambda: setattr(LI.C, "fala_por_whisper", antes))
+        return pedidos
+
+    def test_04e_carrossel_misto_mudo_traz_todos_os_slides(self):
+        self.trocar(info=self.misto("none"), imagens=self.SLIDES, textos=self.TEXTOS)
+        pedidos = self.ouvir("não era para ouvir")
+        res = L.ler("https://www.instagram.com/p/XYZ789/")
+        md = L.para_markdown(res)
+        self.assertIn("### Imagem 1 de 3\n\nCAPA", md)
+        self.assertIn("### Imagem 2 de 3 (capa do vídeo)\n\nPASSO UM", md)
+        self.assertIn("### Imagem 3 de 3\n\nFIM", md)
+        self.assertEqual((res["etapas"]["imagens"]["estado"], res["etapas"]["fala"]["estado"]), ("ok", "pulou"))
+        self.assertEqual((pedidos, L.subpasta(res)), ([], "articles"))
+
+    def test_04f_carrossel_misto_com_som_ouve_o_slide_certo(self):
+        self.trocar(info=self.misto("mp4a.40.2"), imagens=self.SLIDES, textos=self.TEXTOS)
+        pedidos = self.ouvir("[0:00] Olá.")
+        res = L.ler("https://www.instagram.com/p/XYZ789/")
+        md = L.para_markdown(res)
+        self.assertEqual(pedidos, [2])
+        self.assertIn("Slide 2:", md)
+        self.assertIn("[0:00] Olá.", md)
+        self.assertIn("### Imagem 3 de 3", md)
+
+    def test_04g_carrossel_so_com_musica_nao_e_falha_nem_gasta_credito(self):
+        self.trocar(info=self.misto("mp4a.40.2"), imagens=self.SLIDES, textos=self.TEXTOS, chave="chave-de-teste")
+        self.ouvir("")
+        res = L.ler("https://www.instagram.com/p/XYZ789/")
+        self.assertEqual(res["etapas"]["fala"]["estado"], "pulou")
+        self.assertNotIn("scrapecreators", [t["caminho"] for t in res["tentativas"]])
+
+    def test_04h_scrapecreators_traz_a_capa_do_slide_em_video(self):
+        nos = [{"node": {"is_video": s["video"], "display_url": s["url"]}} for s in self.SLIDES]
+        self.trocar(sc={"data": {"xdt_shortcode_media": {"is_video": False, "display_url": "https://cdn/1.jpg",
+                                                          "edge_sidecar_to_children": {"edges": nos}}}})
+        self.assertEqual(LI.imagens_por_scrapecreators("https://www.instagram.com/p/XYZ789/"), self.SLIDES)
 
     def test_04d_casos_gravados_de_verdade(self):
         casos = json.loads((PASTA / "testes" / "casos.json").read_text(encoding="utf-8"))["casos"]

@@ -17,9 +17,11 @@ de 3 deles lido).
 - **yt-dlp+whisper:** a função comum aos conectores (`conectores/comum.py`, que nasceu no X): baixa o vídeo sem login e
   transcreve neste computador (whisper-cli quando há; senão o whisper comum).
 - **incorporacao:** a página pública que os sites usam para mostrar um post (`/p/<código>/embed/captioned/`) traz,
-  sem login, o endereço de cada slide (os de vídeo ficam de fora). O texto de cada imagem é lido neste computador: no Mac pelo Vision da Apple (`conectores/apple.swift`;
+  sem login, o endereço de cada slide (do slide em vídeo, a capa, marcada como "capa do vídeo"). O texto de cada imagem é lido neste computador: no Mac pelo Vision da Apple (`conectores/apple.swift`;
   no benchmark de 20/12/2026, 83% dos trechos certos contra 19% do tesseract), no Windows pelo `tesseract` (`por+eng`). Sem nenhum dos dois, as imagens ficam listadas e a etapa sai "parcial". Imagem sem texto não
   ganha trecho. Os endereços do Instagram expiram em uns dias: o texto lido é o que fica.
+- **Carrossel que mistura foto e vídeo:** traz todos os slides e a fala só dos vídeos que têm som; animação muda não
+  conta como falha. Do vídeo só a capa é lida: texto que aparece depois, no meio da animação, não entra.
 - O ScrapeCreators só entra quando o caminho grátis falha. Os leitores moram em `leitores.py`, nesta pasta; a
   captura chama `leitores.via_scrapecreators` para link de Instagram que não passa pelo conector.
 

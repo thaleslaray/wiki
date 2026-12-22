@@ -3,7 +3,7 @@
 
 Grátis primeiro, sem conta nenhuma:
 - texto: o yt-dlp lê a página pública do post (legenda, autor, data, números), sem login;
-- fala (só vídeo): o yt-dlp baixa e o whisper transcreve neste computador (a mesma função do conector do X).
+- fala (só vídeo com som): o yt-dlp baixa e o whisper transcreve neste computador (a mesma função do conector do X).
 O ScrapeCreators (pago) fica de reserva para cada etapa. Medido em 20/12/2026: reel de 2.700 caracteres de fala
 em 30 s; carrossel de 6 imagens com a legenda inteira. Carrossel e foto: as imagens vêm pela página pública de incorporação e o texto delas é lido pelo
 Vision da Apple no Mac (83% dos trechos certos, contra 19% do tesseract) e tesseract no Windows.
@@ -90,16 +90,16 @@ def ler(url: str) -> dict:
     N.etapa(res, "texto", "ok" if t["texto"] else "parcial", caminho,
             None if t["texto"] else "o post não tem legenda", caracteres=len(t["texto"]))
     g["fala"] = ""
-    if t["video"]:
+    if t.get("carrossel"):
+        _imagens(res, man, url, g)
+        _fala_do_carrossel(res, man, url, g)
+    elif t["video"]:
         cf, fala = _primeiro(res, man, "fala", FALA, url)
         if fala:
             g["fala"], g["caminho_fala"] = fala, cf
             N.etapa(res, "fala", "ok", cf, caracteres=len(fala))
         else:
             N.etapa(res, "fala", "falhou", cf, "a fala do vídeo não veio")
-    else:
-        N.etapa(res, "fala", "pulou", motivo="não é vídeo")
-        _imagens(res, man, url, g)
     autor = f"{g['nome']} (@{g['autor']})" if g["autor"] and g["nome"] != g["autor"] else (g["nome"] or g["autor"])
     md = _F()._post_md(f"Post de @{g['autor'] or '?'} no Instagram", url, autor, g["data"], g["numeros"], g["texto"],
                        g["fala"], images=g.get("imagens"))
@@ -108,19 +108,41 @@ def ler(url: str) -> dict:
         md = md.rstrip() + ("\n\n## Texto das imagens\n\nLido nas imagens neste computador (Vision da Apple no Mac; tesseract no Windows): pode trocar "
                             "uma letra ou outra. As imagens estão listadas acima (os endereços do Instagram expiram em uns dias).\n")
         for i, t in lidas:
-            md += f"\n### Imagem {i} de {len(g['textos_das_imagens'])}\n\n{t}\n"
+            capa = " (capa do vídeo)" if i in g["slides_em_video"] else ""
+            md += f"\n### Imagem {i} de {len(g['textos_das_imagens'])}{capa}\n\n{t}\n"
     res.update(ok=True, de_onde=caminho, texto=md, titulo=f"Post do Instagram {cod}", autor=g["autor"], data=g["data"])
     return res
+
+
+def _fala_do_carrossel(res: dict, man: dict, url: str, g: dict) -> None:
+    """Etapa fala do carrossel: só os slides em vídeo que têm som. Animação muda não é falha."""
+    if not g["video"]:
+        N.etapa(res, "fala", "pulou", motivo="não é vídeo")
+        return
+    if not g["videos_com_som"]:
+        N.etapa(res, "fala", "pulou", motivo="os vídeos do carrossel não têm som")
+        return
+    leitores = {**FALA, "yt-dlp+whisper": lambda u: LI.fala_do_carrossel(u, g["videos_com_som"])}
+    cf, fala = _primeiro(res, man, "fala", leitores, url)
+    if fala == LI.SEM_FALA:
+        N.etapa(res, "fala", "pulou", cf, "ninguém fala nos vídeos do carrossel")
+    elif fala:
+        g["fala"], g["caminho_fala"] = fala, cf
+        N.etapa(res, "fala", "ok", cf, caracteres=len(fala))
+    else:
+        N.etapa(res, "fala", "falhou", cf, "a fala dos vídeos do carrossel não veio")
 
 
 def _imagens(res: dict, man: dict, url: str, g: dict) -> None:
     """Etapa imagens (carrossel e foto): os endereços de cada slide e o texto escrito nele."""
     regras = man.get("regras", {})
-    caminho, urls = _primeiro(res, man, "imagens", IMAGENS, url)
-    if not urls:
+    caminho, slides = _primeiro(res, man, "imagens", IMAGENS, url)
+    if not slides:
         N.etapa(res, "imagens", "falhou", caminho, "as imagens do post não vieram")
         return
-    urls = urls[: int(regras.get("imagens_maximo", 20))]
+    slides = slides[: int(regras.get("imagens_maximo", 20))]
+    urls = [s["url"] for s in slides]
+    g["slides_em_video"] = [i for i, s in enumerate(slides, 1) if s["video"]]
     g["imagens"], textos, falhas = urls, [], 0
     tem_ocr = bool(shutil.which("tesseract")) or (sys.platform == "darwin" and bool(shutil.which("swift")))
     for u in urls:

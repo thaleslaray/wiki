@@ -2,6 +2,11 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.25.2 (22/12/2026)
+- **Chrome invisível não fica mais aberto.** O conector web matava o `crw` à força depois de cada página, e o Chrome e o lightpanda que ele abre ficavam rodando para sempre. Agora ele fecha a entrada do programa e espera; só mata se o programa não sair. Vale também quando a página demora demais.
+- **Carrossel do Instagram com foto e vídeo.** Bastava um slide em vídeo para o conector tratar o post como reel: vinha só a legenda, e a fala aparecia como falha. Agora vêm todos os slides com o texto de cada um (do vídeo, a capa), e a fala só dos vídeos que têm som.
+- **Testes:** 7 novos (3 do Chrome, 4 do Instagram).
+
 ## 1.25.1 (21/12/2026)
 - **Artigo do X entra.** O link `x.com/i/article/ID` não abre sozinho, e 7 destinos falhavam por isso. O post que publica o artigo abre, e o conector do X traz o artigo inteiro (testado: 435 linhas). Na captura, esse post vem como "- Link: .../status/N" logo antes do link do artigo; o plano dos destinos troca um pelo outro.
 - **Código dos artigos do X.** Os blocos de código e de prompt dos artigos vinham vazios: o X guarda cada um numa entidade (`entityMap`, tipo MARKDOWN), e o conector pulava todo bloco "atomic". Agora entram, como bloco de código; imagem vira "[imagem do artigo]". No artigo de teste, 12 blocos que faltavam.

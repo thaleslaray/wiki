@@ -111,6 +111,34 @@ def via_exa_keyless(url: str) -> str | None:
 _CRW_BLOQUEIO_RE = re.compile(r"anti-?bot|captcha|forbidden|too many requests|blocked", re.I)
 
 
+def _encerrar_crw(p) -> None:
+    """Encerra o crw dando tempo para ele fechar o Chrome e o lightpanda que abriu.
+
+    Matar direto (`kill`) deixa os dois abertos para sempre: em 21/12/2026 sobraram mais de 400 Chromes
+    invisíveis. Fechar a entrada basta para o `crw mcp` sair sozinho, também no Windows; `terminate` e
+    `kill` só entram se ele não sair."""
+    try:
+        if p.stdin:
+            p.stdin.close()
+    except OSError:
+        pass
+    for forcar in (None, p.terminate, p.kill):
+        if forcar is None and not p.stdin and p.poll() is None:
+            continue  # sem entrada para fechar: não há o que esperar
+        if forcar and p.poll() is None:
+            forcar()
+        try:
+            p.wait(5)
+            break
+        except subprocess.TimeoutExpired:
+            continue
+    try:
+        if p.stdout:
+            p.stdout.close()
+    except OSError:
+        pass
+
+
 def via_crw(url: str, raw: bool = False, espera: int = 120) -> dict | None:
     """A página lida neste computador pelo crw (github.com/fastcrw/crw), ou None.
 
@@ -123,11 +151,18 @@ def via_crw(url: str, raw: bool = False, espera: int = 120) -> dict | None:
     if not prog:
         return None
     try:
-        r = subprocess.run([prog, "scrape", url, "--format", "json"] + (["--raw"] if raw else []),
-                           capture_output=True, text=True, timeout=espera, encoding="utf-8", errors="replace")
-        d = json.loads(r.stdout[r.stdout.index("{"):]) if r.returncode == 0 else None
+        p = subprocess.Popen([prog, "scrape", url, "--format", "json"] + (["--raw"] if raw else []),
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             text=True, encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    try:
+        saida, _ = p.communicate(timeout=espera)
+        d = json.loads(saida[saida.index("{"):]) if p.returncode == 0 else None
     except (subprocess.TimeoutExpired, OSError, ValueError):
         return None
+    finally:
+        _encerrar_crw(p)
     if not isinstance(d, dict) or not isinstance(d.get("markdown"), str):
         return None
     meta = d.get("metadata") if isinstance(d.get("metadata"), dict) else {}
@@ -192,13 +227,7 @@ def via_crw_leituras(url: str, espera: int = 120, com_html: bool = False) -> dic
     except OSError:
         pass
     finally:
-        p.kill()
-        p.wait()
-        for cano in (p.stdin, p.stdout):
-            try:
-                cano.close()
-            except OSError:
-                pass
+        _encerrar_crw(p)
 
     def leitura(resposta) -> dict | None:
         r = (resposta or {}).get("result")

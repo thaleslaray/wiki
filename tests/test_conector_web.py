@@ -208,24 +208,53 @@ class TestManifesto(unittest.TestCase):
             self.assertIn(c["caminho"], F.WEB_READERS)
 
 
+class ProgramaFalso:
+    """O que o subprocess.Popen devolve; `saida` None = programa que não termina até pedirem."""
+    stdin = stdout = None
+
+    def __init__(self, saida, codigo):
+        self.saida, self.codigo, self.pedidos = saida, codigo, []
+        self.returncode = None
+
+    def communicate(self, timeout=None):
+        if self.saida is None:
+            raise subprocess.TimeoutExpired("crw", timeout)
+        self.returncode = self.codigo
+        return self.saida, None
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        return self.returncode
+
+    def terminate(self):
+        self.pedidos.append("terminate")
+        self.returncode = -15
+
+    def kill(self):
+        self.pedidos.append("kill")
+        self.returncode = -9
+
+
 class TestViaCrw(unittest.TestCase):
     """A função que roda o programa: aqui o programa é trocado pela resposta real gravada."""
 
     def setUp(self):
-        self.antes = (subprocess.run, F.shutil.which, os.environ.pop("LLM_WIKI_SEM_CRW", None))
+        self.antes = (subprocess.Popen, F.shutil.which, os.environ.pop("LLM_WIKI_SEM_CRW", None))
         self.gravado = (PASTA / "testes" / "crw-simonwillison.json").read_text(encoding="utf-8")
         self.pedidos = []
         F.shutil.which = lambda prog: "/falso/crw" if prog == "crw" else None
 
     def tearDown(self):
-        subprocess.run, F.shutil.which = self.antes[0], self.antes[1]
+        subprocess.Popen, F.shutil.which = self.antes[0], self.antes[1]
         os.environ["LLM_WIKI_SEM_CRW"] = "1"
 
     def _programa(self, saida, codigo=0):
-        def run(args, **k):
+        def abrir(args, **k):
             self.pedidos.append(args)
-            return subprocess.CompletedProcess(args, codigo, stdout=saida, stderr="info: qualquer coisa\n")
-        subprocess.run = run
+            return ProgramaFalso(saida, codigo)
+        subprocess.Popen = abrir
 
     def test_10_le_a_resposta_real_do_crw(self):
         self._programa(self.gravado)
@@ -255,10 +284,10 @@ class TestViaCrw(unittest.TestCase):
         self.assertIsNone(LW.via_crw(URL))
 
     def test_13_demora_demais_vira_none(self):
-        def run(args, **k):
-            raise subprocess.TimeoutExpired(args, k.get("timeout"))
-        subprocess.run = run
+        p = ProgramaFalso(None, 0)
+        subprocess.Popen = lambda args, **k: p
         self.assertIsNone(LW.via_crw(URL, espera=1))
+        self.assertEqual(p.pedidos, ["terminate"])  # pede para sair; não mata direto
 
 
 FALSO_CRW = r'''#!/usr/bin/env python3
