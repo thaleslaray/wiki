@@ -37,9 +37,10 @@ updated: AAAA-MM-DD
 type: entity | concept | comparison | query | summary
 tags: [da taxonomia abaixo]
 sources: [raw/articles/nome-da-fonte.md]
-summary: Uma linha que diz do que a página trata (vai para o index.md).
+summary: Uma linha que diz do que a página trata (aparece na busca e no index.md).
 # Opcionais:
 aliases: [Outro Nome, Sigla]
+apelidos: [como o dono lembraria da página, sem o nome]   # só em sources/, de 6 a 14; a busca dá peso
 confidence: high | medium | low
 contested: true
 contradictions: [outra-pagina]

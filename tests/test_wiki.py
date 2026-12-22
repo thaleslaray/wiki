@@ -1242,14 +1242,15 @@ class TestStudyPage(unittest.TestCase):
             self.assertEqual(r.returncode, 1)
             self.assertFalse((Path(t) / "sources").exists())
 
-    def test_143_study_page_is_indexed_and_clean(self):
+    def test_143_study_page_is_counted_not_listed_and_clean(self):
         w = Wiki()
         try:
             w.page("sources/src.md", "Estudo da fonte", "summary", ["rag"],
                    "## Para você\nLiga [[alpha]] e [[beta]].\n\nUma linha da fonte. ^[raw/articles/src.md:1-1]")
             w.reindex()
             idx = (w.root / "index.md").read_text(encoding="utf-8")
-            self.assertIn("[[src|Estudo da fonte]]", idx)
+            self.assertNotIn("[[src", idx)
+            self.assertIn("1 páginas de estudo em `sources/`, 1 sem tema", idx)
             self.assertFalse([c for c in w.checks() if c[1] == "error"])
         finally:
             w.tmp.cleanup()

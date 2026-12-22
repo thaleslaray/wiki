@@ -2,6 +2,15 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.26.0 (22/12/2026)
+**O wiki acha as coisas sem ler o índice inteiro.** Com 699 páginas, o `index.md` tinha 205 KB e era lido a cada pergunta. Na prova com 54 perguntas em 6 sistemas (cópias do wiki do dono), índice curto com busca empatou nos acertos com o jeito antigo, lendo 45 mil tokens por pergunta em vez de 297 mil. Com o plugin inteiro, que também carrega as instruções da skill, 8 perguntas foram de 552 mil para 326 mil tokens e de 40 para 20 segundos em média.
+
+- **`wiki_buscar.py`:** busca por palavra no wiki todo (título, resumo, tags, texto e apelidos), sem acento e juntando palavras da mesma família. `--vizinhas` mostra as páginas ligadas a uma página; `--tema` sugere em que temas uma página de estudo se encaixa. Sem instalar nada e sem arquivo de índice para ficar velho.
+- **Índice curto:** o `index.md` lista temas (com o número de fontes), entidades, comparações e respostas guardadas. As páginas de estudo só são contadas. Página de estudo sem resumo continua listada, para o resumo antigo não se perder.
+- **Apelidos:** campo novo `apelidos:` nas páginas de estudo, com expressões de como o dono lembraria da página sem saber o nome. `wiki_apelidos.py` lista as que faltam e grava várias de uma vez, conferindo antes; a verificação avisa quantas faltam.
+- **Consulta:** a skill busca primeiro e só lê o índice em pergunta ampla.
+- **Testes:** 17 novos.
+
 ## 1.25.3 (22/12/2026)
 - **Gravar a origem não desloca mais as citações.** `wiki_destinos.py --carimbar` rodado depois de escrever as páginas acrescentava uma linha na ficha da fonte, e as citações por linha ficavam uma linha adiantadas. Agora a ficha nova já nasce com as linhas vazias de autor, data, motivo e origem, e preencher depois não move nada. Em fonte antiga que alguma página já cita, o carimbo que mudaria as linhas é recusado e aparece no relatório como "origem não gravada".
 - **Testes:** 3 novos.

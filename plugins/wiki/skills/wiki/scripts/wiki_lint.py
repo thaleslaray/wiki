@@ -34,7 +34,7 @@ LABEL = {
     "merge-candidate": "possível duplicata", "log": "registro", "raw-format": "formato da fonte",
     "filename": "nome do arquivo", "schema": "regras", "structure": "estrutura", "citation-lines": "citação sem linha",
     "shallow": "lida por cima", "listed-not-cited": "fonte só listada", "fila": "fila de decisão", "sintese": "síntese",
-    "raw-ficha": "fonte sem ficha", "raw-incompleta": "fonte incompleta",
+    "raw-ficha": "fonte sem ficha", "apelidos": "apelidos", "raw-incompleta": "fonte incompleta",
 }
 
 SEVERITY = [
@@ -301,12 +301,19 @@ def main() -> int:
                 add("warn", "sintese", rp, f"página de tema sem fontes no cabeçalho, mas {len(de_fontes)} página(s) de "
                     "estudo apontam para ela", "acrescente em sources: as fontes (raw/...) dessas páginas")
 
+    sem_apelidos = [rp for rp in info if rp.startswith("sources/")
+                    and not [x for x in W.as_list((info[rp].get("data") or {}).get("apelidos")) if x]]
+    if sem_apelidos:
+        add("info", "apelidos", "sources/", f"{len(sem_apelidos)} página(s) de estudo sem apelidos: a busca acha menos",
+            "liste com wiki_apelidos.py faltam e grave com wiki_apelidos.py gravar")
+
     # ---------------- index completeness
     if (root / "index.md").exists():
         idx_text = W.read(root / "index.md")
         idx_links = {W.link_key(l["target"]) for l in W.extract_links(idx_text)}
         for rp in info:
-            if W.link_key(Path(rp).name) not in idx_links:
+            # página de estudo não entra no índice: quem acha é o wiki_buscar.py
+            if (info[rp].get("data") or {}).get("type") != "summary" and W.link_key(Path(rp).name) not in idx_links:
                 add("error", "index", rp, "página fora do índice (index.md)")
         for k in sorted(idx_links - set(by_key)):
             add("error", "index", "index.md", f"o índice lista [[{k}]], que não existe")

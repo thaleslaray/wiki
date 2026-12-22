@@ -64,7 +64,7 @@ Uma linha por seção, título ou passo numerado do original, com o nome exato d
 | Template: Concept Pages | § Concept Pages | igual |
 | Template: Comparison Pages | § Comparison Pages | igual |
 | Template: Update Policy | § Update Policy | "quem decide é o dono" explícito |
-| index.md Template | `wiki_index.py` | gerado; divide seções com mais de 50 itens por letra; com mais de 100 páginas, Grep obrigatório |
+| index.md Template | `wiki_index.py` | gerado; divide seções com mais de 50 itens por letra; desde a 1.26 não lista as páginas de estudo, que se acham com `wiki_buscar.py` |
 | log.md Template | `references/templates/log.md` | igual, com as ações `merge` e `archive` |
 | Core Operations | "Operações" | igual |
 | 1. Ingest | "### 1. Ingest" | 6 passos, como no original |
@@ -75,7 +75,7 @@ Uma linha por seção, título ou passo numerado do original, com o nome exato d
 | Ingest ⑤ Update navigation | Ingest ⑤ | `wiki_index.py` |
 | Ingest ⑥ Report what changed | Ingest ⑥ | confere as citações (`wiki_citations.py`) e roda o lint antes de dizer que terminou |
 | 2. Query | "### 2. Query" | 6 passos, como no original |
-| Query ① Read index.md | Query ① | igual |
+| Query ① Read index.md | Query ① e ② | desde a 1.26: busca primeiro (`wiki_buscar.py`); o índice, só em pergunta ampla |
 | Query ② For wikis with 100+ pages | Query ② | Grep no lugar do `search_files` |
 | Query ③ Read the relevant pages | Query ③ | Read no lugar do `read_file` |
 | Query ④ Synthesize an answer | Query ④ | "o wiki não cobre" explícito; contradição mostrada nos dois lados |

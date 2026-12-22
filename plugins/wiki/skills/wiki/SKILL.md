@@ -77,7 +77,9 @@ sem ele, seguem a ordem acima (`$WIKI_PATH`, a pasta atual se for um wiki, `~/wo
 | `wiki_revisao.py [--semana]` | monta a revisão da manhã (testes em aberto, até 10 fontes novas, as que voltam, temas que cresceram) e grava os números em `.wiki/`; com `--semana`, o placar dos últimos 7 dias |
 | `wiki_decidir.py --lote "1 guardar; 2 testar o_que='...' como_saber='...'"` | grava as decisões do dono no cabeçalho das fontes e no `log.md`; recusa o lote inteiro se uma parte estiver errada |
 | `executores/doctor.py --ligados` e `executores/rodar.py NOME COMANDO` | os executores que o dono ligou (o que age depois de uma decisão: prova de conceito, pesquisa, pauta, tarefa) e o chamador deles; executor desligado não roda |
-| `wiki_index.py` | reconstrói o `index.md` a partir do `summary:` das páginas (`--check` só confere) |
+| `wiki_index.py` | reconstrói o `index.md`, o mapa curto: temas (com o número de fontes), entidades, comparações e respostas guardadas. As páginas de estudo não entram: ache com a busca (`--check` só confere) |
+| `wiki_buscar.py "palavras" [-n 10]` | **a busca do wiki todo**: título, resumo, tags, texto e, com mais peso, os apelidos de cada página; `--vizinhas PAGINA` mostra as páginas ligadas a ela; `--tema PAGINA` diz em que temas uma página de estudo se encaixa |
+| `wiki_apelidos.py faltam \| gravar ARQ.json` | lista as páginas de estudo sem apelidos e grava os apelidos de várias de uma vez, conferindo antes |
 | `wiki_lint.py [--json]` | todas as checagens de forma do lint; não altera nada |
 | `wiki_graph.py edges\|paths A B\|neighbors A\|aliases` | modo grafo: tabela de arestas e caminhos de até 2 saltos |
 | `wiki_commit.py "mensagem" [--so ARQ ...]` | salva um ponto no histórico do git local (cria o repositório se faltar); com `--so`, só os arquivos dados; nunca envia nada para fora |
@@ -134,7 +136,7 @@ Nunca calcule hash, contagem de linhas ou lista de links "de cabeça": rode o sc
 wiki/
 ├── SCHEMA.md           # regras, convenções e taxonomia de tags
 ├── CLAUDE.md           # aponta o Claude Code para esta skill quando aberto dentro do wiki
-├── index.md            # catálogo gerado por wiki_index.py (não editar à mão)
+├── index.md            # mapa curto dos temas, gerado por wiki_index.py (não editar à mão)
 ├── log.md              # registro cronológico, só se acrescenta
 ├── raw/                # Camada 1: fontes imutáveis
 │   ├── articles/  papers/  transcripts/  assets/
@@ -225,19 +227,20 @@ aplique com o sim dela, nas páginas e no `SCHEMA.md`, registrando `update` no `
 Se a pessoa pedir para ligar o wiki às instruções do Claude depois ("liga o wiki às minhas instruções"),
 rode `wiki_ligar.py`, mostre o que ele diz, peça o sim e só então rode `wiki_ligar.py --apply`.
 
-## Retomar o wiki (OBRIGATÓRIO em toda sessão com o wiki pronto)
+## Retomar o wiki (OBRIGATÓRIO antes de ingerir, verificar, revisar ou sintetizar)
 
-Antes de ingerir, perguntar ou verificar, oriente-se:
+Só para responder uma pergunta, pule esta parte e vá direto à operação 2 (Query). Antes do resto, oriente-se:
 
 0. Rode `python3 "$S/wiki_init.py" --completar`: num wiki de versão antiga, cria só as pastas novas
    (como `sources/`) e não mexe em mais nada.
 1. **Leia `SCHEMA.md`**: domínio, convenções, taxonomia.
-2. **Leia `index.md`**: que páginas existem e do que tratam.
+2. **Leia `index.md`**: os temas e as entidades que existem. É curto e não lista as páginas de estudo: essas
+   se acham com `wiki_buscar.py`.
 3. **Leia as últimas entradas do `log.md`** (o Read não lê "as últimas N linhas"; use Bash):
    `grep "^## \[" "$W/log.md" | tail -30`
 
 Isso evita página duplicada, referência cruzada esquecida, regra do schema quebrada e trabalho repetido.
-Em wikis com 100 páginas ou mais, faça também um Grep pelo assunto antes de criar algo novo.
+Antes de criar algo novo, procure o assunto com `wiki_buscar.py`.
 No `log.md`, use só as ações da lista: create, ingest, update, query, lint, merge, archive, delete, decide,
 synthesize.
 
@@ -306,7 +309,7 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
 ② **Converse sobre os pontos principais** com o usuário: o que é interessante, o que importa para o
    domínio. Pule em sessão sem usuário (`claude -p`, tarefa agendada) ou quando o usuário pedir para seguir direto.
 
-③ **Veja o que já existe:** procure no `index.md` e com Grep as entidades e conceitos da fonte. É a
+③ **Veja o que já existe:** procure com `wiki_buscar.py` as entidades e conceitos da fonte, com sinônimos. É a
    diferença entre um wiki que cresce e uma pilha de duplicatas.
 
 ③b **Escreva a página de estudo da fonte** em `sources/<nome-descritivo>.md` (`type: summary`): uma por
@@ -373,7 +376,7 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
    - **`## Para você`:** o que a fonte significa para o dono, tirado só do próprio wiki, e partindo do que está em
      "O que é, de fato" (um veredito sem entender o produto erra). Antes de escrever,
      rode uma vez por sessão `python3 "$S/wiki_interesses.py"`, que mostra o domínio, o que entrou por último e
-     as tags e páginas mais recentes. Depois procure no `index.md` e com Grep as páginas que tocam o assunto
+     as tags e páginas mais recentes. Depois procure com `wiki_buscar.py` as páginas que tocam o assunto
      da fonte, e leia as que importam. Não consulte nada fora do wiki para saber quem é o dono.
      A seção tem quatro partes:
      - **O que você já pesquisou sobre isso:** as páginas e fontes do wiki ligadas a esta, com `[[nome]]`, e
@@ -407,6 +410,7 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
 ④ **Escreva ou atualize as páginas:**
    - **Encaixe no tema, sem perguntar:** toda página de estudo nova entra no tema que já existe e que ela ensina
      de fato (o tema sai do conteúdo, nunca do formato ou da origem):
+     `python3 "$S/wiki_buscar.py" --tema <página>` sugere os temas mais parecidos (sugestão, leia antes de aceitar);
      `python3 "$S/wiki_temas.py" encaixar <tema> --fontes <página>[,<página>]`. O tema já foi aprovado pelo dono,
      então encaixar não é decisão nova. O tema fica marcado `revisar: sim`; na mesma sessão, atualize a explicação
      dele (operação 6a: escrever, prova com os seis testes, `wiki_sintese.py aplicar`, que tira a marca). Página que
@@ -442,7 +446,13 @@ Quando o usuário trouxer uma fonte (URL, arquivo, texto colado):
      `python3 "$S/wiki_tags.py" add "Grupo" tag`, de preferência num grupo que já existe. **Nunca edite a
      lista à mão.** Se o script recusar porque a tag é parecida com uma da lista, use a da lista. Assunto
      de passagem não ganha tag.
-   - **summary:** toda página tem uma linha de `summary:` no frontmatter (vira a linha do índice).
+   - **summary:** toda página tem uma linha de `summary:` no frontmatter (é o que a busca e o índice mostram).
+   - **apelidos:** toda página de estudo tem `apelidos: [...]` no frontmatter, de 6 a 14 expressões de 2 a 5
+     palavras, do jeito que o dono lembraria dela meses depois sem saber o nome: o que faz, para que serve,
+     objetos e situações concretas, sinônimos em português e o termo em inglês quando for usual. Não repita o
+     título. Para um rastreador com ESP32: `[AirTag barato feito em casa, achar bolsa ou objeto perdido,
+     localizar sem GPS nem chip, Bluetooth tracker DIY, ...]`. Não confunda com `aliases:`, que são outros nomes
+     da mesma coisa (sigla, nome antigo).
    - **Proveniência:** em páginas que juntam 3 ou mais fontes, cite com as linhas de `raw_hash.py numbered`, em
      **nota de rodapé**, para o texto ficar limpo de ler: `[^1]` no fim da frase e, no fim da página, uma linha por
      nota, `[^1]: raw/articles/fonte.md:12-18`. Numere as notas na ordem em que aparecem. Não use a forma antiga
@@ -485,9 +495,14 @@ usuário, faça só as páginas novas e as mudanças diretas, e liste o resto co
 
 Quando o usuário perguntar algo do domínio do wiki:
 
-① Leia o `index.md` para achar as páginas relevantes.
-② Com 100 páginas ou mais, faça também Grep pelos termos-chave em todos os `.md`.
-③ Leia as páginas relevantes (Read).
+① **Procure com `python3 "$S/wiki_buscar.py" "palavras"`.** Ponha as palavras da pergunta e alguns sinônimos, em
+   português e inglês, tudo numa busca só. Só para responder uma pergunta, não é preciso ler antes o `SCHEMA.md`,
+   o `log.md` nem o `index.md` (leia o `SCHEMA.md` se for gravar algo no passo ⑤ ou ⑥).
+② **Pergunta ampla** ("o que eu tenho sobre X", panorama, comparação): leia o `index.md`, abra a página do tema em
+   `concepts/` e peça mais resultados (`-n 40`), com uma segunda busca de outras palavras. Decida pelos resumos, sem
+   abrir cada página. `--vizinhas PAGINA` mostra o que está ligado a uma página.
+③ Leia as páginas que interessam (Read). Se a busca não trouxe nada útil, tente mais uma ou duas vezes com outras
+   palavras, e só então diga que o wiki não cobre.
 ④ **Responda a partir do conhecimento compilado**, citando as páginas: "Segundo [[pagina-a]] e
    [[pagina-b]]...". **A primeira frase diz o quanto o wiki sabe sobre o que foi perguntado**, do jeito que
    foi perguntado: se a pergunta é sobre uma pessoa e as fontes só falam do trabalho dela, comece por isso
@@ -516,7 +531,7 @@ Quando o usuário perguntar algo do domínio do wiki:
 Quando o usuário pedir lint, health-check ou auditoria:
 
 ① Rode `wiki_lint.py`. Ele cobre: links quebrados (ignora `[[...]]` dentro de código), páginas com o
-   mesmo nome em pastas diferentes, órfãs, páginas fora do índice ou índice apontando para o nada,
+   mesmo nome em pastas diferentes, órfãs, temas e entidades fora do índice ou índice apontando para o nada, páginas de estudo sem apelidos,
    frontmatter incompleto, tags fora da taxonomia, fontes inexistentes, citações malformadas ou fora do
    arquivo, mudança no conteúdo de `raw/` (sha256), páginas velhas, contradições e baixa confiança,
    tamanho acima de 200 linhas, mínimo de links de saída, marcadores de proveniência, log acima de 500
@@ -725,7 +740,8 @@ Conceito com 40 fontes ou mais: proponha a divisão em subtemas (quais e com que
 
 ### Buscas
 
-- Conteúdo: Grep com `path` = caminho absoluto do wiki e `glob: "*.md"`.
+- Assunto: `wiki_buscar.py "palavras"` (o primeiro caminho, sempre).
+- Texto exato: Grep com `path` = caminho absoluto do wiki e `glob: "*.md"`.
 - Nomes de arquivo: Glob `**/*.md` no caminho do wiki.
 - Por tag: Grep `^tags:.*\balignment\b`.
 - Atividade recente: `grep "^## \[" "$W/log.md" | tail -20`.
@@ -800,7 +816,7 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    cada um só a lista de entidades e conceitos com as linhas de cada afirmação (`raw_hash.py numbered`).
    **Subagente não escreve no wiki:** nem página, nem índice, nem registro. Assim dois agentes nunca
    escrevem a mesma página ao mesmo tempo. Se o subagente escrever rascunhos, o pedido diz, com estas palavras:
-   "a seção Para você usa só o que está no wiki (wiki_interesses.py, index.md e as páginas); não cite skills,
+   "a seção Para você usa só o que está no wiki (wiki_interesses.py, wiki_buscar.py e as páginas); não cite skills,
    conectores, ferramentas ou projetos que você vê nesta sessão ou no computador". Confira isso ao trazer o
    rascunho.
 6. Escreva a página de estudo de cada fonte (passo ③b da Ingestão), uma por vez, lendo a fonte inteira, sem
@@ -854,8 +870,9 @@ com uma cor por pasta (conceitos, entidades, comparações, perguntas) e setas.
 ## Armadilhas
 
 - **Nunca altere arquivos em `raw/`**: as fontes são imutáveis. Correções vão nas páginas.
-- **Sempre se oriente primeiro**: SCHEMA + index + fim do log, em toda sessão nova.
+- **Sempre se oriente antes de escrever**: SCHEMA + index + fim do log, em toda sessão nova que vá mudar o wiki.
 - **Nunca edite o `index.md` à mão**: rode `wiki_index.py`. Sem `summary:`, a página entra no índice com TODO.
+- **Página de estudo não está no `index.md`**: não conclua que o wiki não tem algo sem rodar `wiki_buscar.py`.
 - **Sempre registre no `log.md`.**
 - **Não crie página para menção de passagem.**
 - **Não crie página sem links**: página isolada é invisível. Mínimo 2 links de saída.

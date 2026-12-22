@@ -6,6 +6,8 @@ usage: wiki_index.py [--wiki PATH] [--check] [--today YYYY-MM-DD]
 The index is derived data: never edit it by hand. Each page needs a one-line
 `summary:` in its frontmatter; pages without one are listed with a TODO so
 lint and the agent see the gap. Sections follow the page `type`.
+Study pages (sources/) are only counted, not listed: with hundreds of them the
+index got too big to read at every question. wiki_buscar.py finds them.
 --check prints the differences and exits 1 when index.md is out of date,
 without writing.
 """
@@ -25,7 +27,6 @@ SECTIONS = [
     ("concept", "Concepts"),
     ("comparison", "Comparisons"),
     ("query", "Queries"),
-    ("summary", "Summaries"),
 ]
 
 
@@ -44,25 +45,39 @@ def old_summaries(root: Path) -> dict[str, str]:
 
 def build(root: Path, today: str) -> str:
     rows: dict[str, list[tuple[str, str]]] = {t: [] for t, _ in SECTIONS}
-    other = []
+    other, sem_resumo = [], []
+    estudo = set()       # study pages, by file name
+    lista: dict[str, set[str]] = {}   # theme -> pages it links to
     pages = W.wiki_pages(root)
     previous = old_summaries(root)
     for p in pages:
-        data, _, _ = W.parse_frontmatter(W.read(p))
+        data, body, _ = W.parse_frontmatter(W.read(p))
         data = data or {}
         key = p.stem
+        t = data.get("type")
+        if t == "concept":
+            lista[key.lower()] = {W.link_key(l["target"]) for l in W.extract_links(body)}
+        if t == "summary":
+            estudo.add(key.lower())
+            if str(data.get("summary") or "").strip():
+                continue
         summary = (str(data.get("summary") or "").strip().replace("\n", " ")
                    or previous.get(key.lower())
                    or "TODO: falta summary no frontmatter")
         title = str(data.get("title") or key)
         line = f"- [[{key}]] — {summary}" if title.lower() == key.lower() else f"- [[{key}|{title}]] — {summary}"
-        t = data.get("type")
-        (rows[t] if t in rows else other).append((title.lower(), line))
+        if t == "concept":
+            line = (key.lower(), line)  # the count goes in below, when every page is known
+        (sem_resumo if t == "summary" else rows[t] if t in rows else other).append((title.lower(), line))
+    n_fontes = {c: len(estudo & alvos) for c, alvos in lista.items()}
+    rows["concept"] = [(k, f"{line} ({n_fontes[c]} {'fonte' if n_fontes[c] == 1 else 'fontes'})")
+                       for k, (c, line) in rows["concept"]]
+    soltas = len(estudo - set().union(*lista.values()))
     out = [
         "# Wiki Index",
         "",
         "> Gerado por scripts/wiki_index.py a partir do frontmatter. Não edite à mão.",
-        "> Leia primeiro para achar as páginas relevantes de qualquer pergunta.",
+        "> Mapa curto: temas, entidades, comparações e respostas guardadas.",
         f"> Last updated: {today} | Total pages: {len(pages)}",
         "",
     ]
@@ -80,6 +95,11 @@ def build(root: Path, today: str) -> str:
         else:
             out += [line for _, line in items]
         out.append("")
+    out += ["## Fontes", "",
+            f"{len(estudo)} páginas de estudo em `sources/`, {soltas} sem tema. Não são listadas aqui: "
+            "ache com `wiki_buscar.py \"palavras\"` (ou a busca do Obsidian).", ""]
+    if sem_resumo:
+        out += ["### Sem resumo no cabeçalho", ""] + [line for _, line in sorted(sem_resumo)] + [""]
     if other:
         out += ["## Sem tipo válido", ""] + [line for _, line in sorted(other)] + [""]
     return "\n".join(out).rstrip() + "\n"
