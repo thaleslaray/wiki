@@ -2,6 +2,16 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.28.0 (22/12/2026)
+**Tirar do wiki o que você não usa mais, e trazer de volta, com um comando.** Antes o manual só tinha três linhas de instrução, e numa faxina de 110 páginas o agente precisou escrever um programa na hora. E o plugin não sabia que a página tinha saído de propósito: se o link aparecesse de novo, mandava escrever a página outra vez.
+
+- **`wiki_arquivar.py`:** `ver` mostra o que mudaria; `tirar` move as páginas para `_archive/`, troca os links pelo título com "(arquivada)" e arruma temas, propostas, índice e registro; `voltar` desfaz; `listar` mostra o que está guardado. Um nome errado e nada é feito.
+- **Trechos dos temas:** com `--trechos`, sai também dos temas o que vinha só das páginas arquivadas. O que também se apoia numa página que ficou permanece. Os trechos ficam guardados em `_archive/trechos/`.
+- **Link arquivado que reaparece:** a captura avisa que a página está no arquivo, e o agente pergunta antes de refazer.
+- **Verificação:** fonte de página arquivada não aparece mais como "fonte sem uso".
+- **Encaixar página num tema:** um `[[nome]]` dentro de um exemplo de código contava como se a página já estivesse lá.
+- **Testes:** 14 novos.
+
 ## 1.27.0 (22/12/2026)
 **O agente lê só a parte do manual que o pedido usa.** O `SKILL.md` tinha 77 KB e ia inteiro para toda conversa. Agora é uma entrada de 14 KB, com as regras gerais, a consulta e uma tabela que diz qual arquivo de `references/` ler em cada pedido. Na prova em cópias do wiki, a pergunta simples foi de US$ 0,23 para US$ 0,10 e a revisão da manhã de US$ 0,63 para US$ 0,42 (preço de tabela). Guardar um link quase não mudou.
 

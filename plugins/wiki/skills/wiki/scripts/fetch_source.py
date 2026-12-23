@@ -1172,7 +1172,26 @@ def _save_image(root: Path, url: str, body: bytes, ctype: str, name_arg, dry_run
     return 0, summary
 
 
-def fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool = False,
+def fetch_one(url: str, root: Path, *args, **kwargs) -> tuple[int, dict]:
+    """Capture one URL (see _fetch_one). A link whose page the owner archived comes back with `arquivada`:
+    the source is there, but its page left on purpose and must not be written again without asking."""
+    code, res = _fetch_one(url, root, *args, **kwargs)
+    if res.get("ja_existia") and res.get("path"):
+        p = Path(res["path"])
+        try:
+            fonte = W.rel(root, p if p.is_absolute() else root / p)
+        except ValueError:
+            return code, res
+        if fonte in W.fontes_so_de_arquivadas(root):
+            paginas = [a.stem for d in W.WIKI_DIRS if d != "concepts"
+                       for a in sorted((root / "_archive" / d).glob("*.md")) if fonte in W.fontes_citadas(W.read(a))]
+            res["arquivada"] = paginas
+            res["aviso"] = ("o dono arquivou a página desta fonte: não a escreva de novo; avise e, se ele quiser, "
+                            "rode wiki_arquivar.py voltar " + " ".join(paginas))
+    return code, res
+
+
+def _fetch_one(url: str, root: Path, name_arg: str | None = None, dry_run: bool = False,
               again: bool = False, veio_de: str | None = None) -> tuple[int, dict]:
     """Capture one URL. Returns (exit code, JSON summary); never prints."""
     url = url.strip()

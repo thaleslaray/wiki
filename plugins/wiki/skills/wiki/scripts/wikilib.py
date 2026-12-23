@@ -495,6 +495,35 @@ def wiki_pages(root: Path) -> list[Path]:
     return pages
 
 
+_RAW_RE = re.compile(r"raw/[^\s:,\]\"']+")
+
+
+def fontes_citadas(texto: str) -> set[str]:
+    """Os caminhos raw/... que aparecem num texto (cabeçalho ou notas), sem as linhas citadas."""
+    return {x.rstrip(").;") for x in _RAW_RE.findall(texto)}
+
+
+def sem_caminhos_raw(texto: str) -> str:
+    return _RAW_RE.sub("", texto)
+
+
+def fontes_so_de_arquivadas(root: Path, saindo: set[Path] | None = None) -> set[str]:
+    """Fontes que só páginas arquivadas usam (ou que estão `saindo`). Tema não conta: ele cita o que as páginas de
+    estudo trouxeram, então citar num tema não quer dizer que a fonte ainda tem página."""
+    saindo = saindo or set()
+    arquivadas, vivas = set(), set()
+    for d in WIKI_DIRS:
+        if d != "concepts":
+            for p in (root / "_archive" / d).glob("*.md"):
+                arquivadas |= fontes_citadas(read(p))
+    if not arquivadas and not saindo:
+        return set()
+    for p in wiki_pages(root):
+        if p.parent.name != "concepts":
+            (arquivadas if p in saindo else vivas).update(fontes_citadas(read(p)))
+    return arquivadas - vivas
+
+
 def raw_files(root: Path) -> list[Path]:
     base = root / "raw"
     if not base.is_dir():

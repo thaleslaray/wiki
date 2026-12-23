@@ -15,7 +15,8 @@ leitura" no lugar de processar, e não pergunte se é para processar todos.
    e um resultado por link. Um link que falha não para os outros.
    Link que já estava no wiki (mesmo `source_url` em `raw/`) não é baixado de novo: volta com
    `"ja_existia": true` e o caminho do arquivo. Se essa fonte ainda não tem página (a verificação lista como
-   "fonte sem uso"), processe-a como as outras.
+   "fonte sem uso"), processe-a como as outras. **Se veio com `arquivada`,** o dono tirou essa página de propósito:
+   não a escreva de novo; diga no resumo final que ela está no arquivo e que dá para trazer de volta (`arquivar.md`).
 2. **Custo:** os conectores leem X, Instagram, YouTube, Telegram, GitHub e páginas web de graça, neste
    computador ou em serviço grátis. Só gasta o que cair na **reserva paga** (ScrapeCreators, context.dev,
    Firecrawl), quando o caminho grátis falha: 1 a 2 créditos por item. Não estime custo pelo número de posts;

@@ -6,7 +6,7 @@ description: >
   escreve e mantém, e que abre no Obsidian. Fica em ~/workspace/wiki. Use quando a pessoa digitar /wiki ou
   pedir para criar ou começar o wiki; guardar, ingerir ou processar uma fonte (link, PDF, arquivo, texto
   colado, transcrição) no wiki; perguntar "o que eu salvei sobre X" ou algo "pelo meu wiki"; verificar,
-  auditar ou arrumar o wiki; fazer a revisão da manhã ("o que tenho para decidir hoje", "revisão do wiki"),
+  auditar ou arrumar o wiki; arquivar páginas que não usa mais ou trazê-las de volta; fazer a revisão da manhã ("o que tenho para decidir hoje", "revisão do wiki"),
   gravar decisões sobre as fontes, ver o placar da semana ou sintetizar um tema ("sintetiza o que eu tenho
   sobre X"); ou pedir relações, perguntas de vários saltos ou fusão de páginas repetidas.
   Não use para o second-brain-template do Lipowczan (comandos /b:*) nem para o cérebro do negócio em
@@ -112,6 +112,7 @@ arquivo dele**, e siga-o passo a passo: as regras estão lá, não aqui. Não le
 | verificar, auditar, arrumar | 3. Lint | `verificar.md` |
 | revisão da manhã, gravar decisão, placar da semana, executores | 5. Revisão da manhã | `revisao.md` |
 | explicar um tema aprovado; sintetizar ou dividir um tema | 6a e 6 | `sintese.md` |
+| tirar páginas que não usa mais; trazer de volta | Arquivamento | `arquivar.md` |
 | falta uma chave; autorizar X, YouTube, Telegram, Gmail, Instagram; o que está ligado | Chaves e senhas | `chaves.md` |
 | abrir ou arrumar o Obsidian | Obsidian | `abrir-obsidian.md` |
 | ver o que cada script faz | Scripts | `scripts.md` |
@@ -191,12 +192,7 @@ entidades é proposta ao usuário antes de ser aplicada. Wiki sem essa seção n
 
 ### Arquivamento
 
-Quando um conteúdo foi totalmente superado ou o escopo mudou:
-1. Mova a página para `_archive/` mantendo o caminho (`_archive/entities/pagina-velha.md`).
-2. Troque os links que apontavam para ela por texto simples + "(arquivada)".
-3. `wiki_index.py` (ela sai do índice), registre no log e `wiki_commit.py "archive: <página>"`.
-
-Nunca apague: mova. Vale para páginas e para fontes.
+Nunca apague nem mova à mão, seja página ou fonte: o `wiki_arquivar.py` faz e desfaz, pelo `arquivar.md`.
 
 ### Histórico
 

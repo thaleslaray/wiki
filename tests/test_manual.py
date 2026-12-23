@@ -5,7 +5,8 @@ from pathlib import Path
 
 SKILL = Path(__file__).resolve().parents[1] / "plugins" / "wiki" / "skills" / "wiki"
 REFS = SKILL / "references"
-PARTES = ("criar", "guardar", "lote", "verificar", "revisao", "sintese", "chaves", "scripts", "abrir-obsidian")
+PARTES = ("criar", "guardar", "lote", "verificar", "revisao", "sintese", "chaves", "scripts", "abrir-obsidian",
+          "arquivar")
 ler = lambda p: p.read_text(encoding="utf-8")
 
 

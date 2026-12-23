@@ -220,8 +220,9 @@ def encaixar(root: Path, tema: str, fontes: list[str], hoje: str) -> int:
     if not cam.exists():
         raise SystemExit(f"não achei o tema concepts/{tema}.md (tema novo é proposta: use propor)")
     texto = W.read(cam)
+    sem_codigo = W.strip_code(texto)  # um [[nome]] num exemplo de código não é link
     novas = [f for f in fontes if f and (root / "sources" / f"{f}.md").exists()
-             and not re.search(r"\[\[" + re.escape(f) + r"(\|[^\]]*)?\]\]", texto)]
+             and not re.search(r"\[\[" + re.escape(f) + r"(\|[^\]]*)?\]\]", sem_codigo)]
     faltam = [f for f in fontes if f and not (root / "sources" / f"{f}.md").exists()]
     if faltam:
         raise SystemExit("não achei a página de estudo: " + ", ".join(faltam))

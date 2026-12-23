@@ -370,7 +370,7 @@ def main() -> int:
             add("review", "stale", rp, f"página atualizada em {upd}, mas há fonte de {newest} que fala do mesmo assunto")
 
     # orphan raw sources: never cited by any page
-    cited = set()
+    cited = W.fontes_so_de_arquivadas(root)  # left on purpose: not a source waiting for its page
     for inf in info.values():
         for s in W.as_list(inf["data"].get("sources")):
             cited.add(str(s).strip())
