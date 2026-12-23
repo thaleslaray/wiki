@@ -236,12 +236,32 @@ def completo(res: dict) -> tuple[bool, str]:
 
 
 # ---------------------------------------------------------------- rede (um lugar só)
+def _recusar_interno(url: str) -> None:
+    """As URLs vêm de fora (DM, página, e-mail): só http(s), nunca esta máquina, a rede local ou a nuvem."""
+    import fetch_source as F  # tarde: o fetch_source importa os conectores
+    problema = ("só http e https" if not url.lower().startswith(("http://", "https://")) else F.host_problem(url))
+    if problema:
+        raise urllib.error.URLError(f"endereço recusado: {problema}")
+
+
+class _Redirecionamento(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _recusar_interno(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def pedir(req: urllib.request.Request, timeout: int):
+    """urlopen com o endereço conferido antes e a cada redirecionamento."""
+    _recusar_interno(req.full_url)
+    return urllib.request.build_opener(_Redirecionamento).open(req, timeout=timeout)
+
+
 def abrir(url: str, headers: dict | None = None, timeout: int = 40, dados: bytes | None = None,
           metodo: str | None = None) -> bytes:
     """GET (ou POST com dados) e devolve o corpo. Os testes trocam esta função."""
     req = urllib.request.Request(url, data=dados, method=metodo,
                                  headers={"User-Agent": UA, "Accept": "*/*", **(headers or {})})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with pedir(req, timeout) as r:
         return r.read()
 
 

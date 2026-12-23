@@ -381,6 +381,101 @@ class TestFetchSourceComConector(unittest.TestCase):
             X.subprocess.run, CM.modelo_whisper_cpp, X.shutil.which = antes
 
 
+class TestIscaRedeEEmail(unittest.TestCase):
+    """O que vem de fora (link de DM, formulário da página, e-mail) não manda o conector abrir o que quiser."""
+
+    def rede(self, saltos: dict):
+        """HTTP falso no lugar do soquete: {url: destino do 302 ou None para 200}. Devolve os pedidos feitos."""
+        import email.message
+        import io
+        import urllib.request
+        import urllib.response
+        pedidos = []
+
+        def responder(_, req):
+            pedidos.append(req.full_url)
+            destino = saltos.get(req.full_url)
+            cab = email.message.Message()
+            if destino:
+                cab["Location"] = destino
+            r = urllib.response.addinfourl(io.BytesIO(b"corpo"), cab, req.full_url, 302 if destino else 200)
+            r.msg = "ok"
+            return r
+
+        antes = (urllib.request.HTTPHandler.http_open, urllib.request.HTTPSHandler.https_open)
+        urllib.request.HTTPHandler.http_open = urllib.request.HTTPSHandler.https_open = responder
+        self.addCleanup(lambda: (setattr(urllib.request.HTTPHandler, "http_open", antes[0]),
+                                 setattr(urllib.request.HTTPSHandler, "https_open", antes[1])))
+        return pedidos
+
+    def test_100_nao_abre_endereco_interno_nem_arquivo_local(self):
+        pedidos = self.rede({})
+        for url in ("http://127.0.0.1:8080/x", "http://localhost/x", "http://192.168.0.1/", "file:///etc/hosts"):
+            with self.assertRaises(urllib.error.URLError, msg=url):
+                N.abrir(url)
+        self.assertEqual(pedidos, [])
+
+    def test_101_redirecionamento_para_dentro_e_recusado(self):
+        pedidos = self.rede({"http://93.184.216.34/a": "http://127.0.0.1/admin"})
+        with self.assertRaises(urllib.error.URLError):
+            N.abrir("http://93.184.216.34/a")
+        self.assertEqual(pedidos, ["http://93.184.216.34/a"])
+
+    def test_102_formulario_e_link_curto_tambem_sao_conferidos(self):
+        pedidos = self.rede({"https://bit.ly/x": "http://127.0.0.1/admin"})
+        form = {"url": "http://127.0.0.1/assinar", "method": "post", "campos": {}, "email": "email"}
+        self.assertFalse(IS.enviar_formulario(form, "ana@example.com"))
+        self.assertEqual(IS.endereco_final("https://bit.ly/x"), "https://bit.ly/x")
+        self.assertEqual(pedidos, ["https://bit.ly/x"])
+
+    def _gmail_falso(self, remetente: str):
+        """Um Gmail com um e-mail só, de `remetente`; a busca com from: não é o que protege neste falso."""
+        import base64
+        corpo = base64.urlsafe_b64encode(b"https://atacante.example.net/confirm?t=1").decode()
+
+        def gmail(caminho, params=None):
+            if caminho == "/messages":
+                q = params["q"]
+                return {"messages": [] if "from:" in q and remetente.split("@")[-1].strip(">") not in q
+                        else [{"id": "1"}]}
+            return {"internalDate": "0", "payload": {"mimeType": "text/plain", "body": {"data": corpo},
+                                                     "headers": [{"name": "From", "value": remetente}]}}
+        antes = IS._gmail
+        IS._gmail = gmail
+        self.addCleanup(setattr, IS, "_gmail", antes)
+
+    def test_103_so_vale_email_do_dominio_da_pagina(self):
+        import datetime as dt
+        inicio = dt.datetime.now(dt.timezone.utc)
+        for remetente, vale in (("Ana <ana@exemplo.com>", 1), ("ana@mail.exemplo.com", 1),
+                                ('"exemplo.com" <x@atacante.example.net>', 0), ("x@falsoexemplo.com", 0)):
+            self._gmail_falso(remetente)
+            falso = IS._gmail  # aqui a busca devolve o e-mail de qualquer jeito: quem filtra é o código
+            IS._gmail = lambda c, p=None, f=falso: {"messages": [{"id": "1"}]} if c == "/messages" else f(c, p)
+            self.assertEqual(len(IS.emails_desde(inicio, "exemplo.com")), vale, remetente)
+
+    def test_104_sem_email_do_dominio_nada_de_outro_remetente_e_clicado(self):
+        self._gmail_falso("x@atacante.example.net")
+        abertas = []
+        antes = (CXA.pronta, N.abrir, N.segredo, IS.enviar_formulario, IS.time.sleep, IS.time.time)
+        CXA.pronta = lambda: "sem caixa"
+        N.abrir = lambda url, *a, **k: abertas.append(url) or b'<form method="post"><input type="email" name="email"></form>'
+        N.segredo = lambda nome: "ana@example.com"
+        IS.enviar_formulario = lambda form, end: True
+        relogio = iter(range(0, 10_000, 5))
+        IS.time.sleep, IS.time.time = (lambda s: None), (lambda: next(relogio))
+        try:
+            r = IS.cadastrar_e_buscar(Path("."), "https://exemplo.com/pagina", "https://x.com/a/status/1", espera=20)
+        finally:
+            CXA.pronta, N.abrir, N.segredo, IS.enviar_formulario, IS.time.sleep, IS.time.time = antes
+        self.assertFalse(r["ok"])
+        self.assertEqual(abertas, ["https://exemplo.com/pagina"])
+
+    def test_105_dominio_de_dois_sufixos(self):
+        self.assertEqual(IS.dominio_base("www.loja.com.br"), "loja.com.br")
+        self.assertEqual(IS.dominio_base("news.exemplo.com"), "exemplo.com")
+
+
 if __name__ == "__main__":
     unittest.main()
 

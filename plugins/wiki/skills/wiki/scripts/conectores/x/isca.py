@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import datetime as dt
 import base64
+import email.utils
 import html
 import json
 import os
@@ -187,7 +188,7 @@ def endereco_final(link: str) -> str:
         return link
     try:
         req = urllib.request.Request(link, headers={"User-Agent": N.UA})
-        with urllib.request.urlopen(req, timeout=25) as r:
+        with N.pedir(req, 25) as r:
             return r.geturl()
     except Exception:
         return link
@@ -404,13 +405,19 @@ def _partes(payload: dict) -> str:
 
 
 def emails_desde(desde: dt.datetime, remetente_dominio: str | None = None) -> list[dict]:
-    """[{'de', 'assunto', 'quando', 'links'}] dos e-mails chegados depois de `desde` (até 30)."""
+    """[{'de', 'assunto', 'quando', 'links'}] dos e-mails chegados depois de `desde` (até 30).
+    Com `remetente_dominio`, só os de quem escreve por ele (ou um subdomínio): o from: do Gmail também
+    casa com o nome que o remetente escolhe, então o endereço é conferido aqui."""
     busca = f"after:{int(desde.timestamp())}" + (f" from:{remetente_dominio}" if remetente_dominio else "")
     lista = _gmail("/messages", {"q": busca, "maxResults": 30}).get("messages") or []
     saida = []
     for m in lista:
         msg = _gmail(f"/messages/{m['id']}", {"format": "full"})
         cab = {h["name"].lower(): h["value"] for h in (msg.get("payload") or {}).get("headers", [])}
+        if remetente_dominio:
+            dono = email.utils.parseaddr(cab.get("from", ""))[1].rpartition("@")[2].lower()
+            if dono != remetente_dominio and not dono.endswith("." + remetente_dominio):
+                continue
         corpo = _partes(msg.get("payload") or {})
         links = [u.rstrip(".,;:!?)\"'") for u in URL_RE.findall(html.unescape(corpo))]
         saida.append({"de": cab.get("from", ""), "assunto": cab.get("subject", ""),
@@ -418,6 +425,13 @@ def emails_desde(desde: dt.datetime, remetente_dominio: str | None = None) -> li
                                                           dt.timezone.utc).isoformat(),
                       "links": list(dict.fromkeys(links))})
     return saida
+
+
+def dominio_base(host: str) -> str:
+    """O domínio de quem é a página: news.exemplo.com -> exemplo.com; www.loja.com.br -> loja.com.br."""
+    partes = host.lower().rstrip(".").split(".")
+    duplo = len(partes) > 2 and len(partes[-1]) == 2 and partes[-2] in ("com", "co", "net", "org", "gov", "edu")
+    return ".".join(partes[-3 if duplo else -2:])
 
 
 CONFIRMAR = re.compile(r"(?i)confirm|verif|subscribe|opt-?in|ativar|confirmar")
@@ -572,13 +586,12 @@ def cadastrar_e_buscar(root: Path, link: str, post_url: str, espera: int = 180, 
                 CX.limpar(endereco)
             return {"ok": True, "material": inteiro["path"], "link": link, "endereco": endereco,
                     "como": "texto da própria página, depois do cadastro"}
-    dominio = urllib.parse.urlsplit(link).hostname or ""
-    dominio = ".".join(dominio.split(".")[-2:])
+    dominio = dominio_base(urllib.parse.urlsplit(link).hostname or "")
     limite = time.time() + espera
     clicados: set = set()
     while time.time() < limite:
         recebidos = (CX.mensagens(endereco, com_anexos=True) if usar_caixa
-                     else (emails_desde(inicio, dominio) or emails_desde(inicio)))
+                     else emails_desde(inicio, dominio))  # nunca o resto da caixa do dono
         guardados = guardar_anexos(root, recebidos, endereco, post_url)
         if guardados:
             if usar_caixa:
