@@ -12,6 +12,16 @@ function base64(buf: ArrayBuffer): string {
   return btoa(bin);
 }
 
+// Compara o resumo SHA-256 byte a byte, sem parar no primeiro diferente: o tempo de resposta não conta
+// quantas letras da senha estavam certas.
+async function mesmoSegredo(a: string, b: string): Promise<boolean> {
+  const resumo = async (s: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+  const [x, y] = await Promise.all([resumo(a), resumo(b)]);
+  let diferenca = 0;
+  for (let i = 0; i < x.length; i++) diferenca |= x[i] ^ y[i];
+  return diferenca === 0;
+}
+
 export default {
   async email(message: ForwardableEmailMessage, env: Env): Promise<void> {
     const local = message.to.split("@")[0].toLowerCase();
@@ -28,7 +38,7 @@ export default {
   },
 
   async fetch(req: Request, env: Env): Promise<Response> {
-    if (!env.TOKEN || req.headers.get("authorization") !== `Bearer ${env.TOKEN}`) {
+    if (!env.TOKEN || !(await mesmoSegredo(req.headers.get("authorization") ?? "", `Bearer ${env.TOKEN}`))) {
       return new Response("sem autorização", { status: 401 });
     }
     const m = new URL(req.url).pathname.match(/^\/caixa\/([a-z0-9._+-]{1,64})$/);

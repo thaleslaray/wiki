@@ -2,6 +2,14 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.28.2 (23/12/2026)
+**O post isca não age mais a mando de quem está de fora.** Sem e-mail do site em que você se cadastrou, o conector lia o resto da sua caixa do Gmail e abria os links que achasse. Agora só vale e-mail cujo remetente é do domínio da página. Se o site manda o e-mail por outro domínio, o material não é pego sozinho.
+
+- **Endereço interno:** links, formulários e redirecionamentos que apontam para este computador, para a rede local ou para um arquivo são recusados.
+- **Caixa de e-mail na Cloudflare:** a senha é comparada em tempo constante. Quem já publicou o `wiki-caixa` precisa publicar de novo para receber a mudança.
+- **Releases:** as actions do GitHub ficam presas por SHA.
+- **Testes:** 6 novos.
+
 ## 1.28.1 (23/12/2026)
 **O link do tema fica no lugar certo da página.** Em páginas de estudo com notas de rodapé no fim, encaixar num tema escrevia o link depois das notas, fora da seção "Temas". Agora ele entra na seção, antes das notas.
 
