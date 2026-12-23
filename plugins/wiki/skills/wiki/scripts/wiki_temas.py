@@ -134,6 +134,9 @@ def ligar_fontes(root: Path, tema: str, fontes: list[str]) -> int:
         if m:
             fim = texto.find("\n## ", m.end())
             fim = len(texto) if fim == -1 else fim
+            nota = re.search(r"^\[\^[^\]]+\]:", texto[m.end():fim], re.M)  # as notas de rodapé não são da seção
+            if nota:
+                fim = m.end() + nota.start()
             bloco = texto[:fim].rstrip("\n") + "\n" + linha + "\n"
             texto = bloco + ("\n" + texto[fim:].lstrip("\n") if fim < len(texto) else "")
         else:

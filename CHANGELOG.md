@@ -2,6 +2,11 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.28.1 (23/12/2026)
+**O link do tema fica no lugar certo da página.** Em páginas de estudo com notas de rodapé no fim, encaixar num tema escrevia o link depois das notas, fora da seção "Temas". Agora ele entra na seção, antes das notas.
+
+- **Testes:** 1 novo.
+
 ## 1.28.0 (22/12/2026)
 **Tirar do wiki o que você não usa mais, e trazer de volta, com um comando.** Antes o manual só tinha três linhas de instrução, e numa faxina de 110 páginas o agente precisou escrever um programa na hora. E o plugin não sabia que a página tinha saído de propósito: se o link aparecesse de novo, mandava escrever a página outra vez.
 

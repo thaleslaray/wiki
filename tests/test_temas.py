@@ -146,6 +146,17 @@ class TestEncaixar(Base):
         self.assertIn("[[video]]", (self.root / "sources" / "b.md").read_text(encoding="utf-8"))
         self.assertEqual(T.encaixar(self.root, "video", ["b"], HOJE), 0)  # de novo não repete
 
+    def test_33_link_do_tema_entra_na_secao_temas_e_nao_depois_das_notas(self):
+        self.tema_explicado()
+        p = self.root / "sources" / "b.md"
+        p.write_text(p.read_text(encoding="utf-8").rstrip("\n")
+                     + "\n\n## Temas\n\n- [[outro]]\n\n[^1]: raw/articles/b.md:1\n[^2]: raw/articles/b.md:2\n", encoding="utf-8")
+        T.encaixar(self.root, "video", ["b"], HOJE)
+        s = p.read_text(encoding="utf-8")
+        self.assertLess(s.index("- [[outro]]"), s.index("- [[video]]"))
+        self.assertLess(s.index("- [[video]]"), s.index("[^1]:"))
+        self.assertTrue(s.rstrip().endswith("[^2]: raw/articles/b.md:2"))
+
     def test_31_encaixar_recusa_tema_que_nao_existe(self):
         with self.assertRaises(SystemExit):
             T.encaixar(self.root, "nao-existe", ["a"], HOJE)
