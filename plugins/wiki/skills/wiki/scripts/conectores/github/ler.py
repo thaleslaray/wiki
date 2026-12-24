@@ -375,6 +375,13 @@ def ler(url: str) -> dict:
             except Recusa as e:
                 N.tentativa(res, "texto", fonte.caminho, "falhou", e.motivo)
                 continue
+            # atalho (symlink): o corpo é só o caminho do README de verdade, como no R2R em 23/12/2026
+            alvo_do_atalho = _limpo(t) if t and "\n" not in t.strip() else None
+            if alvo_do_atalho in {i["caminho"] for i in itens}:
+                try:
+                    t, cam = _texto(fonte.arquivo(alvo_do_atalho)) or t, alvo_do_atalho
+                except Recusa as e:
+                    N.tentativa(res, "texto", fonte.caminho, "falhou", e.motivo)
             if t and t.strip():
                 g["readme"], g["readme_cortado"] = _cortar(t.strip(), int(regras.get("readme_max_caracteres", 60000)))
                 g["readme_caminho"] = cam

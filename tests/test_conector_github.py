@@ -253,6 +253,15 @@ class TestConectorGithub(unittest.TestCase):
         self.assertIn("conteudo do privado", L.para_markdown(res))
 
 
+class TestReadmeAtalho(unittest.TestCase):
+    def test_readme_que_e_so_um_atalho_leva_ao_texto(self):
+        L._TOKEN[:] = [None]
+        with Rede(repo({"README.md": "./py/README.md", "py/README.md": "# R2R\n" + "busca nos documentos. " * 200})):
+            res = L.ler("https://github.com/ana/projeto")
+        self.assertIn("busca nos documentos", res["texto"])
+        self.assertEqual(res["github"]["readme_caminho"], "py/README.md")
+
+
 class TestCapturaDeRepositorio(unittest.TestCase):
     """A captura usa o conector: o repositório vira catálogo (tipo repositorio) e nunca vai ao leitor web."""
 

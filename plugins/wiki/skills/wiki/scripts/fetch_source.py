@@ -1105,15 +1105,28 @@ def default_name(url: str, title: str = "") -> str:
 
 
 # ---------------------------------------------------------------- main
+def url_key(url: str) -> str:
+    """The same address written another way has the same key: http or https, with or without www., a trailing slash,
+    capital letters in the host. On GitHub the owner/repo is case-insensitive too."""
+    u = urllib.parse.urlsplit(url.strip())
+    if u.scheme.lower() not in ("http", "https"):
+        return url.strip().rstrip("/")
+    host = u.netloc.lower().removeprefix("www.")
+    path = u.path.rstrip("/")
+    if host == "github.com" and path.count("/") <= 2:
+        path = path.lower()
+    return host + path + (f"?{u.query}" if u.query else "") + (f"#{u.fragment}" if u.fragment else "")
+
+
 def already_in(root: Path, url: str) -> Path | None:
-    """The raw source already captured from this URL (same source_url), if any."""
-    want = url.strip().rstrip("/")
+    """The raw source already captured from this URL (same source_url, see url_key), if any."""
+    want = url_key(url)
     for f in sorted((root / "raw").rglob("*")):
         if f.suffix not in (".md", ".txt") or not f.is_file():
             continue
         head = f.read_text(encoding="utf-8", errors="replace")[:1000]
         m = re.search(r"^source_url:\s*(\S+)\s*$", head, re.M)
-        if m and m.group(1).rstrip("/") == want:
+        if m and url_key(m.group(1)) == want:
             return f
     return None
 

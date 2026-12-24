@@ -122,5 +122,25 @@ class TestEstrelas(unittest.TestCase):
             self.assertEqual(N.escolher(E._item(estrela(1, nome))["url"]), "github")
 
 
+class TestMesmoEndereco(unittest.TestCase):
+    """O n8n entrou duas vezes no wiki em 23/12/2026: uma por http, outra por https."""
+
+    def test_10_o_mesmo_repositorio_nao_entra_duas_vezes(self):
+        import fetch_source as F
+        root = Path(tempfile.mkdtemp())
+        (root / "raw" / "articles").mkdir(parents=True)
+        f = root / "raw" / "articles" / "n8n.md"
+        f.write_text("---\nsource_url: http://github.com/n8n-io/n8n\n---\nx\n", encoding="utf-8")
+        for u in ("https://github.com/n8n-io/n8n", "https://www.github.com/N8N-io/n8n/"):
+            self.assertEqual(F.already_in(root, u), f, u)
+        for u in ("https://github.com/n8n-io/n8n#arquivos-1", "https://github.com/n8n-io/outro", "https://gitlab.com/n8n-io/n8n"):
+            self.assertIsNone(F.already_in(root, u), u)
+
+    def test_11_fora_do_github_maiuscula_no_caminho_conta(self):
+        import fetch_source as F
+        self.assertNotEqual(F.url_key("https://youtu.be/AbC"), F.url_key("https://youtu.be/abc"))
+        self.assertNotEqual(F.url_key("https://a.com/p?id=1"), F.url_key("https://a.com/p?id=2"))
+
+
 if __name__ == "__main__":
     unittest.main()

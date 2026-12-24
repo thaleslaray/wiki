@@ -2,6 +2,13 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.30.1 (23/12/2026)
+**Dois defeitos achados ao catalogar as estrelas.**
+
+- **O mesmo endereço não entra duas vezes:** `http` e `https`, com ou sem `www.`, com maiúsculas no nome do repositório. O n8n tinha entrado em dobro.
+- **README que é só um atalho:** o conector do GitHub segue até o texto de verdade (caso do R2R).
+- **Testes:** 3 novos.
+
 ## 1.30.0 (23/12/2026)
 **Os repositórios em que você dá estrela no GitHub entram no wiki.** Entram na rodada e no "processa", como os salvos dos outros serviços.
 
