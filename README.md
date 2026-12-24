@@ -184,7 +184,8 @@ Manual: [`conectores/web/LEIAME.md`](plugins/wiki/skills/wiki/scripts/conectores
 3. **Imagens:** listadas e baixadas; imagem de texto vira texto.
 4. **Vídeo:** primeiro a legenda automática do X; depois baixa e transcreve no seu computador (whisper); por último o ScrapeCreators.
 5. **Salvos e curtidas:** pela API oficial do X, com o seu próprio app (US$ 0,001 por post). Uma **rodada da noite** guarda os novos em `raw/` (até 30 por tipo) e a revisão da manhã avisa o que entrou.
-6. **Post isca:** você comenta a palavra à mão. O conector espera a DM do autor, abre o link e guarda o material. Se a página pede e-mail, usa um endereço só daquele post, numa caixa própria.
+6. **Salvar + curtir = testar** (nasce desligado): o post que você salva e curte vira página e teste na rodada da noite, sem perguntas. Post que não tem o que rodar não é lançado, e a revisão diz por quê.
+7. **Post isca:** você comenta a palavra à mão. O conector espera a DM do autor, abre o link e guarda o material. Se a página pede e-mail, usa um endereço só daquele post, numa caixa própria.
 
 **Exemplo.** Uma DM real de post isca com um boletim: a página mostrava 2 mil caracteres; depois do cadastro, o conector guardou os 17 mil do artigo inteiro.
 
@@ -316,11 +317,11 @@ Executor que depende de conta, repositório ou assinatura de uma pessoa só fica
 
 **Como funciona.**
 
-1. **Você decide.** "Testar" pede duas coisas: **o que** testar e **como saber** se deu certo. Sem as duas, a decisão não é gravada.
+1. **Você decide.** "Testar" pede duas coisas: **o que** testar e **como saber** se deu certo. Sem as duas, a decisão não é gravada. Se você disser "testa isso" numa conversa, ou salvar e curtir o post no X com o gatilho ligado, o wiki escreve as duas por você.
 2. **`lancar`.** Confere que a decisão é "testar" e escreve o pedido a partir de um modelo: o que testar vira a tarefa, o como saber vira o critério, e o texto da fonte entra como dado, nunca como ordem. Nada pessoal nem de cliente vai no pedido. Fonte que é opinião ou notícia não tem o que provar e não é lançada.
 3. **O agente trabalha fora.** Um agente de código numa máquina na nuvem monta a prova num repositório privado de provas e abre um PR com o código, o `RELATORIO.md` (veredito, como saber se deu certo, o que a fonte prometeu e o que aconteceu, o que foi chutado e o que foi pulado) e uma foto da tela.
 4. **A demo.** Um workflow do GitHub monta a demo do PR e a publica numa prévia, sempre atrás de login. Se a prévia abrir sem pedir login, é apagada e o link não aparece.
-5. **`acompanhar`**, sozinho, na revisão da manhã. Terminou com PR e relatório: escreve a seção "Prova de conceito" na página da fonte, guarda o relatório em `raw/` e a foto em `raw/assets/`. Máquina que morreu ao ligar é relançada até 3 vezes. PR sem relatório vira "falhou" e nada vai para a página. Prova pronta não é refeita.
+5. **`acompanhar`**, sozinho, na revisão da manhã ou a cada 20 minutos, com aviso na tela, se você ligar o `vigia.py` (Mac). Terminou com PR e relatório: escreve a seção "Prova de conceito" na página da fonte, guarda o relatório em `raw/` e a foto em `raw/assets/`. Máquina que morreu ao ligar é relançada até 3 vezes. PR sem relatório vira "falhou" e nada vai para a página. Prova pronta não é refeita.
 6. **Você diz se serviu.** O veredito na página é do agente; o resultado é seu (`serviu`, `nao-serviu` ou `desistiu`).
 7. **`fechar`.** Serviu: faixa no topo da página, o PR é juntado e a demo fica. Não serviu: faixa "não repita sem motivo novo", o PR é fechado e a demo apagada. Nos dois casos, as tentativas anteriores da mesma fonte também são fechadas. Depois, as páginas de tema ligadas recebem o resultado como fonte nova.
 

@@ -3,6 +3,17 @@
 > Parte do manual da skill `wiki`. `$S` (pasta dos scripts) e `$W` (pasta do wiki) são os da entrada (`SKILL.md`):
 > defina os dois em todo comando do Bash. Uma "operação N" citada aqui está no arquivo que a tabela da entrada indica.
 
+### Processa: todos os serviços conectados
+
+"Processa", "processa o que entrou" ou "puxa meus salvos" vale para **todos** os serviços conectados, sem perguntar qual:
+
+1. `python3 "$S/conectores/processar.py" --wiki "$W"` puxa agora o que há de novo em cada um (X, Instagram, Telegram,
+   YouTube e o que vier depois) e lista em `caminhos` tudo o que espera virar página. Pode levar minutos: rode em
+   segundo plano. Só fique num serviço se a pessoa disser o nome dele.
+2. Siga a **Ingestão em lote** com esses `caminhos`, a partir do passo 4: já estão em `raw/`, não baixe de novo.
+3. No resumo, uma linha por serviço: quantos novos, quantas páginas, o que falhou. Serviço com `primeira: true` só
+   marcou o ponto de partida: diga isso. O que está em `fazer` e em `nao_conectados` entra em uma linha.
+
 ### Ingestão em lote
 
 **Uma mensagem com vários links é um lote: cada link é uma fonte.** "Guarda isso no wiki" seguido de uma

@@ -2,6 +2,19 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.29.0 (23/12/2026)
+**Salve e curta o mesmo post no X para testar.** O wiki cruza as duas listas na rodada da noite, escreve a página, o que testar e como saber, e lança o teste sem perguntar nada. Nasce desligado.
+
+- **`wiki_testar.py`:** "testa isso" também funciona numa conversa, com um link ou uma página. Quem escreve é o Claude sem nenhuma ferramenta; citação de linha que não existe não entra.
+- **`gatilho.py`:** cada post dispara uma vez; o que já estava nas duas listas não dispara; post isca espera o seu sim.
+- **`vigia.py`:** busca o resultado a cada 20 minutos e avisa na tela (Mac).
+- **Custo do X:** a rodada mostrava só o custo dos posts novos; agora mostra o de todos os lidos, que é o que o X cobra.
+- **"Processa" vale para tudo:** `conectores/processar.py` puxa o que há de novo em todos os serviços conectados e lista o que falta virar página. Antes era um serviço por vez.
+- **Fila sem engano:** post cuja página você arquivou não aparece mais como "esperando virar página".
+- **Tema:** a página nasce encaixada no tema que ela ensina, só entre os que já existem.
+- **Configuração lida na hora:** os testes podiam ler a configuração real do computador, conforme a ordem em que rodavam.
+- **Testes:** 23 novos.
+
 ## 1.28.1 (23/12/2026)
 **O link do tema fica no lugar certo da página.** Em páginas de estudo com notas de rodapé no fim, encaixar num tema escrevia o link depois das notas, fora da seção "Temas". Agora ele entra na seção, antes das notas.
 

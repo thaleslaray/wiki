@@ -30,8 +30,7 @@ Quando o dono pedir a revisão ("o que tenho para decidir", "revisão do wiki") 
    noite (`conectores/x/rotina.py`), que guarda em `raw/` os salvos e as curtidas novos e cuida do post isca.
    - O dono diz que já comentou, seguiu ou curtiu ("já comentei no 123"): `python3 "$S/conectores/x/rotina.py"
      feito 123`. Nunca comente, siga ou curta por ele.
-   - "processa o que entrou do X": `rotina.py avisos` lista os caminhos em `esperando.caminhos`; faça a
-     **Ingestão em lote** com essas fontes, que já estão em `raw/` (não baixe de novo).
+   - "processa", "processa o que entrou": vale para **todos os serviços conectados**; siga `lote.md`, "Processa".
    - "autoriza o X" e "destrava o chat do X": siga o `conectores/x/LEIAME.md`. Nunca peça chave, senha ou PIN
      na conversa.
 ④c **Executores** (o que age depois da decisão do dono; um por decisão: testar, aprofundar, ensinar, aplicar).
@@ -53,6 +52,14 @@ Quando o dono pedir a revisão ("o que tenho para decidir", "revisão do wiki") 
      "feito por agente") como fonte nova, dizendo a data e a resposta do dono. Resultado que serviu conta como
      origem independente na confiança. Sem a resposta do dono, não mexa nessas páginas.
    - Executor novo ou mudança num existente: leia `scripts/executores/CLAUDE.md` (o padrão) antes.
+   - **"Testa X", em qualquer conversa** (um link ou uma página do wiki): é a decisão do dono, sem perguntar mais nada.
+     Rode `python3 "$S/wiki_testar.py" <link ou nome da página>` (1 a 2 minutos). Ele escreve a página, se faltar, e o
+     que testar e como saber, grava a decisão e lança. Diga em uma linha o que será testado, ou por que não deu.
+   - **Salvar + curtir no X** (`conectores/x/gatilho.py`, nasce desligado): o post que o dono salva e curte é testado
+     sozinho na rodada da noite. Liga com `gatilho.py ligar`, só com o sim dele. "Testa o 123", de um post isca que
+     ficou esperando na seção "Do X": `gatilho.py testar 123`.
+   - **Resultado sem ninguém pedir:** `python3 "$S/executores/vigia.py" agendar` confere a cada 20 minutos (só Mac) e
+     avisa na tela quando fica pronto. Só com o sim do dono.
 ④d **Aprofundar um repositório** (fonte `tipo: repositorio` com decisão `aprofundar`, ou o dono pede "aprofunda
    o repositório X"). O catálogo já tem o mapa dos documentos; escolha dele o que ler, sem ler tudo:
    - As instruções do projeto (SKILL.md, AGENTS.md, CLAUDE.md), a documentação de uso e instalação, e pelo

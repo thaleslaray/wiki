@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from conectores import comum as C  # noqa: E402
 from conectores import nucleo as N  # noqa: E402
 from conectores.x import entrada as E  # noqa: E402
+from conectores.x import gatilho as G  # noqa: E402
 from conectores.x import isca as IS  # noqa: E402
 
 TIPOS_PADRAO = ["salvos", "curtidas"]
@@ -78,7 +79,7 @@ def rodar(root: Path, espera_email: int = 180) -> dict:
     tipos = cfg.get("tipos") or TIPOS_PADRAO
     maximo = int(cfg.get("maximo") or MAXIMO_PADRAO)
     estado = _estado(root)
-    erros, posts, custo = [], {}, 0.0
+    erros, posts, lidos, custo = [], {}, {}, 0.0
     for tipo in tipos:
         try:
             r = E.listar(root, tipo, maximo)
@@ -86,6 +87,7 @@ def rodar(root: Path, espera_email: int = 180) -> dict:
             erros.append({"onde": tipo, "motivo": _motivo(e)})
             continue
         custo += r.get("custo_estimado_usd") or 0
+        lidos[tipo] = r.get("lidos") or []
         for p in r["novos"]:
             posts.setdefault(p["id"], {**p, "veio_de": tipo})
     # os que falharam nas noites anteriores entram de novo, até o limite
@@ -106,13 +108,21 @@ def rodar(root: Path, espera_email: int = 180) -> dict:
         isca = IS.rodada(root, list(posts.values()), espera_email)
     except (Exception, SystemExit) as e:
         erros.append({"onde": "post isca", "motivo": _motivo(e)})
+    testes = {}
+    try:  # salvar + curtir o mesmo post = testar (só com o gatilho ligado pelo dono)
+        testes = G.rodada(root, lidos, capturar)
+    except (Exception, SystemExit) as e:
+        erros.append({"onde": "testes de salvar + curtir", "motivo": _motivo(e)})
     sem_pagina = [c for c in (estado.get("sem_pagina") or []) + capturados if Path(c["path"]).exists()]
     resumo = {"quando": _agora(), "novos": len(posts), "capturados": len(capturados), "falharam": len(falhas),
               "desistiu": desistiu, "custo_estimado_usd": round(custo, 3), "erros": erros,
-              "isca": isca.get("estados") or {}}
+              "isca": isca.get("estados") or {}, "testes": {i: v["estado"] for i, v in testes.items()}}
     estado.update({"ultima": resumo, "falhas": falhas, "sem_pagina": sem_pagina[-300:]})
     estado["historico"] = ((estado.get("historico") or []) + [resumo])[-30:]
     _gravar(root, estado)
+    if testes:
+        import wiki_testar as T
+        T.salvar(root, f"update: {len(testes)} post(s) salvo(s) e curtido(s) no X para testar")
     return resumo
 
 
@@ -179,6 +189,8 @@ def avisos(root: Path, agora: dt.datetime | None = None) -> dict:
                           "texto": f"@{it.get('autor')} não mandou a DM prometida; parei de esperar. {it.get('url')}"})
     if sem_chat:
         fazer.append({"tipo": "chat", "texto": "Não consegui ler as DMs do X (chat travado). Peça: \"destrava o chat do X\"."})
+    f, s = G.avisos(root, lambda quando: _dias_desde(quando, agora) <= AVISO_DIAS)
+    fazer, saber = fazer + f, saber + s
     esperando = [c for c in estado.get("sem_pagina") or [] if Path(c["path"]).exists() and not _tem_pagina(root, c["path"])]
     return {"fazer": fazer, "saber": saber,
             "esperando": {"quantos": len(esperando), "caminhos": [c["path"] for c in esperando]},
@@ -207,7 +219,7 @@ def texto_dos_avisos(a: dict) -> list[str]:
         L.append("")
     n = (a.get("esperando") or {}).get("quantos")
     if n:
-        L += [f"{n} post(s) do X guardado(s) esperando virar página. Diga: \"processa o que entrou do X\".", ""]
+        L += [f"{n} post(s) do X guardado(s) esperando virar página. Diga: \"processa o que entrou\".", ""]
     return L
 
 

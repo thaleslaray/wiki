@@ -27,7 +27,19 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 UA = "llm-wiki-skill/1.0 (conectores)"
-CONFIG = Path(os.environ.get("WIKI_CONECTORES_CONFIG", Path.home() / ".config" / "wiki" / "conectores.json"))
+
+
+def _arquivo_config() -> Path:
+    """Decidido a cada leitura, não na importação: quem troca a variável depois de importar também vale."""
+    return globals().get("CONFIG") or Path(
+        os.environ.get("WIKI_CONECTORES_CONFIG", Path.home() / ".config" / "wiki" / "conectores.json"))
+
+
+def __getattr__(nome: str):  # `nucleo.CONFIG` continua valendo para quem lê ou troca de fora
+    if nome == "CONFIG":
+        return _arquivo_config()
+    raise AttributeError(nome)
+
 
 ESTADOS = ("ok", "parcial", "falhou", "pulou")
 
@@ -153,7 +165,7 @@ def validar_manifesto(nome: str) -> list[str]:
 def config(conector: str | None = None) -> dict:
     """A configuração do dono (~/.config/wiki/conectores.json); {} quando não existe."""
     try:
-        dados = json.loads(CONFIG.read_text(encoding="utf-8"))
+        dados = json.loads(_arquivo_config().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         dados = {}
     return dados.get(conector, {}) if conector else dados
@@ -189,7 +201,7 @@ def requisitos(caminho: dict) -> str | None:
     for opcao in caminho.get("exige_opcao", []):
         conector, _, chave = opcao.partition(":")
         if not ligado(conector, chave):
-            return f"opção {opcao} desligada em {CONFIG}"
+            return f"opção {opcao} desligada em {_arquivo_config()}"
     return None
 
 

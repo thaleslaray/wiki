@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -866,6 +867,16 @@ class TestDesembrulharX(unittest.TestCase):
 
 
 from conectores.x import rotina as RT  # noqa: E402
+
+
+class TestConfigIsolada(unittest.TestCase):
+    def test_99_config_vale_mesmo_trocada_depois_de_importar(self):
+        """Outro teste importava o núcleo antes e ele ficava preso à configuração real do dono."""
+        codigo = ("import os,sys; sys.path.insert(0, sys.argv[1]); os.environ.pop('WIKI_CONECTORES_CONFIG', None); "
+                  "from conectores import nucleo as N; os.environ['WIKI_CONECTORES_CONFIG'] = 'falsa.json'; print(N.CONFIG)")
+        scripts = str(Path(RT.__file__).resolve().parents[2])
+        r = subprocess.run([sys.executable, "-c", codigo, scripts], capture_output=True, text=True)
+        self.assertEqual(r.stdout.strip(), "falsa.json", r.stderr)
 
 
 class TestRotinaX(unittest.TestCase):

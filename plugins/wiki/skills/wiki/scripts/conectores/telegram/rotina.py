@@ -144,7 +144,7 @@ def texto_dos_avisos(a: dict) -> list[str]:
         L += ["Para você saber:"] + [f"- {i['texto']}" for i in a["saber"]] + [""]
     n = (a.get("esperando") or {}).get("quantos")
     if n:
-        L += [f"{n} link(s) do Telegram esperando virar página. Diga: \"processa o que entrou do Telegram\".", ""]
+        L += [f"{n} link(s) do Telegram esperando virar página. Diga: \"processa o que entrou\".", ""]
     return L
 
 

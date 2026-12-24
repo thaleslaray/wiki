@@ -123,6 +123,24 @@ abre o wiki. Nunca levanta erro: o que falhou fica anotado em `<wiki>/.wiki/x-ro
 
 Testado em 19/12/2026 num wiki de teste, com a conta real: 6 posts novos, 4 guardados (2 já estavam), 24 s.
 
+## Salvar + curtir = testar
+
+Nasce desligado. `gatilho.py ligar` marca como antigo o que já está nas duas listas e liga `x.testar.salvar_e_curtir`
+em `~/.config/wiki/conectores.json`; `desligar` volta ao normal. Ligado, a rodada da noite cruza a página de 100 posts
+que já lê de cada lista (nenhuma leitura a mais) e, para cada par novo, chama o `wiki_testar.py`: página, o que testar,
+como saber, lançamento. Salvar num dia e curtir no outro também vale. Tirar a curtida antes da rodada cancela.
+
+- **Não há limite por semana.** Cada post dispara uma vez só; o registro fica em `<wiki>/.wiki/x-testar.json`.
+- **Post isca** não dispara: a revisão pergunta, e "testa o 123" lança (`gatilho.py testar 123`).
+- **Sem nada para rodar** (opinião, notícia): não lança e a revisão diz por quê.
+- **Falhou:** tenta de novo em até 3 noites.
+- **Se uma das listas não veio**, não cruza naquela noite. Estado estragado também não dispara.
+- **Custo de leitura:** US$ 0,001 por post devolvido, e a API devolve 100 por lista, novos ou não: até US$ 0,20 por
+  noite. Já era assim antes do gatilho; o custo mostrado contava só os posts novos, e isso foi corrigido.
+
+Provado em 23/12/2026 numa cópia do wiki, com as listas reais e sem lançar de verdade. O ciclo real, do gesto no X
+ao resultado na página, ainda não foi feito.
+
 ## Vídeo: por que demorava e o que mudou
 
 Na primeira rodada agendada (19/12/2026), 55 posts levaram 15 minutos e meio, quase tudo em vídeo. Duas causas:

@@ -187,7 +187,7 @@ def listar(root: Path, tipo: str, maximo: int = 300, marcar: bool = True) -> dic
     arq, estado = _estado(root)
     ultimo = estado.get(tipo, {}).get("ultimo_id")
     uid = eu()["id"]
-    novos, pagina, chegou = [], None, False
+    novos, lidos, pagina, chegou = [], [], None, False
     while len(novos) < maximo and not chegou:
         params = {"max_results": 100, "tweet.fields": "created_at,author_id,note_tweet",
                   "expansions": "author_id", "user.fields": "username"}
@@ -196,16 +196,15 @@ def listar(root: Path, tipo: str, maximo: int = 300, marcar: bool = True) -> dic
         d = api(f"/users/{uid}/{TIPOS[tipo]}", params)
         nomes = {u["id"]: u["username"] for u in (d.get("includes") or {}).get("users", [])}
         for t in d.get("data") or []:
-            if t["id"] == ultimo:
-                chegou = True
-                break
             autor = nomes.get(t.get("author_id"), "i")
             texto = ((t.get("note_tweet") or {}).get("text") or t.get("text") or "")
-            novos.append({"id": t["id"], "url": f"https://x.com/{autor}/status/{t['id']}", "autor": autor,
+            post = {"id": t["id"], "url": f"https://x.com/{autor}/status/{t['id']}", "autor": autor,
                           "autor_id": t.get("author_id", ""),
-                          "data": t.get("created_at", ""), "texto": texto})
-            if len(novos) >= maximo:
-                break
+                          "data": t.get("created_at", ""), "texto": texto}
+            lidos.append(post)  # a página inteira já foi paga: o gatilho salvar + curtir cruza por aqui
+            chegou = chegou or t["id"] == ultimo
+            if not chegou and len(novos) < maximo:
+                novos.append(post)
         pagina = (d.get("meta") or {}).get("next_token")
         if not pagina:
             break
@@ -213,8 +212,8 @@ def listar(root: Path, tipo: str, maximo: int = 300, marcar: bool = True) -> dic
         estado[tipo] = {"ultimo_id": novos[0]["id"], "quando": time.strftime("%Y-%m-%dT%H:%M:%S")}
         arq.parent.mkdir(parents=True, exist_ok=True)
         arq.write_text(json.dumps(estado, ensure_ascii=False, indent=2), encoding="utf-8")
-    return {"tipo": tipo, "novos": novos, "quantos": len(novos),
-            "custo_estimado_usd": round(len(novos) * PRECO_POR_POST, 3)}
+    return {"tipo": tipo, "novos": novos, "quantos": len(novos), "lidos": lidos,
+            "custo_estimado_usd": round(len(lidos) * PRECO_POR_POST, 3)}
 
 
 def main() -> int:
@@ -241,7 +240,7 @@ def main() -> int:
     r = listar(W.wiki_root(a.wiki), a.acao, a.maximo, not a.nao_marcar)
     if a.lista:
         Path(a.lista).write_text("".join(p["url"] + "\n" for p in r["novos"]), encoding="utf-8")
-    print(json.dumps(r, ensure_ascii=False, indent=2))
+    print(json.dumps({k: v for k, v in r.items() if k != "lidos"}, ensure_ascii=False, indent=2))
     return 0
 
 

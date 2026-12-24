@@ -108,9 +108,10 @@ arquivo dele**, e siga-o passo a passo: as regras estão lá, não aqui. Não le
 | criar ou configurar o wiki, ligar às instruções do Claude, mudar assunto ou tags | Criar o wiki | `criar.md` |
 | perguntar algo ao wiki | 2. Query | logo abaixo, nesta página |
 | guardar texto colado ou arquivo | 1. Ingest | `guardar.md` |
+| "processa", "processa o que entrou", "puxa meus salvos" | Processa: todos os serviços conectados | **os dois**: `lote.md` e `guardar.md` |
 | guardar link, um só ou vários | 1. Ingest e Ingestão em lote | **os dois**: `guardar.md` e `lote.md` |
 | verificar, auditar, arrumar | 3. Lint | `verificar.md` |
-| revisão da manhã, gravar decisão, placar da semana, executores | 5. Revisão da manhã | `revisao.md` |
+| "testa X" (link ou página), revisão da manhã, gravar decisão, placar da semana, executores | 5. Revisão da manhã | `revisao.md` |
 | explicar um tema aprovado; sintetizar ou dividir um tema | 6a e 6 | `sintese.md` |
 | tirar páginas que não usa mais; trazer de volta | Arquivamento | `arquivar.md` |
 | falta uma chave; autorizar X, YouTube, Telegram, Gmail, Instagram; o que está ligado | Chaves e senhas | `chaves.md` |

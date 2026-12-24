@@ -112,7 +112,8 @@ def fala_por_whisper(url_post: str, indice: int = 1, arquivo: str | None = None)
 
 # ---------------------------------------------------------------- rodada da noite
 def tem_pagina(root: Path, caminho: str) -> bool:
-    """A fonte capturada já foi estudada: existe a página de estudo dela, ou alguma página a cita."""
+    """A fonte capturada já foi estudada: existe a página de estudo dela, ou alguma página a cita.
+    Página arquivada conta: o dono já viu e tirou, e não volta para a fila."""
     p = Path(caminho)
     if (Path(root) / "sources" / f"{p.stem}.md").exists():
         return True
@@ -120,7 +121,7 @@ def tem_pagina(root: Path, caminho: str) -> bool:
         rel = p.resolve().relative_to(Path(root).resolve()).as_posix()
     except ValueError:
         return False
-    for pasta in ("sources", "concepts", "entities", "comparisons", "queries"):
+    for pasta in ("sources", "concepts", "entities", "comparisons", "queries", "_archive/sources"):
         for pagina in (Path(root) / pasta).glob("*.md"):
             try:
                 if rel in pagina.read_text(encoding="utf-8", errors="replace"):

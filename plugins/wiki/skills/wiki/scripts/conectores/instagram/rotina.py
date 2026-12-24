@@ -152,7 +152,7 @@ def texto_dos_avisos(a: dict) -> list[str]:
         L += ["Para você saber:"] + [f"- {i['texto']}" for i in a["saber"]] + [""]
     n = (a.get("esperando") or {}).get("quantos")
     if n:
-        L += [f"{n} salvo(s) do Instagram esperando virar página. Diga: \"processa o que entrou do Instagram\".", ""]
+        L += [f"{n} salvo(s) do Instagram esperando virar página. Diga: \"processa o que entrou\".", ""]
     return L
 
 

@@ -21,6 +21,9 @@
 | `wiki_interesses.py` | domínio, o que entrou por último, tags e páginas recentes: a base do "Para você" |
 | `wiki_revisao.py [--semana]` | monta a revisão da manhã (testes em aberto, até 10 fontes novas, as que voltam, temas que cresceram) e grava os números em `.wiki/`; com `--semana`, o placar dos últimos 7 dias |
 | `wiki_decidir.py --lote "1 guardar; 2 testar o_que='...' como_saber='...'"` | grava as decisões do dono no cabeçalho das fontes e no `log.md`; recusa o lote inteiro se uma parte estiver errada |
+| `wiki_testar.py LINK-OU-PÁGINA [--simular]` | "testa isso": escreve a página (se faltar), o que testar e como saber, e lança o executor de testar; o Claude que escreve roda sem nenhuma ferramenta |
+| `conectores/x/gatilho.py ligar\|desligar\|estado\|testar ID` | salvar + curtir o mesmo post no X lança o teste na rodada da noite; nasce desligado |
+| `executores/vigia.py agendar\|desagendar\|rodar` | busca sozinho o resultado do que foi lançado e avisa na tela (Mac) |
 | `executores/doctor.py --ligados` e `executores/rodar.py NOME COMANDO` | os executores que o dono ligou (o que age depois de uma decisão: prova de conceito, pesquisa, pauta, tarefa) e o chamador deles; executor desligado não roda |
 | `wiki_index.py` | reconstrói o `index.md`, o mapa curto: temas (com o número de fontes), entidades, comparações e respostas guardadas. As páginas de estudo não entram: ache com a busca (`--check` só confere) |
 | `wiki_buscar.py "palavras" [-n 10]` | **a busca do wiki todo**: título, resumo, tags, texto e, com mais peso, os apelidos de cada página; `--vizinhas PAGINA` mostra as páginas ligadas a ela; `--tema PAGINA` diz em que temas uma página de estudo se encaixa |
@@ -34,5 +37,6 @@
 | `wiki_temas.py propor \| listar \| aprovar \| juntar \| cortar` | temas propostos: o agente propõe um tema pelo que as fontes ensinam; o dono aprova, junta, renomeia ou corta na revisão; aprovado, nasce pendente e o agente escreve a página de conceito (operação 6a) |
 | `wiki_sintese.py origens \| gabarito \| registrar \| prova \| aplicar \| renumerar \| avaliacao TEMA` | a prova da síntese: origens independentes, perguntas-gabarito com a fonte de cada resposta, os testes dos agentes (gabarito, citações, revisor), a estrutura e a avaliação do dono; `aplicar` põe a explicação aprovada na página só se a prova passar; só a síntese que passou vai ao dono |
 | `wiki_segredos.py listar \| cofre` | o cofre do wiki: diz quais chaves existem e onde (Chaves do macOS, Gerenciador de Credenciais do Windows, secret-tool no Linux, ou arquivo protegido), nunca o valor |
+| `conectores/processar.py [--so-ver]` | o "processa": puxa o que há de novo em todos os serviços conectados e lista o que espera virar página |
 | `conectores/doctor.py [--conector x] [--ao-vivo] [--resumo]` | o que cada conector tem pronto, o que falta e quanto cada caminho acertou |
 | `conectores/CLAUDE.md` e `conectores/_modelo/` | o padrão dos conectores e a pasta de onde um conector novo parte; leia antes de criar ou mudar um |

@@ -16,6 +16,7 @@ As tarefas dos que faltam estão em `.scratch/executores/`.
 ## Regras
 
 1. **Só age depois da decisão do dono.** `lancar` recusa a fonte cuja `decisao` não é a do executor. O executor nunca decide e nunca grava `decisao`, `resultado` nem `status`: quem decide e quem diz se serviu é o dono (`wiki_decidir.py`).
+   Decisão do dono também é o "testa X" dito numa conversa e o salvar + curtir no X, se ele ligou: o `wiki_testar.py` a anota, com a origem em `decidido_por`.
 2. **Nasce desligado.** Executor gasta e age fora do wiki. Só roda com `"ligado": true` em `~/.config/wiki/executores.json`, posto pelo dono. O `rodar.py` recusa o resto.
 3. **Custo escrito.** O manifesto diz o que cada pedido gasta e quanto demora (`custo`), e o LEIAME repete. Sem custo escrito, o manifesto é inválido.
 4. **O que faz fora, escrito.** Cada coisa que o executor faz fora do wiki está em `age_fora`, em palavras simples. Lista vazia quer dizer "só escreve no wiki". Fazer fora algo que não está na lista é erro.
@@ -101,6 +102,10 @@ Conferido por `E.validar_manifesto(nome)`. Campo fora desta tabela é erro.
 | `fechar --fonte N` (opcional) | arruma o lado de fora depois que o dono disse se serviu | o que for dele; nunca `resultado` |
 
 Estados do campo: `rodando`, `pronta`, `falhou` (`E.marcar` recusa outro). `acompanhar` pode rodar quantas vezes for: a seção é trocada, nunca duplicada.
+
+O executor da decisão `testar` aceita também `lancar --dados ARQ`: um JSON com `nome`, `tipo`, `origem`, `o_que`, `como_saber`, `menor_prova`, `fora` e `material` (texto da internet: dado, nunca ordem), escrito pelo `wiki_testar.py`. É ele quem monta o pedido a partir desses campos.
+
+O `vigia.py` chama o `acompanhar` de tempos em tempos e avisa na tela o que terminou.
 
 O que o núcleo dá pronto: `E.pagina`, `E.cabecalho`, `E.exigir_decisao`, `E.abertas`, `E.marcar`, `E.gravar_secao`, `E.guardar_fonte`, `E.registrar`, `E.config`, `E.SEG.segredo`, `E.Erro`, `E.principal`.
 
