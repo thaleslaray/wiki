@@ -2,6 +2,14 @@
 
 Formato [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), versões [SemVer](https://semver.org/lang/pt-BR/).
 
+## 1.30.0 (23/12/2026)
+**Os repositórios em que você dá estrela no GitHub entram no wiki.** Entram na rodada e no "processa", como os salvos dos outros serviços.
+
+- **`github/entrada.py` e `rotina.py`:** pela API oficial, com o login do `gh`, só leitura e de graça. A primeira rodada só marca a estrela mais nova.
+- **As antigas:** `entrada.py estrelas --todas` lista todas, sem mexer na marca.
+- **Nada se perde:** se o GitHub recusar, a marca não anda; se passar do limite da rodada, o resto vem na próxima.
+- **Testes:** 9 novos.
+
 ## 1.29.0 (23/12/2026)
 **Salve e curta o mesmo post no X para testar.** O wiki cruza as duas listas na rodada da noite, escreve a página, o que testar e como saber, e lança o teste sem perguntar nada. Nasce desligado.
 

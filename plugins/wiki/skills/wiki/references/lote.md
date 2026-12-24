@@ -7,7 +7,7 @@
 
 "Processa", "processa o que entrou" ou "puxa meus salvos" vale para **todos** os serviços conectados, sem perguntar qual:
 
-1. `python3 "$S/conectores/processar.py" --wiki "$W"` puxa agora o que há de novo em cada um (X, Instagram, Telegram,
+1. `python3 "$S/conectores/processar.py" --wiki "$W"` puxa agora o que há de novo em cada um (X, Instagram, Telegram, estrelas do GitHub,
    YouTube e o que vier depois) e lista em `caminhos` tudo o que espera virar página. Pode levar minutos: rode em
    segundo plano. Só fique num serviço se a pessoa disser o nome dele.
 2. Siga a **Ingestão em lote** com esses `caminhos`, a partir do passo 4: já estão em `raw/`, não baixe de novo.

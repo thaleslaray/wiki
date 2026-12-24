@@ -23,6 +23,11 @@ ambiente → cofre → arquivo.
 - **Autorizar o YouTube** (os vídeos que o dono curte): rode em segundo plano `python3 "$S/conectores/youtube/entrada.py" autorizar`
   e peça ao dono para permitir no navegador. Se o navegador não voltar sozinho e o dono colar o endereço
   `localhost:8089/callback?...`, entregue esse endereço ao programa que está esperando.
+- **Estrelas do GitHub:** os repositórios em que o dono dá estrela entram pela rodada, com o login do `gh` (se faltar,
+  o dono roda `gh auth login` num terminal). A primeira rodada só marca a estrela mais nova. "O que marquei com
+  estrela" = `python3 "$S/conectores/github/entrada.py" estrelas --nao-marcar`; as antigas também = `estrelas --todas
+  --lista ARQ` (não mexe na marca; processar todas só com pedido do dono). `conectores/github/rotina.py agendar` só com
+  o sim dele.
 - **Telegram (Mensagens salvas):** quem já usa o Grid pede "importa o Telegram do Grid": rode
   `python3 "$S/conectores/telegram/entrada.py" importar-do-grid` (guarda o app e a sessão no cofre, sem imprimir).
   Login novo ("autoriza o Telegram"): o dono roda num terminal `python3 "$S/conectores/telegram/entrada.py" autorizar`

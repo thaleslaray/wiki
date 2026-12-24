@@ -14,7 +14,8 @@
     "documentos_no_mapa": 300,
     "aprofundar_max_arquivos": 60,
     "aprofundar_max_por_arquivo": 60000,
-    "aprofundar_max_caracteres": 400000
+    "aprofundar_max_caracteres": 400000,
+    "estrelas_por_rodada": 100
   },
   "etapas": {
     "texto": [
@@ -38,6 +39,11 @@
        "nota": "o aprofundar: só os arquivos escolhidos do mapa, pelo raw.githubusercontent.com (fora do limite da API)"},
       {"caminho": "git", "custo": "grátis", "exige_programas": ["git"]}
     ]
+  },
+  "entrada": {
+    "estrelas": {"caminho": "api-do-github", "custo": "grátis", "exige_programas": ["gh"],
+                 "nota": "os repositórios em que o dono deu estrela, pela API oficial com o login do gh, só leitura; 1 pedido por 100 estrelas",
+                 "ganho": "traz sozinho, toda noite, os repositórios em que você dá estrela no GitHub"}
   },
   "testes": "testes/casos.json"
 }

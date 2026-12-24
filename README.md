@@ -4,7 +4,7 @@
 
 **Um wiki de estudo que o Claude escreve e mantém para você: você manda as fontes, ele guarda o original, liga as páginas e responde dizendo de onde veio cada coisa.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.28.1-blue)](CHANGELOG.md)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-1.30.0-blue)](CHANGELOG.md)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](#instalação-manual)
 [![Python](https://img.shields.io/badge/python-3-3776ab)](https://www.python.org)
 [![Sistemas](https://img.shields.io/badge/testado%20no-macOS%20%C2%B7%20Windows-lightgrey)](#compatibilidade)
@@ -140,12 +140,12 @@ Conector é **o que entra**: lê uma fonte e entrega o texto inteiro para `raw/`
 |---|---|---|
 | [`web`](#conector-web) | artigo, blog, documentação, notícia, discussão | sim, com o `crw` instalado; sem ele, pelo Exa grátis |
 | [`x`](#conector-x) | post, artigo longo, comentários, imagens, vídeo; seus salvos e curtidas | o post sim; salvos e curtidas pedem autorizar o seu app do X |
-| [`github`](#conector-github) | o que um repositório é e o que tem dentro, sem baixá-lo | sim; com o `gh` conectado, abre também os privados |
+| [`github`](#conector-github) | o que um repositório é e o que tem dentro, sem baixá-lo; os repositórios em que você dá estrela | o repositório sim; as estrelas (e os privados) pedem o `gh` conectado |
 | [`instagram`](#conector-instagram) | post, reel e carrossel, com a fala do reel e o texto dos slides; os seus salvos | o post sim, com o `yt-dlp` e o `whisper`; os salvos pedem ligar a leitura pelo seu Chrome |
 | [`youtube`](#conector-youtube) | vídeo com descrição, capítulos e a fala; os vídeos que você curte | o vídeo sim, com o `yt-dlp`; os curtidos pedem autorizar o YouTube uma vez |
 | [`telegram`](#conector-telegram) | post público de canal; os links que você guarda nas Mensagens salvas | o post sim, sem conta; as Mensagens salvas pedem o login do Telegram uma vez e o `uv` |
 
-**Depois de instalar: o que dá para ligar.** Ao criar o wiki, ele mostra o que já funciona sem configurar nada e, numerado, o que dá para ligar: trazer sozinho os seus salvos e curtidas do X, os curtidos do YouTube, os salvos do Instagram e as Mensagens salvas do Telegram, a rodada da noite, os programas que melhoram a leitura, as reservas pagas e os executores. Cada item diz o que você ganha, quanto custa e o que você precisa fazer, e ele pergunta uma vez só se você quer ligar algum. Ligar é sempre com o seu sim; para ver de novo, pergunte `o que dá para ligar no meu wiki?`.
+**Depois de instalar: o que dá para ligar.** Ao criar o wiki, ele mostra o que já funciona sem configurar nada e, numerado, o que dá para ligar: trazer sozinho os seus salvos e curtidas do X, os curtidos do YouTube, os salvos do Instagram as Mensagens salvas do Telegram e as suas estrelas do GitHub, a rodada da noite, os programas que melhoram a leitura, as reservas pagas e os executores. Cada item diz o que você ganha, quanto custa e o que você precisa fazer, e ele pergunta uma vez só se você quer ligar algum. Ligar é sempre com o seu sim; para ver de novo, pergunte `o que dá para ligar no meu wiki?`.
 
 **Antes de começar: o preparo.** Ao criar o wiki, e quando você perguntar `está tudo pronto para usar?`, o `wiki_preparar.py` passa por todos os conectores e executores e testa de verdade o que pede login: o X responde quem é você, o Google e o YouTube aceitam a autorização guardada, o Chrome responde para ler os salvos do Instagram, a rodada da noite está agendada. O que precisar de você vem numa lista, um item por vez, com o passo para resolver. Parte que você não ligou aparece como opcional. Nunca mostra o valor de uma chave. Para ver só o que está instalado, pergunte `o que meus conectores têm pronto?`. Um conector novo parte da pasta [`conectores/_modelo/`](plugins/wiki/skills/wiki/scripts/conectores/_modelo/).
 
@@ -208,16 +208,17 @@ Manual: [`conectores/x/LEIAME.md`](plugins/wiki/skills/wiki/scripts/conectores/x
 3. README curto: traz também o SKILL.md, o AGENTS.md e o CLAUDE.md da raiz.
 4. **Aprofundar:** você (ou a revisão) escolhe arquivos do mapa e eles vêm numa fonte à parte, até 60.
 5. **Reserva:** se a API recusar, uma cópia rasa pelo git, apagada no fim.
+6. **As suas estrelas:** cada repositório em que você dá estrela é catalogado na rodada seguinte. A primeira rodada só marca a mais nova; as antigas entram se você pedir. Ele nunca dá nem tira estrela.
 
 **Exemplo.** Um repositório com 5.315 arquivos virou um catálogo com 107 documentos no mapa (1.110 cópias tiradas) em uns 2 segundos.
 
 **Por que só o catálogo.** Num teste com 3 repositórios e páginas julgadas às cegas, o README sozinho acertou de 87% a 93% do que importa; ler o repositório inteiro custava de 4 a 5 vezes mais e ganhava pouco.
 
-**O que precisa.** Nada, nem o git. Sem login, são 60 pedidos por hora (uns 20 repositórios). Com o `gh` conectado, 5.000, e os seus repositórios privados também abrem.
+**O que precisa.** Nada, nem o git. Sem login, são 60 pedidos por hora (uns 20 repositórios). Com o `gh` conectado, 5.000, e os seus repositórios privados também abrem. As estrelas precisam do `gh` conectado.
 
 **Fora do seu computador.** Só a API do GitHub.
 
-**Provado.** No Mac e no Windows, numa máquina sem nada instalado. **Sem prova:** repositório privado com o `gh` conectado.
+**Provado.** No Mac e no Windows, numa máquina sem nada instalado. As estrelas, no Mac com a conta do dono: 36 listadas e 3 catalogadas num wiki de teste. **Sem prova:** repositório privado com o `gh` conectado; o agendamento das estrelas e elas no Windows.
 
 Manual: [`conectores/github/LEIAME.md`](plugins/wiki/skills/wiki/scripts/conectores/github/LEIAME.md).
 

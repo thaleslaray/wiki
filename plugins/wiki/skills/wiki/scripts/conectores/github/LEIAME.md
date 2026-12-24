@@ -45,9 +45,22 @@ com `source_url` terminando em `#arquivos-<chave>`). Até 60 arquivos, 60 mil ca
 total; o que não coube, não existe ou é binário vai em "Ficou de fora". Caminho absoluto ou com `..` é recusado.
 A skill diz como escolher os arquivos (`references/revisao.md`, ④d).
 
+## As estrelas do dono (`entrada.py`, `rotina.py`)
+
+`GET /user/starred` com a data de cada estrela, pelo login do `gh`; 1 pedido por 100 estrelas, de graça. Só lê: não dá
+nem tira estrela.
+
+- `entrada.py estrelas`: as dadas depois da marca (`<wiki>/.wiki/github-entrada.json`, a data da estrela mais nova já
+  vista). A primeira rodada só marca. A marca é uma data, não um repositório: tirar uma estrela não atrapalha. Se o GitHub
+  recusar, a marca não anda. Passou de 100 numa rodada: vêm as mais antigas, e o resto na próxima.
+- `entrada.py estrelas --todas --lista ARQ`: as antigas também, sem mexer na marca.
+- `rotina.py rodar`: cataloga cada repositório novo e avisa na revisão ("## Do GitHub"). Entra sozinha no "processa".
+  `rotina.py agendar`: todo dia (padrão 1h20).
+
 ## Chaves
 
-Nenhuma. O `gh` é opcional e só sobe o limite.
+Nenhuma. Para ler repositório, o `gh` é opcional e só sobe o limite; para as estrelas, ele precisa estar conectado
+(`gh auth login`).
 
 ## Riscos
 
@@ -69,6 +82,8 @@ Nenhuma. O `gh` é opcional e só sobe o limite.
   documentos) e affaan-m/ECC (1.398 traduções tiradas), cada um em uns 2 segundos; aprofundar com 2 arquivos
   do mcp-creator; repositório inexistente recusado com o motivo; API recusando (403) e a reserva do git
   trazendo o catálogo.
+- 23/12/2026, Mac, com a conta do dono: as 36 estrelas listadas; a primeira rodada só marcou; voltando a marca, 3
+  repositórios catalogados num wiki de teste, e a rodada seguinte não repetiu nenhum. Sem prova: o agendamento e o Windows.
 - Testes gravados (`tests/test_conector_github.py`) e a suíte simulando o Windows (Python sem UTF-8) passam.
 - 20/12/2026, GitHub Actions (`macos-latest` e `windows-latest`, máquina sem nada instalado): a suíte e a captura de
   verdade do catálogo e do aprofundar do mcp-creator passaram nas duas.
